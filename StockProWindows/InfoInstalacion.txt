@@ -1,0 +1,21 @@
+=====================================================================
+          STOCKPRO WINDOWS - GESTIÓN DE INVENTARIO Y PUNTO DE VENTA
+=====================================================================
+
+Gracias por instalar StockPro Windows.
+
+¿Qué incluye esta instalación?
+- Aplicación de escritorio nativa para Windows.
+- Base de datos local SQLite (inventario.db) para trabajar offline.
+- Carpeta ImagenesProductos para guardar fotos descargadas de internet.
+- Detección automática de escáneres de códigos de barras por USB
+  (HID teclado y HID POS), Bluetooth (HID / SPP) y Puerto Serie (COM).
+- Precios en Pesos Mexicanos (MXN), corte de ventas por día y mes,
+  y respaldo editable en Excel (.xlsx).
+
+Nota sobre la carpeta de instalación:
+- Por defecto se instala en tu carpeta de usuario local para que el
+  programa pueda guardar libremente tu base de datos inventario.db y
+  las fotos de tus productos sin pedir permisos de Administrador.
+- En el siguiente paso puedes cambiar la carpeta donde deseas
+  instalarlo haciendo clic en "Examinar...".

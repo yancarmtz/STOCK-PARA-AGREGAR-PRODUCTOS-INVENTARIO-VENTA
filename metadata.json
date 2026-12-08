@@ -1,0 +1,6 @@
+{
+  "name": "StockPro Windows",
+  "description": "Gestión de Inventario y Punto de Venta en MXN (.NET 8 WPF Fluent UI + SQLite + Detección de Escáneres Windows + Exportación Excel)",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

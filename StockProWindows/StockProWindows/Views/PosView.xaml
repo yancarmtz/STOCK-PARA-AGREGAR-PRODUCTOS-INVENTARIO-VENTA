@@ -1,0 +1,307 @@
+<UserControl x:Class="StockProWindows.Views.PosView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             Loaded="PosView_Loaded">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="20" />
+            <ColumnDefinition Width="380" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Panel Izquierdo: Lector USB / Serial + Carrito -->
+        <Border Grid.Column="0" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="18">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <DockPanel Grid.Row="0" Margin="0,0,0,14">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <CheckBox Content="Pantalla al escanear"
+                                  IsChecked="{Binding AbrirPantallaAlEscanear}"
+                                  FontWeight="SemiBold"
+                                  Margin="0,0,14,0" />
+                        <CheckBox Content="Modo Reabastecer"
+                                  IsChecked="{Binding ModoReabastecer}"
+                                  FontWeight="SemiBold" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="Punto de Venta Rápido (MXN)" FontSize="22" FontWeight="Bold" Foreground="#0F172A" />
+                        <TextBlock Text="Al escanear abre Venta Rápida o agrega directo al carrito." FontSize="12" Foreground="#64748B" />
+                    </StackPanel>
+                </DockPanel>
+
+                <!-- Campo siempre enfocado para lector USB -->
+                <Grid Grid.Row="1" Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ui:TextBox x:Name="ScannerInputBox"
+                                Grid.Column="0"
+                                PlaceholderText="Escanea código de barras con lector Windows y presiona Enter..."
+                                Text="{Binding CodigoEscaneado, UpdateSourceTrigger=PropertyChanged}"
+                                KeyDown="ScannerInputBox_KeyDown"
+                                FontSize="15"
+                                Height="42" />
+                    <ui:Button Grid.Column="2"
+                               Content="Escanear / Agregar"
+                               Appearance="Primary"
+                               Height="42"
+                               Command="{Binding ProcesarCodigoEscaneadoCommand}" />
+                </Grid>
+
+                <!-- Carrito -->
+                <DataGrid Grid.Row="2"
+                          ItemsSource="{Binding Carrito}"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          CanUserAddRows="False"
+                          RowHeight="50"
+                          BorderThickness="0"
+                          Background="Transparent">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Producto" Binding="{Binding Producto.Nombre}" Width="*" FontWeight="SemiBold" />
+                        <DataGridTextColumn Header="Disp." Binding="{Binding Producto.StockActual}" Width="65" />
+                        <DataGridTextColumn Header="Precio (MXN)" Binding="{Binding Producto.PrecioVenta, StringFormat='{}{0:C2}'}" Width="105" />
+                        <DataGridTemplateColumn Header="Cantidad" Width="130">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <ui:Button Content="-" Width="30"
+                                                   Command="{Binding DataContext.DisminuirCantidadCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                   CommandParameter="{Binding}" />
+                                        <TextBlock Text="{Binding Cantidad}" Width="34" TextAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" />
+                                        <ui:Button Content="+" Width="30"
+                                                   Command="{Binding DataContext.IncrementarCantidadCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                   CommandParameter="{Binding}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Subtotal (MXN)" Binding="{Binding Subtotal, StringFormat='{}{0:C2}'}" Width="115" FontWeight="Bold" />
+                        <DataGridTemplateColumn Header="" Width="55">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <ui:Button Content="X" Appearance="Danger"
+                                               Command="{Binding DataContext.QuitarDelCarritoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                               CommandParameter="{Binding}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <TextBlock Grid.Row="3"
+                           Text="{Binding MensajeAlerta}"
+                           FontSize="13"
+                           FontWeight="SemiBold"
+                           TextWrapping="Wrap"
+                           Margin="0,10,0,0">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="#0F6CBD" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding EsAlertaError}" Value="True">
+                                    <Setter Property="Foreground" Value="#DC2626" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
+        </Border>
+
+        <!-- Panel Derecho: Detector de Escáneres Windows + Cobro -->
+        <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+            <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="18" Margin="0,0,0,16">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,10">
+                        <ui:Button DockPanel.Dock="Right"
+                                   Content="Detectar"
+                                   Command="{Binding DetectarEscaneresCommand}" />
+                        <TextBlock Text="Escáneres en Windows" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" />
+                    </DockPanel>
+
+                    <ListBox ItemsSource="{Binding EscaneresDetectados}"
+                             SelectedItem="{Binding EscanerSeleccionado}"
+                             Height="135"
+                             BorderBrush="#E2E8F0"
+                             BorderThickness="1"
+                             Margin="0,0,0,10">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="2,4">
+                                    <TextBlock Text="{Binding Nombre}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock FontSize="11" Foreground="#64748B">
+                                        <Run Text="{Binding TipoConexion}" />
+                                        <Run Text=" · " />
+                                        <Run Text="{Binding Estado}" />
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding DetalleDriver}" FontSize="10" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ui:Button Grid.Column="0"
+                                   Content="Conectar COM"
+                                   Appearance="Secondary"
+                                   HorizontalAlignment="Stretch"
+                                   Command="{Binding ConectarEscanerSeleccionadoCommand}" />
+                        <ui:Button Grid.Column="2"
+                                   Content="Identificar HID"
+                                   Appearance="Secondary"
+                                   HorizontalAlignment="Stretch"
+                                   Command="{Binding CalibrarEscanerCommand}" />
+                    </Grid>
+
+                    <TextBlock Text="{Binding EstadoEscaner}"
+                               FontSize="11"
+                               Foreground="#0F6CBD"
+                               TextWrapping="Wrap"
+                               Margin="0,8,0,0" />
+                </StackPanel>
+            </Border>
+
+            <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="18">
+                <StackPanel>
+                    <TextBlock Text="Resumen de Cobro (MXN)" FontSize="16" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,10" />
+
+                    <!-- Foto e información de productos en cobro -->
+                    <Border Background="#F8FAFC"
+                            BorderBrush="#E2E8F0"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="8"
+                            Margin="0,0,0,12"
+                            Visibility="{Binding HayProductosEnCarrito, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <ScrollViewer MaxHeight="210" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding Carrito}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="#FFFFFF"
+                                                BorderBrush="#E2E8F0"
+                                                BorderThickness="1"
+                                                CornerRadius="6"
+                                                Padding="8"
+                                                Margin="0,0,0,6">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="46" />
+                                                    <ColumnDefinition Width="10" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="8" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <Border Grid.Column="0"
+                                                        Width="46"
+                                                        Height="46"
+                                                        CornerRadius="6"
+                                                        Background="#FFFFFF"
+                                                        BorderBrush="#E2E8F0"
+                                                        BorderThickness="1"
+                                                        Padding="2"
+                                                        ClipToBounds="True">
+                                                    <Image Source="{Binding Producto.RutaFoto, Converter={StaticResource PathToImageConverter}}"
+                                                           Stretch="Uniform" />
+                                                </Border>
+
+                                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Producto.Nombre}"
+                                                               FontSize="12"
+                                                               FontWeight="Bold"
+                                                               Foreground="#0F172A"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock FontSize="10" Foreground="#64748B" TextTrimming="CharacterEllipsis">
+                                                        <Run Text="{Binding Producto.CodigoBarras, Mode=OneWay}" FontFamily="Consolas" />
+                                                        <Run Text=" · " />
+                                                        <Run Text="{Binding Producto.Categoria, Mode=OneWay}" />
+                                                    </TextBlock>
+                                                    <TextBlock FontSize="11" Foreground="#0F6CBD" FontWeight="SemiBold" Margin="0,2,0,0">
+                                                        <Run Text="{Binding Cantidad, Mode=OneWay}" />
+                                                        <Run Text=" × " />
+                                                        <Run Text="{Binding Producto.PrecioVenta, Mode=OneWay, StringFormat='{}{0:C2}'}" />
+                                                        <Run Text="  ·  Disp: " Foreground="#64748B" />
+                                                        <Run Text="{Binding Producto.StockActual, Mode=OneWay}" Foreground="#64748B" />
+                                                    </TextBlock>
+                                                </StackPanel>
+
+                                                <TextBlock Grid.Column="4"
+                                                           Text="{Binding Subtotal, StringFormat='{}{0:C2}'}"
+                                                           FontSize="12"
+                                                           FontWeight="Bold"
+                                                           Foreground="#0F172A"
+                                                           VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Border>
+
+                    <Border Background="#F8FAFC"
+                            BorderBrush="#E2E8F0"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="10"
+                            Margin="0,0,0,12"
+                            Visibility="{Binding HayProductosEnCarrito, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}">
+                        <TextBlock Text="Escanea o agrega productos para ver su foto e información aquí antes de cobrar."
+                                   FontSize="11"
+                                   Foreground="#64748B"
+                                   TextWrapping="Wrap" />
+                    </Border>
+
+                    <DockPanel Margin="0,0,0,8">
+                        <TextBlock Text="Unidades:" Foreground="#64748B" />
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding TotalUnidadesCarrito}" FontWeight="Bold" HorizontalAlignment="Right" />
+                    </DockPanel>
+
+                    <DockPanel Margin="0,0,0,10">
+                        <TextBlock Text="Total a Cobrar:" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding TotalCarrito, StringFormat='{}{0:C2} MXN'}" FontSize="22" FontWeight="Bold" Foreground="#0F6CBD" HorizontalAlignment="Right" />
+                    </DockPanel>
+
+                    <TextBlock Text="Efectivo Recibido (MXN)" FontSize="11" Foreground="#64748B" Margin="0,0,0,4" />
+                    <ui:TextBox Text="{Binding PagoRecibidoCarrito, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
+
+                    <DockPanel Margin="0,0,0,16">
+                        <TextBlock Text="Cambio:" FontSize="14" FontWeight="SemiBold" Foreground="#64748B" />
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding CambioCarrito, StringFormat='{}{0:C2} MXN'}" FontSize="18" FontWeight="Bold" Foreground="#16A34A" HorizontalAlignment="Right" />
+                    </DockPanel>
+
+                    <ui:Button Content="Cobrar y Registrar Venta"
+                               Appearance="Primary"
+                               HorizontalAlignment="Stretch"
+                               Height="46"
+                               FontSize="15"
+                               Margin="0,0,0,8"
+                               Command="{Binding CobrarCommand}" />
+
+                    <ui:Button Content="Vaciar Carrito"
+                               Appearance="Secondary"
+                               HorizontalAlignment="Stretch"
+                               Height="36"
+                               Command="{Binding VaciarCarritoCommand}" />
+                </StackPanel>
+            </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

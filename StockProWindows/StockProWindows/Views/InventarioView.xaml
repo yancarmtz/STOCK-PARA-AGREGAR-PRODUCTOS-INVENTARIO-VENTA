@@ -1,0 +1,367 @@
+<UserControl x:Class="StockProWindows.Views.InventarioView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="420" />
+            <ColumnDefinition Width="20" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Formulario de Registro / Autocompletado -->
+        <Border Grid.Column="0" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="18">
+            <ScrollViewer x:Name="FormularioScroll" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock Text="Registro de Producto" FontSize="19" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,12" />
+
+                    <TextBlock Text="Código de Barras (Lector USB / COM)" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                    <ui:TextBox Text="{Binding CodigoBarras, UpdateSourceTrigger=PropertyChanged}"
+                                KeyDown="CodigoBox_KeyDown"
+                                PlaceholderText="Escanea con tu lector o escribe el código..."
+                                Margin="0,0,0,8" />
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ui:Button Grid.Column="0"
+                                   Content="Buscar en Internet"
+                                   Appearance="Primary"
+                                   HorizontalAlignment="Stretch"
+                                   Command="{Binding BuscarEnInternetCommand}" />
+                        <ui:Button Grid.Column="2"
+                                   Content="Generar código interno"
+                                   Appearance="Secondary"
+                                   HorizontalAlignment="Stretch"
+                                   Command="{Binding GenerarCodigoInternoCommand}" />
+                    </Grid>
+
+                    <TextBlock Text="Nombre del producto" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                    <ui:TextBox x:Name="NombreBox" Text="{Binding Nombre, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
+
+                    <TextBlock Text="Categoría" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding CategoriasDisponibles}"
+                              Text="{Binding Categoria, UpdateSourceTrigger=PropertyChanged}"
+                              IsEditable="True"
+                              Height="36"
+                              Margin="0,0,0,10" />
+
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Precio Costo (MXN)" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <ui:TextBox Text="{Binding PrecioCosto, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Precio Venta (MXN)" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <ui:TextBox Text="{Binding PrecioVenta, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Stock Inicial" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <ui:TextBox Text="{Binding StockActual, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Stock Mínimo" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <ui:TextBox Text="{Binding StockMinimo, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="4">
+                            <TextBlock Text="Stock Máximo" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <ui:TextBox Text="{Binding StockMaximo, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="Puedes ajustar manualmente el Stock Mínimo (alerta roja) y Stock Máximo aquí en Inventario o en Excel."
+                               FontSize="11"
+                               Foreground="#64748B"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,12" />
+
+                    <!-- Foto desde PC -->
+                    <TextBlock Text="Imagen del Producto (clic en el cuadro para agregar o cambiar)" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6" />
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="96" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Button Grid.Column="0"
+                                Width="96"
+                                Height="96"
+                                Padding="4"
+                                Background="#FFFFFF"
+                                BorderBrush="#CBD5E1"
+                                BorderThickness="1"
+                                Command="{Binding SeleccionarFotoArchivoCommand}"
+                                ToolTip="Haz clic para agregar o cambiar la imagen">
+                            <Grid>
+                                <Image Source="{Binding RutaFoto, Converter={StaticResource PathToImageConverter}}"
+                                       Stretch="Uniform"
+                                       Visibility="{Binding RutaFoto, Converter={StaticResource NullToVisibilityConverter}}" />
+                                <StackPanel VerticalAlignment="Center"
+                                            HorizontalAlignment="Center"
+                                            Visibility="{Binding RutaFoto, Converter={StaticResource NullToVisibilityConverter}, ConverterParameter=Invert}">
+                                    <TextBlock Text="+" FontSize="22" FontWeight="Bold" Foreground="#0F6CBD" HorizontalAlignment="Center" />
+                                    <TextBlock Text="Agregar imagen" FontSize="10" FontWeight="SemiBold" Foreground="#475569" TextWrapping="Wrap" TextAlignment="Center" />
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                            <ui:Button Content="Cargar / Cambiar Foto" HorizontalAlignment="Stretch" Margin="0,0,0,6" Command="{Binding SeleccionarFotoArchivoCommand}" />
+                            <ui:Button Content="Quitar Foto"
+                                       Appearance="Secondary"
+                                       HorizontalAlignment="Stretch"
+                                       Margin="0,0,0,6"
+                                       Visibility="{Binding RutaFoto, Converter={StaticResource NullToVisibilityConverter}}"
+                                       Command="{Binding QuitarFotoCommand}" />
+                            <ui:Button Content="Detectar Escáneres Windows" HorizontalAlignment="Stretch" Appearance="Secondary" Command="{Binding DetectarEscaneresCommand}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Border CornerRadius="6"
+                            BorderThickness="1"
+                            Padding="10,7"
+                            Margin="0,0,0,12"
+                            Visibility="{Binding MensajeEstado, Converter={StaticResource NullToVisibilityConverter}}">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="#EFF6FF" />
+                                <Setter Property="BorderBrush" Value="#BFDBFE" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding EsErrorEstado}" Value="True">
+                                        <Setter Property="Background" Value="#FEF2F2" />
+                                        <Setter Property="BorderBrush" Value="#FECACA" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBlock Text="{Binding MensajeEstado}"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   TextWrapping="Wrap">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="#0F6CBD" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding EsErrorEstado}" Value="True">
+                                            <Setter Property="Foreground" Value="#B91C1C" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Border>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ui:Button Grid.Column="0"
+                                   Content="Guardar Producto"
+                                   Appearance="Primary"
+                                   HorizontalAlignment="Stretch"
+                                   Height="40"
+                                   Command="{Binding GuardarProductoCommand}" />
+                        <ui:Button Grid.Column="2"
+                                   Content="Limpiar"
+                                   Height="40"
+                                   Command="{Binding LimpiarFormularioCommand}" />
+                    </Grid>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <!-- Catálogo de Productos -->
+        <Border Grid.Column="2" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <DockPanel Grid.Row="0" Margin="0,0,0,12">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Width="10" Height="10" CornerRadius="2" Background="#10B981" VerticalAlignment="Center" Margin="0,0,5,0" />
+                        <TextBlock Text="En existencia" FontSize="11" FontWeight="SemiBold" Foreground="#15803D" Margin="0,0,12,0" />
+                        <Border Width="10" Height="10" CornerRadius="2" Background="#EF4444" VerticalAlignment="Center" Margin="0,0,5,0" />
+                        <TextBlock Text="Stock bajo" FontSize="11" FontWeight="SemiBold" Foreground="#DC2626" />
+                    </StackPanel>
+                    <TextBlock Text="Catálogo Local (SQLite · Precios en MXN)" FontSize="18" FontWeight="Bold" Foreground="#0F172A" />
+                </DockPanel>
+
+                <DataGrid x:Name="CatalogoGrid"
+                          Grid.Row="1"
+                          ItemsSource="{Binding Productos}"
+                          SelectedItem="{Binding ProductoSeleccionado}"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          CanUserAddRows="False"
+                          RowHeight="56"
+                          BorderThickness="0"
+                          Background="Transparent">
+                    <DataGrid.RowStyle>
+                        <Style TargetType="DataGridRow">
+                            <Setter Property="Background" Value="#ECFDF5" />
+                            <Setter Property="Foreground" Value="#065F46" />
+                            <Setter Property="BorderBrush" Value="#10B981" />
+                            <Setter Property="BorderThickness" Value="4,0,0,1" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding StockBajo}" Value="True">
+                                    <Setter Property="Background" Value="#FEE2E2" />
+                                    <Setter Property="Foreground" Value="#991B1B" />
+                                    <Setter Property="BorderBrush" Value="#EF4444" />
+                                    <Setter Property="BorderThickness" Value="4,0,0,1" />
+                                </DataTrigger>
+                                <DataTrigger Value="True">
+                                    <DataTrigger.Binding>
+                                        <MultiBinding Converter="{StaticResource IdMatchConverter}">
+                                            <Binding Path="Id" />
+                                            <Binding Path="DataContext.ProductoResaltadoId" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                        </MultiBinding>
+                                    </DataTrigger.Binding>
+                                    <Setter Property="Background" Value="#DBEAFE" />
+                                    <Setter Property="Foreground" Value="#0F172A" />
+                                    <Setter Property="BorderBrush" Value="#0F6CBD" />
+                                    <Setter Property="BorderThickness" Value="3" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGrid.RowStyle>
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="Foto" Width="64">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Button Width="44"
+                                            Height="44"
+                                            Padding="2"
+                                            Background="#FFFFFF"
+                                            BorderBrush="#CBD5E1"
+                                            BorderThickness="1"
+                                            ToolTip="Haz clic para agregar o cambiar la imagen de este producto"
+                                            Command="{Binding DataContext.CambiarFotoProductoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}">
+                                        <Grid>
+                                            <Image Source="{Binding RutaFoto, Converter={StaticResource PathToImageConverter}}"
+                                                   Stretch="Uniform"
+                                                   Visibility="{Binding RutaFoto, Converter={StaticResource NullToVisibilityConverter}}" />
+                                            <TextBlock Text="+Foto"
+                                                       FontSize="9"
+                                                       FontWeight="Bold"
+                                                       Foreground="#0F6CBD"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center"
+                                                       Visibility="{Binding RutaFoto, Converter={StaticResource NullToVisibilityConverter}, ConverterParameter=Invert}" />
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Código" Binding="{Binding CodigoBarras}" Width="140" FontFamily="Consolas" />
+                        <DataGridTemplateColumn Header="Nombre" Width="*">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Nombre}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        <Border Background="#0F6CBD" CornerRadius="4" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Value="True">
+                                                            <DataTrigger.Binding>
+                                                                <MultiBinding Converter="{StaticResource IdMatchConverter}">
+                                                                    <Binding Path="Id" />
+                                                                    <Binding Path="DataContext.ProductoResaltadoId" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                                                </MultiBinding>
+                                                            </DataTrigger.Binding>
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock Text="Ya registrado" FontSize="10" FontWeight="Bold" Foreground="#FFFFFF" />
+                                        </Border>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Costo (MXN)" Binding="{Binding PrecioCosto, StringFormat='{}{0:C2}'}" Width="100" />
+                        <DataGridTextColumn Header="Venta (MXN)" Binding="{Binding PrecioVenta, StringFormat='{}{0:C2}'}" Width="100" />
+                        <DataGridTemplateColumn Header="Stock" Width="135">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding StockActual}" FontWeight="Bold" FontSize="13" Margin="0,0,6,0">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="#15803D" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding StockBajo}" Value="True">
+                                                                <Setter Property="Foreground" Value="#DC2626" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <TextBlock FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="En existencia" />
+                                                        <Setter Property="Foreground" Value="#15803D" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding StockBajo}" Value="True">
+                                                                <Setter Property="Text" Value="Stock bajo" />
+                                                                <Setter Property="Foreground" Value="#DC2626" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding LimitesTexto}" FontSize="10" Foreground="#64748B" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Acciones" Width="150">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <ui:Button Content="Editar"
+                                                   Margin="0,0,6,0"
+                                                   Command="{Binding DataContext.CargarParaEditarCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                   CommandParameter="{Binding}" />
+                                        <ui:Button Content="Borrar"
+                                                   Appearance="Danger"
+                                                   Command="{Binding DataContext.EliminarProductoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                   CommandParameter="{Binding}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

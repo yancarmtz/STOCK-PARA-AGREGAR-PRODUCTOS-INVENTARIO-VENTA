@@ -1,0 +1,234 @@
+<UserControl x:Class="StockProWindows.Views.AyudaView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,0,6,16">
+            <!-- Encabezado y buscador -->
+            <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="20" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="Centro de Ayuda · Guía paso a paso"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="#0F6CBD" />
+                    <TextBlock Text="Cómo usar StockPro Windows (explicado con manzanitas)"
+                               FontSize="22"
+                               FontWeight="Bold"
+                               Foreground="#0F172A"
+                               TextWrapping="Wrap"
+                               Margin="0,4,0,6" />
+                    <TextBlock Text="Aprende de forma sencilla, paso a paso y con ejemplos de tienda, para qué sirve cada botón y pantalla del sistema."
+                               FontSize="13"
+                               Foreground="#475569"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,14" />
+
+                    <Separator Background="#E2E8F0" Margin="0,0,0,14" />
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ui:TextBox Grid.Column="0"
+                                    PlaceholderText="Busca cualquier duda (ej. cambio, editar, ya registrado, excel, código interno)..."
+                                    Text="{Binding TextoBusqueda, UpdateSourceTrigger=PropertyChanged}" />
+                        <ui:Button Grid.Column="2"
+                                   Content="Ver todo"
+                                   Appearance="Secondary"
+                                   Command="{Binding MostrarTodoCommand}" />
+                    </Grid>
+
+                    <WrapPanel>
+                        <ui:Button Content="Todo el manual" Margin="0,0,6,6" Appearance="{Binding TemaTodasAppearance}" Command="{Binding SeleccionarTemaCommand}" CommandParameter="Todas" />
+                        <ui:Button Content="Escáner Rápido" Margin="0,0,6,6" Appearance="{Binding TemaEscanerAppearance}" Command="{Binding SeleccionarTemaCommand}" CommandParameter="escaner" />
+                        <ui:Button Content="Inicio" Margin="0,0,6,6" Appearance="{Binding TemaInicioAppearance}" Command="{Binding SeleccionarTemaCommand}" CommandParameter="inicio" />
+                        <ui:Button Content="Inventario" Margin="0,0,6,6" Appearance="{Binding TemaInventarioAppearance}" Command="{Binding SeleccionarTemaCommand}" CommandParameter="inventario" />
+                        <ui:Button Content="Punto de Venta" Margin="0,0,6,6" Appearance="{Binding TemaPosAppearance}" Command="{Binding SeleccionarTemaCommand}" CommandParameter="pos" />
+                        <ui:Button Content="Reportes Excel" Margin="0,0,6,6" Appearance="{Binding TemaReportesAppearance}" Command="{Binding SeleccionarTemaCommand}" CommandParameter="reportes" />
+                        <ui:Button Content="Arranque Seguro" Margin="0,0,6,6" Appearance="{Binding TemaSistemaAppearance}" Command="{Binding SeleccionarTemaCommand}" CommandParameter="sistema" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Aviso cuando no hay coincidencias -->
+            <Border Background="#FFFFFF"
+                    BorderBrush="#E2E8F0"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="24"
+                    Margin="0,0,0,16"
+                    Visibility="{Binding SinResultados, Converter={StaticResource BoolToVisibilityConverter}}">
+                <StackPanel HorizontalAlignment="Center">
+                    <TextBlock Text="No se encontraron coincidencias con tu búsqueda."
+                               FontSize="14"
+                               FontWeight="SemiBold"
+                               Foreground="#334155"
+                               HorizontalAlignment="Center"
+                               Margin="0,0,0,10" />
+                    <ui:Button Content="Mostrar toda la guía"
+                               Appearance="Primary"
+                               HorizontalAlignment="Center"
+                               Command="{Binding MostrarTodoCommand}" />
+                </StackPanel>
+            </Border>
+
+            <!-- Secciones del manual -->
+            <ItemsControl ItemsSource="{Binding SeccionesFiltradas}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="20" Margin="0,0,0,16">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,12">
+                                    <ui:Button DockPanel.Dock="Right"
+                                               Content="{Binding DestinoLabel}"
+                                               Appearance="Primary"
+                                               VerticalAlignment="Top"
+                                               Visibility="{Binding TieneDestino, Converter={StaticResource BoolToVisibilityConverter}}"
+                                               Command="{Binding DataContext.IrASeccionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                               CommandParameter="{Binding Destino}" />
+                                    <StackPanel Margin="0,0,16,0">
+                                        <TextBlock Text="{Binding Numero, StringFormat='Sección {0}'}"
+                                                   FontSize="11"
+                                                   FontWeight="Bold"
+                                                   Foreground="#0F6CBD" />
+                                        <TextBlock Text="{Binding Titulo}"
+                                                   FontSize="18"
+                                                   FontWeight="Bold"
+                                                   Foreground="#0F172A"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,2,0,4" />
+                                        <TextBlock Text="{Binding Resumen}"
+                                                   FontSize="13"
+                                                   Foreground="#475569"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <Separator Background="#E2E8F0" Margin="0,0,0,14" />
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="1.35*" />
+                                        <ColumnDefinition Width="20" />
+                                        <ColumnDefinition Width="1*" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <!-- Paso a paso -->
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Paso a paso"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#64748B"
+                                                   Margin="0,0,0,10" />
+                                        <ItemsControl ItemsSource="{Binding Pasos}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,0,0,10">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="28" />
+                                                            <ColumnDefinition Width="10" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border Grid.Column="0"
+                                                                Width="24"
+                                                                Height="24"
+                                                                CornerRadius="12"
+                                                                Background="#EFF6FF"
+                                                                VerticalAlignment="Top"
+                                                                Margin="0,2,0,0">
+                                                            <TextBlock Text="{Binding Numero}"
+                                                                       FontSize="11"
+                                                                       FontWeight="Bold"
+                                                                       Foreground="#0F6CBD"
+                                                                       HorizontalAlignment="Center"
+                                                                       VerticalAlignment="Center" />
+                                                        </Border>
+                                                        <StackPanel Grid.Column="2">
+                                                            <TextBlock Text="{Binding Titulo}"
+                                                                       FontSize="13"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="#0F172A"
+                                                                       TextWrapping="Wrap" />
+                                                            <TextBlock Text="{Binding Detalle}"
+                                                                       FontSize="12"
+                                                                       Foreground="#475569"
+                                                                       TextWrapping="Wrap"
+                                                                       Margin="0,2,0,0" />
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+
+                                    <!-- Ejemplo con manzanitas + Consejo -->
+                                    <Border Grid.Column="2" Background="#F8FAFC" CornerRadius="8" Padding="14" VerticalAlignment="Top">
+                                        <StackPanel>
+                                            <TextBlock Text="Ejemplo con manzanitas"
+                                                       FontSize="12"
+                                                       FontWeight="Bold"
+                                                       Foreground="#0F172A"
+                                                       Margin="0,0,0,6" />
+                                            <TextBlock Text="{Binding Ejemplo}"
+                                                       FontSize="12"
+                                                       Foreground="#334155"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,0,0,12" />
+
+                                            <Separator Background="#E2E8F0" Margin="0,0,0,10" />
+
+                                            <TextBlock Text="Tip práctico"
+                                                       FontSize="11"
+                                                       FontWeight="Bold"
+                                                       Foreground="#15803D"
+                                                       Margin="0,0,0,4" />
+                                            <TextBlock Text="{Binding Consejo}"
+                                                       FontSize="12"
+                                                       Foreground="#475569"
+                                                       TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- Preguntas frecuentes -->
+            <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="20">
+                <StackPanel>
+                    <TextBlock Text="Preguntas frecuentes"
+                               FontSize="17"
+                               FontWeight="Bold"
+                               Foreground="#0F172A" />
+                    <TextBlock Text="Respuestas directas a las dudas más comunes del día a día."
+                               FontSize="12"
+                               Foreground="#64748B"
+                               Margin="0,2,0,14" />
+
+                    <ItemsControl ItemsSource="{Binding FaqsFiltradas}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,0,0,12">
+                                    <TextBlock Text="{Binding Pregunta}"
+                                               FontSize="13"
+                                               FontWeight="SemiBold"
+                                               Foreground="#0F172A"
+                                               TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding Respuesta}"
+                                               FontSize="12"
+                                               Foreground="#475569"
+                                               TextWrapping="Wrap"
+                                               Margin="0,3,0,0" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

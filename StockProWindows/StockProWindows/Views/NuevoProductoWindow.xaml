@@ -1,0 +1,206 @@
+<ui:FluentWindow x:Class="StockProWindows.Views.NuevoProductoWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="Producto No Registrado"
+                 Width="580"
+                 Height="700"
+                 ResizeMode="CanResize"
+                 WindowStartupLocation="CenterOwner"
+                 ExtendsContentIntoTitleBar="True">
+
+    <Grid Background="#FFFFFF" Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,12,0,12">
+            <TextBlock Text="Producto No Registrado"
+                       FontSize="20"
+                       FontWeight="Bold"
+                       Foreground="#0F172A" />
+            <TextBlock Text="El código escaneado no está en la base de datos local."
+                       FontSize="12"
+                       Foreground="#64748B"
+                       Margin="0,2,0,0" />
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <!-- Alerta explícita + botones Manual vs Internet -->
+                <Border Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock Text="{Binding MensajeNoExiste}"
+                                   FontSize="13"
+                                   FontWeight="Bold"
+                                   Foreground="#991B1B"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="Elige agregarlo de forma manual o búscalo en internet para confirmar si es el producto correcto."
+                                   FontSize="11"
+                                   Foreground="#B91C1C"
+                                   TextWrapping="Wrap"
+                                   Margin="0,3,0,10" />
+                        <StackPanel Orientation="Horizontal">
+                            <ui:Button Content="Agregar de forma manual"
+                                       Appearance="Secondary"
+                                       Margin="0,0,8,0"
+                                       Command="{Binding ElegirModoManualCommand}" />
+                            <ui:Button Content="Buscar en internet"
+                                       Appearance="Primary"
+                                       Command="{Binding BuscarEnInternetCommand}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Estado de búsqueda / instrucciones -->
+                <Border Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,10">
+                    <TextBlock Text="{Binding MensajeBusqueda}"
+                               FontSize="12"
+                               Foreground="#0F6CBD"
+                               TextWrapping="Wrap" />
+                </Border>
+
+                <!-- Tarjeta de confirmación de coincidencia encontrada en internet -->
+                <Border Background="#ECFDF5"
+                        BorderBrush="#A7F3D0"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="12"
+                        Margin="0,0,0,12"
+                        Visibility="{Binding HayResultadoInternetPendiente, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <StackPanel>
+                        <TextBlock FontSize="11" FontWeight="Bold" Foreground="#047857" Margin="0,0,0,4">
+                            <Run Text="ENCONTRADO EN " />
+                            <Run Text="{Binding ResultadoInternetFuente}" />
+                            <Run Text=" — ¿ES EL PRODUCTO CORRECTO?" />
+                        </TextBlock>
+                        <Grid Margin="0,4,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Width="54" Height="54" CornerRadius="6" BorderBrush="#A7F3D0" BorderThickness="1" Background="#FFFFFF" Margin="0,0,10,0" Padding="2" ClipToBounds="True">
+                                <Image Source="{Binding ResultadoInternetFoto, Converter={StaticResource PathToImageConverter}}" Stretch="Uniform" />
+                            </Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding ResultadoInternetNombre}" FontSize="14" FontWeight="Bold" Foreground="#0F172A" TextWrapping="Wrap" />
+                                <TextBlock FontSize="12" Foreground="#475569" Margin="0,2,0,0">
+                                    <Run Text="Categoría sugerida: " />
+                                    <Run Text="{Binding ResultadoInternetCategoria}" FontWeight="SemiBold" />
+                                </TextBlock>
+                            </StackPanel>
+                        </Grid>
+                        <StackPanel Orientation="Horizontal">
+                            <ui:Button Content="Sí es correcto — Cargar datos (editables)"
+                                       Appearance="Success"
+                                       Margin="0,0,8,0"
+                                       Command="{Binding ConfirmarDatosInternetCommand}" />
+                            <ui:Button Content="No es este — Manual"
+                                       Appearance="Secondary"
+                                       Command="{Binding DescartarDatosInternetCommand}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="Código de barras (editable)" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,4" />
+                <ui:TextBox Text="{Binding CodigoBarras, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
+
+                <TextBlock Text="Nombre del producto *" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,4" />
+                <ui:TextBox Text="{Binding Nombre, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
+
+                <TextBlock Text="Categoría (selecciona o escribe otra)" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,4" />
+                <ComboBox ItemsSource="{Binding CategoriasDisponibles}"
+                          Text="{Binding Categoria, UpdateSourceTrigger=PropertyChanged}"
+                          IsEditable="True"
+                          Height="36"
+                          Margin="0,0,0,10" />
+
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Precio de Costo (MXN)" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,4" />
+                        <ui:TextBox Text="{Binding PrecioCosto, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Precio de Venta (MXN)" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,4" />
+                        <ui:TextBox Text="{Binding PrecioVenta, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                </Grid>
+
+                <Grid Margin="0,0,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Stock Inicial" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,4" />
+                        <ui:TextBox Text="{Binding StockInicial, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Stock Mínimo" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,4" />
+                        <ui:TextBox Text="{Binding StockMinimo, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="Stock Máximo" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,4" />
+                        <ui:TextBox Text="{Binding StockMaximo, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                </Grid>
+                <TextBlock Text="Todos los datos son editables antes de guardar y también después en Inventario o Excel."
+                           FontSize="11"
+                           Foreground="#64748B"
+                           TextWrapping="Wrap"
+                           Margin="0,0,0,10" />
+
+                <TextBlock Text="Imagen del producto (haz clic en el recuadro para agregar o cambiar)"
+                           FontWeight="SemiBold"
+                           FontSize="12"
+                           Margin="0,4,0,6" />
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                    <Button Command="{Binding SeleccionarFotoCommand}"
+                            Width="88"
+                            Height="88"
+                            Padding="4"
+                            Background="#FFFFFF"
+                            BorderBrush="#CBD5E1"
+                            BorderThickness="1"
+                            ToolTip="Haz clic para agregar o cambiar la imagen">
+                        <Grid>
+                            <Image Source="{Binding RutaFoto, Converter={StaticResource PathToImageConverter}}"
+                                   Stretch="Uniform"
+                                   Visibility="{Binding RutaFoto, Converter={StaticResource NullToVisibilityConverter}}" />
+                            <StackPanel VerticalAlignment="Center"
+                                        HorizontalAlignment="Center"
+                                        Visibility="{Binding RutaFoto, Converter={StaticResource NullToVisibilityConverter}, ConverterParameter=Invert}">
+                                <TextBlock Text="+" FontSize="20" FontWeight="Bold" Foreground="#0F6CBD" HorizontalAlignment="Center" />
+                                <TextBlock Text="Agregar imagen" FontSize="10" FontWeight="SemiBold" Foreground="#475569" TextWrapping="Wrap" TextAlignment="Center" />
+                            </StackPanel>
+                        </Grid>
+                    </Button>
+                    <ui:Button Content="Cargar / Cambiar Foto"
+                               Margin="12,0,8,0"
+                               VerticalAlignment="Center"
+                               Command="{Binding SeleccionarFotoCommand}" />
+                    <ui:Button Content="Quitar Foto"
+                               Appearance="Secondary"
+                               VerticalAlignment="Center"
+                               Visibility="{Binding RutaFoto, Converter={StaticResource NullToVisibilityConverter}}"
+                               Command="{Binding QuitarFotoCommand}" />
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+            <ui:Button Content="Cancelar" Margin="0,0,8,0" Command="{Binding CancelarCommand}" />
+            <ui:Button Content="Guardar y Continuar" Appearance="Primary" Command="{Binding GuardarCommand}" />
+        </StackPanel>
+    </Grid>
+</ui:FluentWindow>

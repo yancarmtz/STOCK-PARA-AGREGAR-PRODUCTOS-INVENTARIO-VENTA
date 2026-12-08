@@ -1,0 +1,423 @@
+using System.Collections.ObjectModel;
+using System.Windows;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Win32;
+using StockProWindows.Data;
+using StockProWindows.Models;
+using StockProWindows.Services;
+
+namespace StockProWindows.ViewModels;
+
+public partial class InventarioViewModel : ObservableObject
+{
+    private readonly AppDbContext _db;
+    private readonly IBarcodeLookupService _lookupService;
+    private readonly IBarcodeScannerService _scannerService;
+
+    [ObservableProperty]
+    private int productoIdEditando;
+
+    [ObservableProperty]
+    private string codigoBarras = string.Empty;
+
+    [ObservableProperty]
+    private string nombre = string.Empty;
+
+    [ObservableProperty]
+    private string categoria = CatalogoCategorias.Todas[0];
+
+    public IReadOnlyList<string> CategoriasDisponibles => CatalogoCategorias.Todas;
+
+    [ObservableProperty]
+    private decimal precioCosto;
+
+    [ObservableProperty]
+    private decimal precioVenta;
+
+    [ObservableProperty]
+    private int stockActual;
+
+    [ObservableProperty]
+    private int stockMinimo = 5;
+
+    [ObservableProperty]
+    private int stockMaximo = 50;
+
+    [ObservableProperty]
+    private string? rutaFoto;
+
+    [ObservableProperty]
+    private bool buscandoEnInternet;
+
+    [ObservableProperty]
+    private string mensajeEstado = string.Empty;
+
+    [ObservableProperty]
+    private bool esErrorEstado;
+
+    [ObservableProperty]
+    private string resumenEscaneres = "Modo HID Plug & Play listo";
+
+    [ObservableProperty]
+    private Producto? productoSeleccionado;
+
+    [ObservableProperty]
+    private int productoResaltadoId;
+
+    public ObservableCollection<Producto> Productos { get; } = [];
+
+    public event Action<Producto>? ProductoResaltadoSolicitado;
+    public event Action? EdicionSolicitada;
+
+    public InventarioViewModel(
+        AppDbContext db,
+        IBarcodeLookupService lookupService,
+        IBarcodeScannerService scannerService)
+    {
+        _db = db;
+        _lookupService = lookupService;
+        _scannerService = scannerService;
+
+        _scannerService.DispositivosActualizados += list =>
+        {
+            ResumenEscaneres = $"{list.Count} dispositivo(s) / receptor(es) detectado(s) en Windows";
+        };
+    }
+
+    [RelayCommand]
+    public void DetectarEscaneres()
+    {
+        var list = _scannerService.DetectarEscaneresWindows();
+        MensajeEstado = $"Detección Windows completada: {list[0].Nombre} ({list[0].TipoConexion}).";
+        EsErrorEstado = false;
+    }
+
+    [RelayCommand]
+    public async Task CargarProductosAsync()
+    {
+        var list = (await _db.Productos.AsNoTracking().ToListAsync())
+            .OrderBy(p => p.Nombre, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+        Productos.Clear();
+        foreach (var item in list)
+            Productos.Add(item);
+    }
+
+    partial void OnCodigoBarrasChanged(string value)
+    {
+        if (ProductoResaltadoId != 0)
+        {
+            var resaltado = Productos.FirstOrDefault(p => p.Id == ProductoResaltadoId);
+            if (resaltado is null || !string.Equals(resaltado.CodigoBarras, value.Trim(), StringComparison.Ordinal))
+            {
+                ProductoResaltadoId = 0;
+                ProductoSeleccionado = null;
+                if (!EsErrorEstado && MensajeEstado.Contains("ya está registrado", StringComparison.OrdinalIgnoreCase))
+                {
+                    MensajeEstado = string.Empty;
+                }
+            }
+        }
+    }
+
+    [RelayCommand]
+    public void GenerarCodigoInterno()
+    {
+        ProductoResaltadoId = 0;
+        ProductoSeleccionado = null;
+        CodigoBarras = _lookupService.GenerarCodigoInterno();
+        MensajeEstado = $"Código interno EAN-13 generado: {CodigoBarras}";
+        EsErrorEstado = false;
+    }
+
+    [RelayCommand]
+    public async Task BuscarEnInternetAsync() => await ProcesarCodigoEscaneadoInventarioAsync(CodigoBarras);
+
+    public async Task ProcesarCodigoEscaneadoInventarioAsync(string? codigo = null)
+    {
+        string code = (codigo ?? CodigoBarras).Trim();
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            MensajeEstado = "Ingresa o escanea un código de barras primero.";
+            EsErrorEstado = true;
+            return;
+        }
+
+        CodigoBarras = code;
+
+        var existente = await _db.Productos.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.CodigoBarras == code);
+        if (existente is not null)
+        {
+            if (ProductoIdEditando == 0)
+            {
+                BarcodeScannerService.ReproducirBeepConfirmacion();
+
+                var matchEnLista = Productos.FirstOrDefault(p => p.Id == existente.Id);
+                if (matchEnLista is null)
+                {
+                    await CargarProductosAsync();
+                    matchEnLista = Productos.FirstOrDefault(p => p.Id == existente.Id);
+                }
+
+                ProductoResaltadoId = existente.Id;
+                ProductoSeleccionado = matchEnLista;
+                MensajeEstado =
+                    $"El producto '{existente.Nombre}' (código {existente.CodigoBarras}) ya está registrado. Se marcó con un recuadro en el Catálogo Local.";
+                EsErrorEstado = false;
+
+                if (matchEnLista is not null)
+                    ProductoResaltadoSolicitado?.Invoke(matchEnLista);
+                return;
+            }
+
+            if (existente.Id != ProductoIdEditando)
+            {
+                ProductoResaltadoId = 0;
+                MensajeEstado = $"Otro producto ('{existente.Nombre}') ya utiliza el código {code}.";
+                EsErrorEstado = true;
+                return;
+            }
+        }
+
+        ProductoResaltadoId = 0;
+        BuscandoEnInternet = true;
+        EsErrorEstado = false;
+        MensajeEstado = "Código nuevo. Consultando UPCitemdb y OpenFoodFacts...";
+
+        try
+        {
+            var res = await _lookupService.BuscarProductoAsync(code);
+            if (res.Encontrado)
+            {
+                Nombre = res.Nombre;
+                Categoria = CatalogoCategorias.MapearDesdeInternet(res.Categoria);
+                if (!string.IsNullOrWhiteSpace(res.RutaImagenLocal))
+                    RutaFoto = res.RutaImagenLocal;
+
+                MensajeEstado = $"Encontrado en {res.Fuente}. Completa precios en MXN y stock.";
+                EsErrorEstado = false;
+            }
+            else
+            {
+                MensajeEstado = "Producto nuevo no encontrado en internet, ingrésalo manualmente.";
+                EsErrorEstado = true;
+            }
+        }
+        finally
+        {
+            BuscandoEnInternet = false;
+        }
+    }
+
+    [RelayCommand]
+    public async Task SeleccionarFotoArchivoAsync()
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Seleccionar foto del producto",
+            Filter = "Imágenes (*.jpg;*.jpeg;*.png;*.webp)|*.jpg;*.jpeg;*.png;*.webp"
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            string? rutaLocal = await _lookupService.CopiarImagenLocalAsync(dialog.FileName, CodigoBarras);
+            if (!string.IsNullOrWhiteSpace(rutaLocal))
+            {
+                RutaFoto = rutaLocal;
+                MensajeEstado = "Imagen cargada y ajustada en /ImagenesProductos/.";
+                EsErrorEstado = false;
+            }
+        }
+    }
+
+    [RelayCommand]
+    public void QuitarFoto() => RutaFoto = null;
+
+    [RelayCommand]
+    public async Task CambiarFotoProductoAsync(Producto? producto)
+    {
+        if (producto is null) return;
+
+        var dialog = new OpenFileDialog
+        {
+            Title = $"Agregar o cambiar foto para {producto.Nombre}",
+            Filter = "Imágenes (*.jpg;*.jpeg;*.png;*.webp)|*.jpg;*.jpeg;*.png;*.webp"
+        };
+
+        if (dialog.ShowDialog() != true)
+            return;
+
+        string? rutaLocal = await _lookupService.CopiarImagenLocalAsync(dialog.FileName, producto.CodigoBarras);
+        if (string.IsNullOrWhiteSpace(rutaLocal))
+            return;
+
+        var entity = await _db.Productos.FirstOrDefaultAsync(p => p.Id == producto.Id);
+        if (entity is null)
+            return;
+
+        entity.RutaFoto = rutaLocal;
+        await _db.SaveChangesAsync();
+
+        if (ProductoIdEditando == producto.Id)
+            RutaFoto = rutaLocal;
+
+        MensajeEstado = $"Imagen actualizada para '{entity.Nombre}'.";
+        EsErrorEstado = false;
+        await CargarProductosAsync();
+    }
+
+    [RelayCommand]
+    public async Task GuardarProductoAsync()
+    {
+        if (string.IsNullOrWhiteSpace(CodigoBarras) || string.IsNullOrWhiteSpace(Nombre))
+        {
+            MensajeEstado = "El código de barras y el nombre son obligatorios.";
+            EsErrorEstado = true;
+            return;
+        }
+
+        if (PrecioVenta < 0 || PrecioCosto < 0 || StockActual < 0 || StockMinimo < 0 || StockMaximo < 0)
+        {
+            MensajeEstado = "Los precios y cantidades no pueden ser negativos.";
+            EsErrorEstado = true;
+            return;
+        }
+
+        int minVal = Math.Max(0, StockMinimo);
+        int maxVal = Math.Max(minVal, StockMaximo);
+        string code = CodigoBarras.Trim();
+
+        if (ProductoIdEditando == 0)
+        {
+            bool duplicado = await _db.Productos.AnyAsync(p => p.CodigoBarras == code);
+            if (duplicado)
+            {
+                MensajeEstado = $"Ya existe un producto con el código {code}.";
+                EsErrorEstado = true;
+                return;
+            }
+
+            var nuevo = new Producto
+            {
+                CodigoBarras = code,
+                Nombre = Nombre.Trim(),
+                Categoria = string.IsNullOrWhiteSpace(Categoria) ? "General" : Categoria.Trim(),
+                PrecioCosto = PrecioCosto,
+                PrecioVenta = PrecioVenta,
+                StockActual = StockActual,
+                StockMinimo = minVal,
+                StockMaximo = maxVal,
+                VendidosTotales = 0,
+                RutaFoto = RutaFoto
+            };
+
+            _db.Productos.Add(nuevo);
+            await _db.SaveChangesAsync();
+            MensajeEstado = $"Producto '{nuevo.Nombre}' registrado correctamente.";
+        }
+        else
+        {
+            var existente = await _db.Productos.FirstOrDefaultAsync(p => p.Id == ProductoIdEditando);
+            if (existente is null)
+                return;
+
+            bool codigoEnUso = await _db.Productos.AnyAsync(p => p.CodigoBarras == code && p.Id != ProductoIdEditando);
+            if (codigoEnUso)
+            {
+                MensajeEstado = $"Otro producto ya utiliza el código {code}.";
+                EsErrorEstado = true;
+                return;
+            }
+
+            existente.CodigoBarras = code;
+            existente.Nombre = Nombre.Trim();
+            existente.Categoria = string.IsNullOrWhiteSpace(Categoria) ? "General" : Categoria.Trim();
+            existente.PrecioCosto = PrecioCosto;
+            existente.PrecioVenta = PrecioVenta;
+            existente.StockActual = StockActual;
+            existente.StockMinimo = minVal;
+            existente.StockMaximo = maxVal;
+            existente.RutaFoto = RutaFoto;
+
+            await _db.SaveChangesAsync();
+            MensajeEstado = $"Producto '{existente.Nombre}' actualizado.";
+        }
+
+        EsErrorEstado = false;
+        LimpiarCamposInterno();
+        await CargarProductosAsync();
+    }
+
+    [RelayCommand]
+    public void CargarParaEditar(Producto? producto)
+    {
+        if (producto is null) return;
+
+        ProductoResaltadoId = 0;
+        ProductoIdEditando = producto.Id;
+        CodigoBarras = producto.CodigoBarras;
+        Nombre = producto.Nombre;
+        Categoria = producto.Categoria;
+        PrecioCosto = producto.PrecioCosto;
+        PrecioVenta = producto.PrecioVenta;
+        StockActual = producto.StockActual;
+        StockMinimo = producto.StockMinimo;
+        StockMaximo = producto.StockMaximo;
+        RutaFoto = producto.RutaFoto;
+        MensajeEstado = $"Editando: {producto.Nombre}";
+        EsErrorEstado = false;
+        EdicionSolicitada?.Invoke();
+    }
+
+    [RelayCommand]
+    public async Task EliminarProductoAsync(Producto? producto)
+    {
+        if (producto is null) return;
+
+        var confirm = MessageBox.Show(
+            $"¿Eliminar '{producto.Nombre}' y su historial de ventas?",
+            "Confirmar eliminación",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+
+        if (confirm != MessageBoxResult.Yes)
+            return;
+
+        var entity = await _db.Productos.FirstOrDefaultAsync(p => p.Id == producto.Id);
+        if (entity is not null)
+        {
+            _db.Productos.Remove(entity);
+            await _db.SaveChangesAsync();
+            await CargarProductosAsync();
+            MensajeEstado = "Producto eliminado.";
+            EsErrorEstado = false;
+        }
+    }
+
+    [RelayCommand]
+    public void LimpiarFormulario()
+    {
+        LimpiarCamposInterno();
+        ProductoSeleccionado = null;
+        MensajeEstado = string.Empty;
+        EsErrorEstado = false;
+    }
+
+    private void LimpiarCamposInterno()
+    {
+        ProductoIdEditando = 0;
+        ProductoResaltadoId = 0;
+        CodigoBarras = string.Empty;
+        Nombre = string.Empty;
+        Categoria = CatalogoCategorias.Todas[0];
+        PrecioCosto = 0;
+        PrecioVenta = 0;
+        StockActual = 0;
+        StockMinimo = 5;
+        StockMaximo = 50;
+        RutaFoto = null;
+    }
+}
