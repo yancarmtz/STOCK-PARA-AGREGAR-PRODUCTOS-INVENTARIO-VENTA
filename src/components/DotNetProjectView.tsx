@@ -59,7 +59,7 @@ export function DotNetProjectView() {
         </div>
         <p className="text-xs text-slate-300">
           Opción 1 (Local en Windows): Descomprime el .zip y ejecuta <span className="font-mono text-emerald-300">Compilar.bat</span> (requiere .NET 8 SDK e Inno Setup 6).
-          Opción 2 (En la nube sin instalar SDK): Sube el .zip a GitHub y ejecuta el workflow incluido <span className="font-mono text-emerald-300">.github/workflows/build-windows-exe.yml</span> para descargar ambos <span className="font-mono">.exe</span> listos.
+          Opción 2 (En la nube con GitHub, sin instalar nada): Sube el proyecto a GitHub y entra a la pestaña <span className="font-mono text-emerald-300">Actions</span> → <span className="font-mono text-emerald-300">Compilar StockPro Windows (.exe e Instalador)</span> para descargar el <span className="font-mono">.zip</span> con ambos <span className="font-mono">.exe</span> listos.
         </p>
         <pre className="text-xs font-mono text-emerald-300 overflow-x-auto leading-relaxed">
 {`dotnet restore

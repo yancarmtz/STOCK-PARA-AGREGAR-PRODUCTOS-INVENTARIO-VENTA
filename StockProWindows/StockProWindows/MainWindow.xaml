@@ -39,6 +39,10 @@
 
         <ui:TitleBar Grid.Row="0"
                      Title="StockPro Windows — Inventario y Punto de Venta"
+                     Background="#FFFFFF"
+                     ShowMinimize="True"
+                     ShowMaximize="True"
+                     ShowClose="True"
                      Height="40" />
 
         <Grid Grid.Row="1">

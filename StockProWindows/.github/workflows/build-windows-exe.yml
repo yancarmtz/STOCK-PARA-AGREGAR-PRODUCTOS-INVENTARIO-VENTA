@@ -3,7 +3,6 @@ name: Compilar StockPro Windows (.exe e Instalador)
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master ]
 
 jobs:
   build-windows:

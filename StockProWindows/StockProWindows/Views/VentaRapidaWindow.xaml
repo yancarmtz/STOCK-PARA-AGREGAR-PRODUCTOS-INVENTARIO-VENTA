@@ -4,17 +4,31 @@
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  Title="Venta Rápida — Producto Escaneado"
                  Width="580"
-                 Height="610"
-                 ResizeMode="NoResize"
+                 Height="640"
+                 ResizeMode="CanMinimize"
                  WindowStartupLocation="CenterOwner"
                  ExtendsContentIntoTitleBar="True">
 
-    <Grid Background="#FFFFFF" Margin="22">
+    <Grid Background="#FFFFFF">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
+
+        <ui:TitleBar Grid.Row="0"
+                     Title="Venta Rápida — Producto Escaneado"
+                     Background="#FFFFFF"
+                     ShowMinimize="True"
+                     ShowMaximize="False"
+                     ShowClose="True"
+                     Height="36" />
+
+        <Grid Grid.Row="1" Margin="22,8,22,22">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
         <StackPanel Grid.Row="0" Margin="0,14,0,14">
             <TextBlock Text="Producto Escaneado — Venta Rápida" FontSize="20" FontWeight="Bold" Foreground="#0F172A" />
@@ -170,6 +184,7 @@
                        Content="Reabastecer (+)"
                        Height="44"
                        Command="{Binding ReabastecerStockCommand}" />
+        </Grid>
         </Grid>
     </Grid>
 </ui:FluentWindow>

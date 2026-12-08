@@ -4,17 +4,31 @@
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  Title="Producto No Registrado"
                  Width="580"
-                 Height="700"
+                 Height="730"
                  ResizeMode="CanResize"
                  WindowStartupLocation="CenterOwner"
                  ExtendsContentIntoTitleBar="True">
 
-    <Grid Background="#FFFFFF" Margin="20">
+    <Grid Background="#FFFFFF">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
+
+        <ui:TitleBar Grid.Row="0"
+                     Title="Producto No Registrado"
+                     Background="#FFFFFF"
+                     ShowMinimize="True"
+                     ShowMaximize="True"
+                     ShowClose="True"
+                     Height="36" />
+
+        <Grid Grid.Row="1" Margin="20,8,20,20">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
         <StackPanel Grid.Row="0" Margin="0,12,0,12">
             <TextBlock Text="Producto No Registrado"
@@ -202,5 +216,6 @@
             <ui:Button Content="Cancelar" Margin="0,0,8,0" Command="{Binding CancelarCommand}" />
             <ui:Button Content="Guardar y Continuar" Appearance="Primary" Command="{Binding GuardarCommand}" />
         </StackPanel>
+        </Grid>
     </Grid>
 </ui:FluentWindow>
