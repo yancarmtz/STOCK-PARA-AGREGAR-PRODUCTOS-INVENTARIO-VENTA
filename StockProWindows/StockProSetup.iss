@@ -3,15 +3,19 @@
 
 [Setup]
 AppName=StockPro Windows
-AppVersion=1.0.0
+AppVersion=1.0.3
 AppPublisher=StockPro
 AppComments=Sistema de Inventario y Punto de Venta (MXN) con Escáner USB/Bluetooth y Excel
+VersionInfoVersion=1.0.3.0
+VersionInfoCompany=StockPro
+VersionInfoDescription=Instalador oficial de StockPro Windows
+VersionInfoProductName=StockPro Windows
 DefaultDirName={localappdata}\StockProWindows
 DefaultGroupName=StockPro Windows
 OutputDir=.\Instalador
 OutputBaseFilename=StockProWindows_Instalador
 Compression=lzma2
-SolidCompression=yes
+SolidCompression=no
 WizardStyle=modern
 PrivilegesRequired=lowest
 
@@ -31,7 +35,7 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "desktopicon"; Description: "Crear acceso directo en el Escritorio"; GroupDescription: "Accesos directos:"
 
 [Files]
-Source: ".\Publicacion\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: ".\PublicacionInstalador\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\StockPro Windows"; Filename: "{app}\StockProWindows.exe"

@@ -12,7 +12,7 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - name: Descargar código fuente en carpeta segura (sin punto final)
+      - name: Descargar código fuente en carpeta segura
         working-directory: ${{ runner.temp }}
         shell: pwsh
         run: |
@@ -39,7 +39,7 @@ jobs:
         shell: cmd
         run: dotnet restore StockProWindows.sln
 
-      - name: Publicar StockProWindows.exe autocontenido (x64)
+      - name: Compilar aplicación limpia con firmas de Microsoft intactas (x64)
         working-directory: ${{ runner.temp }}\src\StockProWindows
         shell: cmd
         run: >
@@ -47,16 +47,22 @@ jobs:
           -c Release
           -r win-x64
           --self-contained true
-          -p:PublishSingleFile=true
-          -p:IncludeNativeLibrariesForSelfExtract=true
-          -o .\Publicacion\
+          -p:PublishSingleFile=false
+          -o .\PublicacionInstalador\
+
+      - name: Empaquetar versión portátil limpia (.zip)
+        working-directory: ${{ runner.temp }}\src\StockProWindows
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path ".\Publicacion" | Out-Null
+          Compress-Archive -Path ".\PublicacionInstalador\*" -DestinationPath ".\Publicacion\StockProWindows_Portable.zip" -Force
 
       - name: Instalar Inno Setup 6
         working-directory: ${{ runner.temp }}
         shell: cmd
         run: choco install innosetup -y --no-progress
 
-      - name: Generar StockProWindows_Instalador.exe
+      - name: Generar StockProWindows_Instalador.exe (sin doble empaquetado)
         working-directory: ${{ runner.temp }}\src\StockProWindows
         shell: cmd
         run: |
@@ -74,11 +80,11 @@ jobs:
         run: |
           $tag = "v1.0.${{ github.run_number }}"
           gh release create $tag `
-            "Publicacion\StockProWindows.exe" `
             "Instalador\StockProWindows_Instalador.exe" `
+            "Publicacion\StockProWindows_Portable.zip" `
             --repo "${{ github.repository }}" `
             --title "StockPro Windows $tag" `
-            --notes "Ejecutable portátil (StockProWindows.exe) e instalador (StockProWindows_Instalador.exe) para Windows 10/11 (x64)." `
+            --notes "Instalador limpio (StockProWindows_Instalador.exe) y versión portátil (StockProWindows_Portable.zip) sin auto-extracción temporal para evitar falsos positivos." `
             --latest
 
       - name: Subir artefacto en Actions (respaldo)
@@ -87,5 +93,5 @@ jobs:
         with:
           name: StockProWindows-Executables
           path: |
-            ${{ runner.temp }}/src/StockProWindows/Publicacion/StockProWindows.exe
             ${{ runner.temp }}/src/StockProWindows/Instalador/StockProWindows_Instalador.exe
+            ${{ runner.temp }}/src/StockProWindows/Publicacion/StockProWindows_Portable.zip

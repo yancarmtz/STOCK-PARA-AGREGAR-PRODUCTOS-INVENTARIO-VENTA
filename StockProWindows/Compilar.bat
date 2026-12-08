@@ -10,15 +10,15 @@ if errorlevel 1 (
   exit /b 1
 )
 
-dotnet publish StockProWindows\StockProWindows.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o .\Publicacion\
+dotnet publish StockProWindows\StockProWindows.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o .\PublicacionInstalador\
 if errorlevel 1 (
-  echo Error al compilar el ejecutable.
+  echo Error al compilar la aplicación.
   pause
   exit /b 1
 )
 
 echo.
-echo Listo: .\Publicacion\StockProWindows.exe generado correctamente.
+echo Listo: .\PublicacionInstalador\StockProWindows.exe generado correctamente.
 
 if exist "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" (
   echo Generando instalador con Inno Setup 6...

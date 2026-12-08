@@ -8,10 +8,15 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>StockProWindows</AssemblyName>
     <RootNamespace>StockProWindows</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.0.3</Version>
+    <AssemblyVersion>1.0.3.0</AssemblyVersion>
+    <FileVersion>1.0.3.0</FileVersion>
     <Authors>StockPro Windows</Authors>
     <Company>StockPro</Company>
     <Product>StockPro Windows POS &amp; Inventario (MXN)</Product>
+    <Description>Aplicación de escritorio para gestión de inventario y punto de venta en MXN.</Description>
+    <Copyright>Copyright StockPro</Copyright>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
 
   <ItemGroup>

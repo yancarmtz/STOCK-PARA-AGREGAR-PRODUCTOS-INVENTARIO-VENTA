@@ -20,21 +20,26 @@ jobs:
       - name: Restaurar paquetes NuGet
         run: dotnet restore StockProWindows.sln
 
-      - name: Publicar StockProWindows.exe autocontenido (x64)
+      - name: Compilar aplicación limpia con firmas de Microsoft intactas (x64)
         run: >
           dotnet publish StockProWindows\StockProWindows.csproj
           -c Release
           -r win-x64
           --self-contained true
-          -p:PublishSingleFile=true
-          -p:IncludeNativeLibrariesForSelfExtract=true
-          -o .\Publicacion\
+          -p:PublishSingleFile=false
+          -o .\PublicacionInstalador\
+
+      - name: Empaquetar versión portátil limpia (.zip)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path ".\Publicacion" | Out-Null
+          Compress-Archive -Path ".\PublicacionInstalador\*" -DestinationPath ".\Publicacion\StockProWindows_Portable.zip" -Force
 
       - name: Instalar Inno Setup 6
         shell: cmd
         run: choco install innosetup -y --no-progress
 
-      - name: Generar StockProWindows_Instalador.exe
+      - name: Generar StockProWindows_Instalador.exe (sin doble empaquetado)
         shell: cmd
         run: |
           if exist "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" (
@@ -48,5 +53,5 @@ jobs:
         with:
           name: StockProWindows-Executables
           path: |
-            Publicacion\StockProWindows.exe
             Instalador\StockProWindows_Instalador.exe
+            Publicacion\StockProWindows_Portable.zip
