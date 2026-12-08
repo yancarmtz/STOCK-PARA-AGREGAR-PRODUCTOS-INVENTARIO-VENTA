@@ -7,15 +7,16 @@ Gracias por instalar StockPro Windows.
 ¿Qué incluye esta instalación?
 - Aplicación de escritorio nativa para Windows.
 - Base de datos local SQLite (inventario.db) para trabajar offline.
-- Carpeta ImagenesProductos para guardar fotos descargadas de internet.
+- Carpeta ImagenesProductos para guardar fotos de tus productos.
 - Detección automática de escáneres de códigos de barras por USB
   (HID teclado y HID POS), Bluetooth (HID / SPP) y Puerto Serie (COM).
 - Precios en Pesos Mexicanos (MXN), corte de ventas por día y mes,
   y respaldo editable en Excel (.xlsx).
 
-Nota sobre la carpeta de instalación:
-- Por defecto se instala en tu carpeta de usuario local para que el
-  programa pueda guardar libremente tu base de datos inventario.db y
-  las fotos de tus productos sin pedir permisos de Administrador.
-- En el siguiente paso puedes cambiar la carpeta donde deseas
-  instalarlo haciendo clic en "Examinar...".
+Instalación limpia en una sola carpeta:
+- Todos los archivos del programa, tu base de datos inventario.db,
+  las imágenes y el desinstalador se guardan ÚNICAMENTE dentro de la
+  carpeta que indiques en el siguiente paso.
+- No se crean carpetas adicionales ni archivos en otras ubicaciones.
+- Haz clic en "Siguiente" para elegir o confirmar la carpeta exacta
+  donde deseas instalar StockPro Windows.

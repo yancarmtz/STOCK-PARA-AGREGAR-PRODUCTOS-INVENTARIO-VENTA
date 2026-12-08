@@ -14,8 +14,12 @@ const WPF_ROOT = path.resolve(__dirname, 'StockProWindows');
 interface WpfFileEntry {
   path: string;
   content: string;
+  buffer: Buffer;
+  isBinary: boolean;
   size: number;
 }
+
+const BINARY_EXTENSIONS = new Set(['.ico', '.png', '.jpg', '.jpeg', '.bmp', '.exe', '.dll', '.pdb']);
 
 function collectWpfFiles(dir: string, baseDir: string): WpfFileEntry[] {
   if (!fs.existsSync(dir)) return [];
@@ -28,12 +32,16 @@ function collectWpfFiles(dir: string, baseDir: string): WpfFileEntry[] {
       if (entry.name === 'bin' || entry.name === 'obj') continue;
       results.push(...collectWpfFiles(fullPath, baseDir));
     } else if (entry.isFile()) {
-      const content = fs.readFileSync(fullPath, 'utf-8');
+      const ext = path.extname(entry.name).toLowerCase();
+      const isBinary = BINARY_EXTENSIONS.has(ext);
+      const buffer = fs.readFileSync(fullPath);
       const relPath = path.relative(baseDir, fullPath).replace(/\\/g, '/');
       results.push({
         path: relPath,
-        content,
-        size: Buffer.byteLength(content, 'utf-8'),
+        content: isBinary ? '' : buffer.toString('utf-8'),
+        buffer,
+        isBinary,
+        size: buffer.byteLength,
       });
     }
   }
@@ -198,7 +206,9 @@ async function startServer() {
 
   // Listar archivos del proyecto .NET 8 WPF
   app.get('/api/wpf-project/files', (_req, res) => {
-    const files = collectWpfFiles(WPF_ROOT, WPF_ROOT);
+    const files = collectWpfFiles(WPF_ROOT, WPF_ROOT)
+      .filter((f) => !f.isBinary)
+      .map(({ path: filePath, content, size }) => ({ path: filePath, content, size }));
     res.json({ files });
   });
 
@@ -208,7 +218,7 @@ async function startServer() {
       const files = collectWpfFiles(WPF_ROOT, WPF_ROOT);
       const zip = new JSZip();
       for (const file of files) {
-        zip.file(file.path, file.content);
+        zip.file(file.path, file.buffer);
       }
       const buffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
       res.setHeader('Content-Type', 'application/zip');
