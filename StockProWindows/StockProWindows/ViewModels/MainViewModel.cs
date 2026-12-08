@@ -22,11 +22,11 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(AyudaAppearance))]
     private string seccionActiva = "Inicio";
 
-    public ControlAppearance InicioAppearance => SeccionActiva == "Inicio" ? ControlAppearance.Primary : ControlAppearance.Subtle;
-    public ControlAppearance InventarioAppearance => SeccionActiva == "Inventario" ? ControlAppearance.Primary : ControlAppearance.Subtle;
-    public ControlAppearance PosAppearance => SeccionActiva == "POS" ? ControlAppearance.Primary : ControlAppearance.Subtle;
-    public ControlAppearance ReportesAppearance => SeccionActiva == "Reportes" ? ControlAppearance.Primary : ControlAppearance.Subtle;
-    public ControlAppearance AyudaAppearance => SeccionActiva == "Ayuda" ? ControlAppearance.Primary : ControlAppearance.Subtle;
+    public ControlAppearance InicioAppearance => SeccionActiva == "Inicio" ? ControlAppearance.Primary : ControlAppearance.Transparent;
+    public ControlAppearance InventarioAppearance => SeccionActiva == "Inventario" ? ControlAppearance.Primary : ControlAppearance.Transparent;
+    public ControlAppearance PosAppearance => SeccionActiva == "POS" ? ControlAppearance.Primary : ControlAppearance.Transparent;
+    public ControlAppearance ReportesAppearance => SeccionActiva == "Reportes" ? ControlAppearance.Primary : ControlAppearance.Transparent;
+    public ControlAppearance AyudaAppearance => SeccionActiva == "Ayuda" ? ControlAppearance.Primary : ControlAppearance.Transparent;
 
     [ObservableProperty]
     private string codigoEscaneoRapido = string.Empty;

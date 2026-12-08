@@ -12,20 +12,36 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - name: Descargar código fuente
-        uses: actions/checkout@v4
+      - name: Descargar código fuente en carpeta segura (sin punto final)
+        working-directory: ${{ runner.temp }}
+        shell: pwsh
+        run: |
+          if (Test-Path "src") { Remove-Item -Recurse -Force "src" }
+          $repoUrl = "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          git clone --depth 1 --branch "${{ github.ref_name }}" $repoUrl src
+          if ($LASTEXITCODE -ne 0) {
+            git clone --depth 1 $repoUrl src
+          }
 
-      - name: Instalar .NET 8 SDK
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
+      - name: Verificar o instalar .NET 8 SDK
+        working-directory: ${{ runner.temp }}\src\StockProWindows
+        shell: pwsh
+        run: |
+          $sdks = dotnet --list-sdks 2>$null | Out-String
+          if ($sdks -notmatch "8\.0\.") {
+            Invoke-WebRequest -Uri "https://dot.net/v1/dotnet-install.ps1" -OutFile "$env:TEMP\dotnet-install.ps1"
+            & "$env:TEMP\dotnet-install.ps1" -Channel 8.0 -InstallDir "$env:ProgramFiles\dotnet"
+          }
+          dotnet --list-sdks
 
       - name: Restaurar paquetes NuGet
-        working-directory: StockProWindows
+        working-directory: ${{ runner.temp }}\src\StockProWindows
+        shell: cmd
         run: dotnet restore StockProWindows.sln
 
       - name: Publicar StockProWindows.exe autocontenido (x64)
-        working-directory: StockProWindows
+        working-directory: ${{ runner.temp }}\src\StockProWindows
+        shell: cmd
         run: >
           dotnet publish StockProWindows\StockProWindows.csproj
           -c Release
@@ -36,11 +52,12 @@ jobs:
           -o .\Publicacion\
 
       - name: Instalar Inno Setup 6
+        working-directory: ${{ runner.temp }}
         shell: cmd
         run: choco install innosetup -y --no-progress
 
       - name: Generar StockProWindows_Instalador.exe
-        working-directory: StockProWindows
+        working-directory: ${{ runner.temp }}\src\StockProWindows
         shell: cmd
         run: |
           if exist "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" (
@@ -49,22 +66,26 @@ jobs:
             "C:\Program Files\Inno Setup 6\ISCC.exe" StockProSetup.iss
           )
 
-      - name: Subir ejecutables (.exe) para descarga directa
+      - name: Publicar ejecutables en Releases (Lanzamientos)
+        working-directory: ${{ runner.temp }}\src\StockProWindows
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "v1.0.${{ github.run_number }}"
+          gh release create $tag `
+            "Publicacion\StockProWindows.exe" `
+            "Instalador\StockProWindows_Instalador.exe" `
+            --repo "${{ github.repository }}" `
+            --title "StockPro Windows $tag" `
+            --notes "Ejecutable portátil (StockProWindows.exe) e instalador (StockProWindows_Instalador.exe) para Windows 10/11 (x64)." `
+            --latest
+
+      - name: Subir artefacto en Actions (respaldo)
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: StockProWindows-Executables
           path: |
-            StockProWindows\Publicacion\StockProWindows.exe
-            StockProWindows\Instalador\StockProWindows_Instalador.exe
-
-      - name: Publicar ejecutables en Lanzamientos (Releases)
-        continue-on-error: true
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: StockPro Windows v1.0.${{ github.run_number }}
-          body: Ejecutable portátil e instalador de StockPro Windows (.NET 8 WPF).
-          make_latest: true
-          files: |
-            StockProWindows\Publicacion\StockProWindows.exe
-            StockProWindows\Instalador\StockProWindows_Instalador.exe
+            ${{ runner.temp }}/src/StockProWindows/Publicacion/StockProWindows.exe
+            ${{ runner.temp }}/src/StockProWindows/Instalador/StockProWindows_Instalador.exe

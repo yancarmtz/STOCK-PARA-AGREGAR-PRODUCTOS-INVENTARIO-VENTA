@@ -47,7 +47,7 @@ public partial class MainWindow : FluentWindow
     private void MainWindow_PreviewTextInput(object sender, TextCompositionEventArgs e)
     {
         // Escucha global en toda la app cuando no se escribe manualmente en un TextBox
-        if (Keyboard.FocusedElement is not TextBox)
+        if (Keyboard.FocusedElement is not System.Windows.Controls.TextBox)
         {
             _scannerService.ProcesarTeclaHidGlobal(e.Text, esTerminador: false);
         }
@@ -55,7 +55,7 @@ public partial class MainWindow : FluentWindow
 
     private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (Keyboard.FocusedElement is not TextBox &&
+        if (Keyboard.FocusedElement is not System.Windows.Controls.TextBox &&
             (e.Key == Key.Return || e.Key == Key.Enter || e.Key == Key.Tab))
         {
             if (_scannerService.ProcesarTeclaHidGlobal(null, esTerminador: true))
