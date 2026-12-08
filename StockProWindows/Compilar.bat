@@ -12,20 +12,21 @@ if errorlevel 1 (
 
 dotnet publish StockProWindows\StockProWindows.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o .\PublicacionInstalador\
 if errorlevel 1 (
-  echo Error al compilar la aplicación.
+  echo Error al compilar la aplicacion.
   pause
   exit /b 1
 )
 
 echo.
 echo Listo: .\PublicacionInstalador\StockProWindows.exe generado correctamente.
+echo Generando instalador limpio sin carpetas temporales...
 
-if exist "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" (
-  echo Generando instalador con Inno Setup 6...
-  "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" StockProSetup.iss
-  echo Instalador listo en .\Instalador\StockProWindows_Instalador.exe
+call InstallerSrc\BuildInstaller.bat
+if errorlevel 1 (
+  echo No se pudo compilar el instalador nativo (requiere Visual Studio C++).
+  echo Puedes usar directamente la carpeta .\PublicacionInstalador\.
 ) else (
-  echo Si deseas crear el instalador Setup.exe, instala Inno Setup 6 y compila StockProSetup.iss.
+  echo Instalador listo en .\Instalador\StockProWindows_Instalador.exe
 )
 
 pause

@@ -57,20 +57,10 @@ jobs:
           New-Item -ItemType Directory -Force -Path ".\Publicacion" | Out-Null
           Compress-Archive -Path ".\PublicacionInstalador\*" -DestinationPath ".\Publicacion\StockProWindows_Portable.zip" -Force
 
-      - name: Instalar Inno Setup 6
-        working-directory: ${{ runner.temp }}
-        shell: cmd
-        run: choco install innosetup -y --no-progress
-
-      - name: Generar StockProWindows_Instalador.exe (sin doble empaquetado)
+      - name: Generar StockProWindows_Instalador.exe nativo (sin carpetas Temp ni Inno Setup)
         working-directory: ${{ runner.temp }}\src\StockProWindows
         shell: cmd
-        run: |
-          if exist "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" (
-            "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" StockProSetup.iss
-          ) else (
-            "C:\Program Files\Inno Setup 6\ISCC.exe" StockProSetup.iss
-          )
+        run: call InstallerSrc\BuildInstaller.bat
 
       - name: Publicar ejecutables en Releases (Lanzamientos)
         working-directory: ${{ runner.temp }}\src\StockProWindows
@@ -84,7 +74,7 @@ jobs:
             "Publicacion\StockProWindows_Portable.zip" `
             --repo "${{ github.repository }}" `
             --title "StockPro Windows $tag" `
-            --notes "Instalador limpio (StockProWindows_Instalador.exe) y versión portátil (StockProWindows_Portable.zip) sin auto-extracción temporal para evitar falsos positivos." `
+            --notes "Instalador nativo limpio en una sola carpeta sin archivos .tmp en AppData\Local\Temp (StockProWindows_Instalador.exe) y versión portátil (StockProWindows_Portable.zip)." `
             --latest
 
       - name: Subir artefacto en Actions (respaldo)
