@@ -18,6 +18,7 @@
 #pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "cabinet.lib")
 #pragma comment(lib, "shlwapi.lib")
+#pragma comment(lib, "advapi32.lib")
 
 #define IDI_APPICON 101
 #define IDR_PAYLOAD 201
@@ -176,6 +177,42 @@ static bool WriteFileBytes(const std::wstring& path, const uint8_t* data, size_t
     return true;
 }
 
+static void RegisterInControlPanel(const std::wstring& installDir, uint64_t totalBytes) {
+    HKEY hKey = NULL;
+    const wchar_t* subKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\StockProWindows";
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, subKey, 0, NULL, REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &hKey, NULL) != ERROR_SUCCESS) {
+        return;
+    }
+
+    auto setSz = [&](const wchar_t* name, const std::wstring& val) {
+        DWORD cb = static_cast<DWORD>((val.size() + 1) * sizeof(wchar_t));
+        RegSetValueExW(hKey, name, 0, REG_SZ, reinterpret_cast<const BYTE*>(val.c_str()), cb);
+    };
+    auto setDword = [&](const wchar_t* name, DWORD val) {
+        RegSetValueExW(hKey, name, 0, REG_DWORD, reinterpret_cast<const BYTE*>(&val), sizeof(val));
+    };
+
+    std::wstring exePath = installDir + L"\\StockProWindows.exe";
+    std::wstring uninstPath = installDir + L"\\DesinstalarStockPro.exe";
+    std::wstring uninstCmd = L"\"" + uninstPath + L"\"";
+    std::wstring quietCmd = L"\"" + uninstPath + L"\" /S";
+    DWORD sizeKb = static_cast<DWORD>(totalBytes / 1024ULL);
+    if (sizeKb == 0) sizeKb = 1024;
+
+    setSz(L"DisplayName", L"StockPro Windows");
+    setSz(L"DisplayVersion", L"1.0.5");
+    setSz(L"Publisher", L"StockPro");
+    setSz(L"DisplayIcon", exePath + L",0");
+    setSz(L"InstallLocation", installDir);
+    setSz(L"UninstallString", uninstCmd);
+    setSz(L"QuietUninstallString", quietCmd);
+    setDword(L"EstimatedSize", sizeKb);
+    setDword(L"NoModify", 1);
+    setDword(L"NoRepair", 1);
+
+    RegCloseKey(hKey);
+}
+
 static DWORD WINAPI InstallWorkerProc(LPVOID param) {
     (void)param;
     HINSTANCE hInst = GetModuleHandleW(NULL);
@@ -216,6 +253,7 @@ static DWORD WINAPI InstallWorkerProc(LPVOID param) {
 
     std::wstring lastParent;
     std::vector<uint8_t> decompBuf;
+    uint64_t totalInstalledBytes = 0;
 
     for (uint32_t i = 0; i < fileCount; ++i) {
         if (cursor + sizeof(uint32_t) > resSize) {
@@ -297,10 +335,12 @@ static DWORD WINAPI InstallWorkerProc(LPVOID param) {
             return 1;
         }
 
+        totalInstalledBytes += rawSize;
         PostMessageW(g_app.hwnd, WM_APP_PROGRESS, static_cast<WPARAM>(i + 1), static_cast<LPARAM>(fileCount));
     }
 
     CloseDecompressor(hDecomp);
+    RegisterInControlPanel(g_app.installDir, totalInstalledBytes);
     PostMessageW(g_app.hwnd, WM_APP_DONE, 1, 0);
     return 0;
 }

@@ -391,6 +391,8 @@ public partial class InventarioViewModel : ObservableObject
         {
             _db.Productos.Remove(entity);
             await _db.SaveChangesAsync();
+            LimpiarCamposInterno();
+            ProductoSeleccionado = null;
             await CargarProductosAsync();
             MensajeEstado = "Producto eliminado.";
             EsErrorEstado = false;

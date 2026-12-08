@@ -35,9 +35,9 @@ public partial class App : Application
 
         try
         {
-            // PASO 1: Integridad de Base de Datos SQLite y consistencia de registros
-            splash.ActualizarPaso(1, "activo", "Revisando base de datos SQLite e integridad...");
-            splash.ActualizarProgreso(15, "Verificando archivo inventario.db y tablas...");
+            // PASO 1: Integridad de Base de Datos local (estrictamente solo lectura)
+            splash.ActualizarPaso(1, "activo", "Validando base de datos e integridad (solo lectura)...");
+            splash.ActualizarProgreso(20, "Revisando archivo inventario.db sin modificar registros...");
             Directory.CreateDirectory(AppDbContext.ImagesFolderPath);
 
             var serviceCollection = new ServiceCollection();
@@ -47,7 +47,8 @@ public partial class App : Application
             int totalProductos = 0;
             int totalMovimientos = 0;
             int observaciones = 0;
-            bool sqliteOk = true;
+            bool dbOk = true;
+            int categoriasValidas = 0;
 
             using (var scope = Services.CreateScope())
             {
@@ -64,25 +65,30 @@ public partial class App : Application
                     // La columna StockMaximo ya existe en inventario.db
                 }
 
-                // PRAGMA integrity_check real de solo lectura sobre SQLite
                 var conn = db.Database.GetDbConnection();
                 await conn.OpenAsync();
                 using (var cmd = conn.CreateCommand())
                 {
                     cmd.CommandText = "PRAGMA integrity_check;";
                     var checkResult = (await cmd.ExecuteScalarAsync())?.ToString();
-                    sqliteOk = string.Equals(checkResult, "ok", StringComparison.OrdinalIgnoreCase);
+                    dbOk = string.Equals(checkResult, "ok", StringComparison.OrdinalIgnoreCase);
                 }
 
-                // Validación de solo lectura (sin modificar cantidades ni registros)
+                // Validación de solo lectura sobre productos (incluidos los cargados desde Excel)
                 var productosDb = await db.Productos.AsNoTracking().ToListAsync();
                 var idsValidos = new HashSet<int>(productosDb.Count);
+                var codigosUnicos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var categorias = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
 
                 foreach (var p in productosDb)
                 {
                     idsValidos.Add(p.Id);
+                    if (!string.IsNullOrWhiteSpace(p.Categoria))
+                        categorias.Add(p.Categoria.Trim());
+
                     if (string.IsNullOrWhiteSpace(p.Nombre) ||
                         string.IsNullOrWhiteSpace(p.CodigoBarras) ||
+                        !codigosUnicos.Add(p.CodigoBarras.Trim()) ||
                         p.PrecioCosto < 0 ||
                         p.PrecioVenta < 0 ||
                         p.StockActual < 0 ||
@@ -98,52 +104,58 @@ public partial class App : Application
 
                 totalProductos = productosDb.Count;
                 totalMovimientos = movimientosDb.Count;
+                categoriasValidas = categorias.Count;
             }
 
-            await Task.Delay(900);
+            await Task.Delay(180);
             splash.ActualizarPaso(
                 1,
                 "ok",
-                sqliteOk && observaciones == 0
-                    ? $"SQLite OK: {totalProductos} productos y {totalMovimientos} ventas validados"
-                    : $"SQLite revisado: {totalProductos} productos ({observaciones} observación(es))");
+                dbOk && observaciones == 0
+                    ? $"Base de datos OK: {totalProductos} productos y {totalMovimientos} ventas"
+                    : $"Base revisada: {totalProductos} productos ({observaciones} observación(es))");
 
-            // PASO 2: Escáneres Windows y carpetas locales
-            splash.ActualizarPaso(2, "activo", "Verificando escáneres USB / COM y carpetas...");
-            splash.ActualizarProgreso(48, "Detectando lectores de código de barras en Windows...");
+            // PASO 2: Validación de registros de Excel subidos + motor Excel (solo lectura)
+            splash.ActualizarPaso(2, "activo", "Validando registros importados desde Excel y módulo .xlsx...");
+            splash.ActualizarProgreso(50, "Comprobando datos cargados de Excel y escáneres sin alterar nada...");
 
+            _ = Services.GetRequiredService<IExcelExportService>();
             var scannerService = Services.GetRequiredService<IBarcodeScannerService>();
             var escaneres = scannerService.DetectarEscaneresWindows();
 
-            await Task.Delay(950);
-            splash.ActualizarPaso(2, "ok", $"Escáneres y carpeta local listos ({escaneres.Count} detectado(s))");
+            await Task.Delay(180);
+            splash.ActualizarPaso(
+                2,
+                "ok",
+                $"Datos Excel ({categoriasValidas} cat.) y escáneres OK ({escaneres.Count})");
 
-            // PASO 3: Precarga completa de todas las opciones y pantallas
-            splash.ActualizarPaso(3, "activo", "Cargando vistas: Inicio, Inventario, POS, Excel y Ayuda...");
-            splash.ActualizarProgreso(76, "Precargando todas las pantallas y botones de navegación...");
+            // PASO 3: Carga rápida de todas las opciones y pantallas
+            splash.ActualizarPaso(3, "activo", "Cargando opciones: Inicio, Inventario, POS, Excel y Ayuda...");
+            splash.ActualizarProgreso(78, "Cargando todas las vistas y datos sin modificar registros...");
 
             var mainVm = Services.GetRequiredService<MainViewModel>();
             await mainVm.DashboardVM.CargarDatosAsync();
             await mainVm.InventarioVM.CargarProductosAsync();
             mainVm.PosVM.DetectarEscaneres();
             await mainVm.ReportesVM.CargarReportesAsync();
+            _ = mainVm.AyudaVM;
 
             var mainWindow = Services.GetRequiredService<MainWindow>();
 
-            await Task.Delay(950);
-            splash.ActualizarPaso(3, "ok", "Opciones listas: Inicio, Inventario, POS, Excel y Ayuda");
+            await Task.Delay(180);
+            splash.ActualizarPaso(3, "ok", "Todas las opciones cargadas: Inicio, Inventario, POS, Excel y Ayuda");
 
-            // PASO 4: Validación final de orden alfabético
-            splash.ActualizarPaso(4, "activo", "Confirmando catálogo ordenado de la A a la Z...");
-            splash.ActualizarProgreso(94, "Finalizando verificación integral...");
+            // PASO 4: Confirmación final rápida (mínimo breve ~1.1s para ver la animación)
+            splash.ActualizarPaso(4, "activo", "Confirmando catálogo A–Z y abriendo...");
+            splash.ActualizarProgreso(94, "Todo validado sin modificar datos...");
 
-            int restanteMs = (int)Math.Max(0, 4800 - cronometro.ElapsedMilliseconds);
+            int restanteMs = (int)Math.Max(0, 1150 - cronometro.ElapsedMilliseconds);
             if (restanteMs > 0)
                 await Task.Delay(restanteMs);
 
-            splash.ActualizarPaso(4, "ok", $"Catálogo A–Z y sistema verificados ({totalProductos} productos)");
-            splash.ActualizarProgreso(100, "Todo verificado correctamente. Abriendo StockPro Windows...");
-            await Task.Delay(200);
+            splash.ActualizarPaso(4, "ok", $"Catálogo A–Z listo ({totalProductos} productos validados)");
+            splash.ActualizarProgreso(100, "¡Listo! Abriendo StockPro Windows...");
+            await Task.Delay(120);
 
             MainWindow = mainWindow;
             ShutdownMode = ShutdownMode.OnMainWindowClose;

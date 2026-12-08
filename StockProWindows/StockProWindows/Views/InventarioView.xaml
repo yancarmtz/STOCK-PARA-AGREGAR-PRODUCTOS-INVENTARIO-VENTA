@@ -93,7 +93,7 @@
                                Margin="0,0,0,12" />
 
                     <!-- Foto desde PC -->
-                    <TextBlock Text="Imagen del Producto (clic en el cuadro para agregar o cambiar)" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6" />
+                    <TextBlock Text="Imagen del Producto" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6" />
                     <Grid Margin="0,0,0,12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="96" />
@@ -109,17 +109,18 @@
                                 BorderBrush="#CBD5E1"
                                 BorderThickness="1"
                                 Command="{Binding SeleccionarFotoArchivoCommand}"
-                                ToolTip="Haz clic para agregar o cambiar la imagen">
+                                ToolTip="Haz clic para cargar o cambiar la foto">
                             <Grid>
                                 <Image Source="{Binding RutaFoto, Converter={StaticResource PathToImageConverter}}"
                                        Stretch="Uniform"
                                        Visibility="{Binding RutaFoto, Converter={StaticResource NullToVisibilityConverter}}" />
-                                <StackPanel VerticalAlignment="Center"
-                                            HorizontalAlignment="Center"
-                                            Visibility="{Binding RutaFoto, Converter={StaticResource NullToVisibilityConverter}, ConverterParameter=Invert}">
-                                    <TextBlock Text="+" FontSize="22" FontWeight="Bold" Foreground="#0F6CBD" HorizontalAlignment="Center" />
-                                    <TextBlock Text="Agregar imagen" FontSize="10" FontWeight="SemiBold" Foreground="#475569" TextWrapping="Wrap" TextAlignment="Center" />
-                                </StackPanel>
+                                <TextBlock Text="+"
+                                           FontSize="26"
+                                           FontWeight="Bold"
+                                           Foreground="#0F6CBD"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           Visibility="{Binding RutaFoto, Converter={StaticResource NullToVisibilityConverter}, ConverterParameter=Invert}" />
                             </Grid>
                         </Button>
 
@@ -205,7 +206,7 @@
                         <Border Width="10" Height="10" CornerRadius="2" Background="#EF4444" VerticalAlignment="Center" Margin="0,0,5,0" />
                         <TextBlock Text="Stock bajo" FontSize="11" FontWeight="SemiBold" Foreground="#DC2626" />
                     </StackPanel>
-                    <TextBlock Text="Catálogo Local (SQLite · Precios en MXN)" FontSize="18" FontWeight="Bold" Foreground="#0F172A" />
+                    <TextBlock Text="Catálogo Local (Precios en MXN)" FontSize="18" FontWeight="Bold" Foreground="#0F172A" />
                 </DockPanel>
 
                 <DataGrid x:Name="CatalogoGrid"
@@ -215,9 +216,16 @@
                           AutoGenerateColumns="False"
                           IsReadOnly="True"
                           CanUserAddRows="False"
-                          RowHeight="56"
+                          RowHeight="60"
                           BorderThickness="0"
                           Background="Transparent">
+                    <DataGrid.CellStyle>
+                        <Style TargetType="DataGridCell">
+                            <Setter Property="VerticalContentAlignment" Value="Center" />
+                            <Setter Property="BorderThickness" Value="0" />
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                        </Style>
+                    </DataGrid.CellStyle>
                     <DataGrid.RowStyle>
                         <Style TargetType="DataGridRow">
                             <Setter Property="Background" Value="#ECFDF5" />
@@ -275,12 +283,25 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="Código" Binding="{Binding CodigoBarras}" Width="140" FontFamily="Consolas" />
+                        <DataGridTemplateColumn Header="Código" Width="145">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding CodigoBarras}"
+                                               FontFamily="Consolas"
+                                               FontSize="13.5"
+                                               VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                         <DataGridTemplateColumn Header="Nombre" Width="*">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding Nombre}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Nombre}"
+                                                   FontWeight="SemiBold"
+                                                   FontSize="14"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center" />
                                         <Border Background="#0F6CBD" CornerRadius="4" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
                                             <Border.Style>
                                                 <Style TargetType="Border">
@@ -298,20 +319,41 @@
                                                     </Style.Triggers>
                                                 </Style>
                                             </Border.Style>
-                                            <TextBlock Text="Ya registrado" FontSize="10" FontWeight="Bold" Foreground="#FFFFFF" />
+                                            <TextBlock Text="Ya registrado" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF" />
                                         </Border>
                                     </StackPanel>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="Costo (MXN)" Binding="{Binding PrecioCosto, StringFormat='{}{0:C2}'}" Width="100" />
-                        <DataGridTextColumn Header="Venta (MXN)" Binding="{Binding PrecioVenta, StringFormat='{}{0:C2}'}" Width="100" />
-                        <DataGridTemplateColumn Header="Stock" Width="135">
+                        <DataGridTemplateColumn Header="Costo (MXN)" Width="105">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding PrecioCosto, StringFormat='{}{0:C2}'}"
+                                               FontSize="13.5"
+                                               VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Venta (MXN)" Width="105">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding PrecioVenta, StringFormat='{}{0:C2}'}"
+                                               FontSize="13.5"
+                                               FontWeight="SemiBold"
+                                               VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Stock" Width="165">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel VerticalAlignment="Center">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="{Binding StockActual}" FontWeight="Bold" FontSize="13" Margin="0,0,6,0">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding StockActual}"
+                                                       FontWeight="Bold"
+                                                       FontSize="16"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,6,0">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">
                                                         <Setter Property="Foreground" Value="#15803D" />
@@ -323,7 +365,7 @@
                                                     </Style>
                                                 </TextBlock.Style>
                                             </TextBlock>
-                                            <TextBlock FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center">
+                                            <TextBlock FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">
                                                         <Setter Property="Text" Value="En existencia" />
@@ -338,7 +380,7 @@
                                                 </TextBlock.Style>
                                             </TextBlock>
                                         </StackPanel>
-                                        <TextBlock Text="{Binding LimitesTexto}" FontSize="10" Foreground="#64748B" />
+                                        <TextBlock Text="{Binding LimitesTexto}" FontSize="11.5" Foreground="#64748B" />
                                     </StackPanel>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>

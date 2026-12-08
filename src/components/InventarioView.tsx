@@ -241,6 +241,13 @@ export function InventarioView({
     e.target.value = '';
   };
 
+  const handleDeleteProducto = (id: number) => {
+    onDeleteProducto(id);
+    limpiarFormulario(false);
+    setEstadoMsg('Producto eliminado.');
+    setEsError(false);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!codigoBarras.trim() || !nombre.trim()) {
@@ -518,18 +525,15 @@ export function InventarioView({
                     className="w-full h-full object-contain"
                   />
                 ) : (
-                  <div className="flex flex-col items-center justify-center text-center px-1 text-slate-500">
-                    <ImagePlus className="w-5 h-5 text-[#0F6CBD] mb-1" />
-                    <span className="text-[10px] font-semibold leading-tight">
-                      Agregar imagen
-                    </span>
+                  <div className="flex items-center justify-center text-slate-500">
+                    <ImagePlus className="w-6 h-6 text-[#0F6CBD]" />
                   </div>
                 )}
                 <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
               </label>
               <div className="space-y-2 flex-1">
                 <p className="text-xs font-medium text-slate-700">
-                  Foto del producto (clic en el cuadro o en el botón)
+                  Foto del producto
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-200 rounded-md cursor-pointer">
@@ -646,7 +650,7 @@ export function InventarioView({
                           : 'bg-emerald-50/55 hover:bg-emerald-100/60 border-l-4 border-l-emerald-500 transition-colors'
                     }
                   >
-                    <td className="py-2.5 px-4">
+                    <td className="py-2.5 px-4 align-middle">
                       <label
                         className="group relative inline-flex cursor-pointer"
                         title="Haz clic para agregar o cambiar la imagen de este producto"
@@ -663,9 +667,9 @@ export function InventarioView({
                         />
                       </label>
                     </td>
-                    <td className="py-2.5 px-4">
+                    <td className="py-2.5 px-4 align-middle">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-medium text-slate-900">{prod.nombre}</span>
+                        <span className="font-semibold text-[15px] text-slate-900">{prod.nombre}</span>
                         {isHighlighted && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold bg-[#0F6CBD] text-white rounded">
                             <CheckCircle2 className="w-3 h-3" />
@@ -689,23 +693,23 @@ export function InventarioView({
                         </span>
                       </div>
                     </td>
-                    <td className="py-2.5 px-4 text-right tabular-nums text-slate-600">
+                    <td className="py-2.5 px-4 align-middle text-right tabular-nums text-slate-600">
                       ${prod.precioCosto.toFixed(2)}
                     </td>
-                    <td className="py-2.5 px-4 text-right tabular-nums font-medium text-slate-900">
+                    <td className="py-2.5 px-4 align-middle text-right tabular-nums font-medium text-slate-900">
                       ${prod.precioVenta.toFixed(2)}
                     </td>
                     <td
-                      className={`py-2.5 px-4 text-right tabular-nums font-bold ${
+                      className={`py-2.5 px-4 align-middle text-right tabular-nums font-bold ${
                         isLow ? 'text-red-700' : 'text-emerald-700'
                       }`}
                     >
-                      <div>{prod.stockActual}</div>
-                      <div className="text-[10px] font-normal text-slate-500">
+                      <div className="text-base leading-tight">{prod.stockActual}</div>
+                      <div className="text-xs font-normal text-slate-500">
                         Mín {prod.stockMinimo} · Máx {prod.stockMaximo}
                       </div>
                     </td>
-                    <td className="py-2.5 px-4 text-right">
+                    <td className="py-2.5 px-4 align-middle text-right">
                       <div className="inline-flex items-center gap-1">
                         <button
                           type="button"
@@ -717,7 +721,7 @@ export function InventarioView({
                         </button>
                         <button
                           type="button"
-                          onClick={() => onDeleteProducto(prod.id)}
+                          onClick={() => handleDeleteProducto(prod.id)}
                           className="p-1.5 text-slate-600 hover:text-red-700 hover:bg-red-50 rounded"
                           title="Eliminar"
                         >

@@ -28,3 +28,16 @@
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+@keyframes barcodeScan {
+  0%, 100% {
+    transform: translateY(-20px);
+  }
+  50% {
+    transform: translateY(20px);
+  }
+}
+
+.animate-barcode-scan {
+  animation: barcodeScan 1.1s ease-in-out infinite;
+}
