@@ -5,34 +5,38 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Barcode,
+  Building2,
   CheckCircle2,
   Clock,
-  Code2,
-  FileSpreadsheet,
-  HelpCircle,
   Home,
   Package,
-  Settings2,
-  ShieldCheck,
-  Upload,
+  Settings,
+  ShoppingCart,
+  TrendingUp,
 } from 'lucide-react';
 import { INITIAL_MOVIMIENTOS, INITIAL_PRODUCTOS } from './data/seedData';
 import {
-  CartItem,
-  MetodoPago,
+  CajaSesion,
+  Compra,
+  ConfiguracionNegocio,
+  GastoCaja,
+  InventarioFisicoSesion,
+  MovimientoStock,
   MovimientoVenta,
   Producto,
+  Proveedor,
+  TipoMovimientoStock,
+  Usuario,
+  CartItem,
+  MetodoPago,
   SalePaymentDetails,
 } from './types/inventory';
 import { DashboardView } from './components/DashboardView';
-import { InventarioView } from './components/InventarioView';
-import { PosView } from './components/PosView';
+import { VentasHubView } from './components/VentasHubView';
+import { InventarioHubView } from './components/InventarioHubView';
+import { ProveedoresView } from './components/ProveedoresView';
 import { ReportesView } from './components/ReportesView';
-import { RespaldosView } from './components/RespaldosView';
-import { AyudaView } from './components/AyudaView';
-import { DotNetProjectView } from './components/DotNetProjectView';
-import { DispositivosEscaneoView } from './components/DispositivosEscaneoView';
+import { AdministracionHubView } from './components/AdministracionHubView';
 import { MobileScannerPage } from './components/MobileScannerPage';
 import { VentaRapidaModal } from './components/VentaRapidaModal';
 import { NuevoProductoModal } from './components/NuevoProductoModal';
@@ -57,18 +61,24 @@ import { playScannerBeep } from './utils/barcode';
 
 type SectionKey =
   | 'inicio'
+  | 'ventas'
   | 'inventario'
-  | 'pos'
-  | 'dispositivos'
+  | 'compras'
   | 'reportes'
-  | 'respaldos'
-  | 'ayuda'
-  | 'dotnet';
+  | 'administracion';
 
 const STORAGE_KEYS = {
   productos: 'stockpro_windows_productos_mxn_v3',
   movimientos: 'stockpro_windows_movimientos_mxn_v3',
   scannerConfig: 'stockpro_scanner_config_v1',
+  proveedores: 'stockpro_proveedores_v1',
+  compras: 'stockpro_compras_v1',
+  movimientosStock: 'stockpro_movimientos_stock_v1',
+  sesionesFisicas: 'stockpro_sesiones_fisicas_v1',
+  cajaSesion: 'stockpro_caja_sesion_v1',
+  gastosCaja: 'stockpro_gastos_caja_v1',
+  configNegocio: 'stockpro_config_negocio_v1',
+  usuarios: 'stockpro_usuarios_v1',
 };
 
 const sortProductosByName = (list: Producto[]) =>
@@ -111,7 +121,7 @@ function DesktopApp() {
         initialCfg = { ...DEFAULT_SCANNER_CONFIG, ...(JSON.parse(savedCfg) as Partial<ScannerConfig>) };
       }
     } catch {
-      // fallback config
+      // fallback
     }
     const hub = new UniversalScannerHub(initialCfg);
     hub.upsertDevice({
@@ -120,7 +130,7 @@ function DesktopApp() {
       name: 'Receptor Universal HID (USB / Bluetooth Teclado)',
       connectionMethod: 'HID Plug & Play',
       status: 'Conectado',
-      detail: 'Captura automática en cualquier pantalla sin enfocar buscador',
+      detail: 'Captura automática en cualquier pantalla',
       canToggleConnection: true,
     });
     scannerHubRef.current = hub;
@@ -173,7 +183,7 @@ function DesktopApp() {
         );
       }
     } catch {
-      // fallback a datos iniciales
+      // fallback
     }
     return sortProductosByName(INITIAL_PRODUCTOS);
   });
@@ -183,30 +193,287 @@ function DesktopApp() {
       const saved = localStorage.getItem(STORAGE_KEYS.movimientos);
       if (saved) return JSON.parse(saved) as MovimientoVenta[];
     } catch {
-      // fallback a datos iniciales
+      // fallback
     }
     return INITIAL_MOVIMIENTOS;
+  });
+
+  const [proveedores, setProveedores] = useState<Proveedor[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.proveedores);
+      if (saved) return JSON.parse(saved) as Proveedor[];
+    } catch {
+      // ignore
+    }
+    return [
+      { id: 1, nombreComercial: 'Distribuidora del Centro SA', razonSocial: 'Distribuidora SA de CV', rfc: 'DCE120101XYZ', telefono: '5511223344', correo: 'ventas@distribuidoracentro.com', direccion: 'Av. Industrial 120, CDMX', activo: true },
+      { id: 2, nombreComercial: 'Comercializadora Unicel', razonSocial: 'Unicel y Envases SA', rfc: 'CUE150320AB1', telefono: '5599887766', correo: 'contacto@unicelcomercial.com', direccion: 'Calle Bodegas 45, Monterrey', activo: true },
+    ];
+  });
+
+  const [compras, setCompras] = useState<Compra[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.compras);
+      if (saved) return JSON.parse(saved) as Compra[];
+    } catch {
+      // ignore
+    }
+    return [];
+  });
+
+  const [movimientosStock, setMovimientosStock] = useState<MovimientoStock[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.movimientosStock);
+      if (saved) return JSON.parse(saved) as MovimientoStock[];
+    } catch {
+      // ignore
+    }
+    return [];
+  });
+
+  const [sesionesFisicas, setSesionesFisicas] = useState<InventarioFisicoSesion[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.sesionesFisicas);
+      if (saved) return JSON.parse(saved) as InventarioFisicoSesion[];
+    } catch {
+      // ignore
+    }
+    return [];
+  });
+
+  const [cajaSesion, setCajaSesion] = useState<CajaSesion>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.cajaSesion);
+      if (saved) return JSON.parse(saved) as CajaSesion;
+    } catch {
+      // ignore
+    }
+    return {
+      id: 1,
+      fechaApertura: new Date().toISOString(),
+      fondoInicial: 500,
+      retirosTotal: 0,
+      gastosTotal: 0,
+      ventasEfectivoTotal: 0,
+      ventasTarjetaTotal: 0,
+      estado: 'Abierta',
+    };
+  });
+
+  const [gastosCaja, setGastosCaja] = useState<GastoCaja[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.gastosCaja);
+      if (saved) return JSON.parse(saved) as GastoCaja[];
+    } catch {
+      // ignore
+    }
+    return [];
+  });
+
+  const [configNegocio, setConfigNegocio] = useState<ConfiguracionNegocio>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.configNegocio);
+      if (saved) return JSON.parse(saved) as ConfiguracionNegocio;
+    } catch {
+      // ignore
+    }
+    return {
+      nombreEmpresa: 'StockPro Windows Sucursal Principal',
+      rfc: 'STK240101ABC',
+      direccion: 'Av. Principal #500, Col. Centro, CP 01000',
+      telefono: '5555123456',
+      mensajeTicket: '¡Gracias por su compra! Conserve su ticket para cualquier cambio.',
+      ivaPorcentaje: 16,
+    };
+  });
+
+  const [usuarios, setUsuarios] = useState<Usuario[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.usuarios);
+      if (saved) return JSON.parse(saved) as Usuario[];
+    } catch {
+      // ignore
+    }
+    return [
+      { id: 1, nombre: 'Administrador General', usuario: 'admin', rol: 'Administrador', activo: true },
+      { id: 2, nombre: 'Cajero Turno 1', usuario: 'cajero1', rol: 'Cajero', activo: true },
+      { id: 3, nombre: 'Almacenista', usuario: 'almacen', rol: 'Almacenista', activo: true },
+    ];
   });
 
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEYS.productos, JSON.stringify(productos));
-    } catch {
-      // ignorar cuota llena
-    }
-  }, [productos]);
-
-  useEffect(() => {
-    try {
       localStorage.setItem(STORAGE_KEYS.movimientos, JSON.stringify(movimientos));
+      localStorage.setItem(STORAGE_KEYS.proveedores, JSON.stringify(proveedores));
+      localStorage.setItem(STORAGE_KEYS.compras, JSON.stringify(compras));
+      localStorage.setItem(STORAGE_KEYS.movimientosStock, JSON.stringify(movimientosStock));
+      localStorage.setItem(STORAGE_KEYS.sesionesFisicas, JSON.stringify(sesionesFisicas));
+      localStorage.setItem(STORAGE_KEYS.cajaSesion, JSON.stringify(cajaSesion));
+      localStorage.setItem(STORAGE_KEYS.gastosCaja, JSON.stringify(gastosCaja));
+      localStorage.setItem(STORAGE_KEYS.configNegocio, JSON.stringify(configNegocio));
+      localStorage.setItem(STORAGE_KEYS.usuarios, JSON.stringify(usuarios));
     } catch {
-      // ignorar cuota llena
+      // ignore
     }
-  }, [movimientos]);
+  }, [productos, movimientos, proveedores, compras, movimientosStock, sesionesFisicas, cajaSesion, gastosCaja, configNegocio, usuarios]);
 
   const showBanner = useCallback((text: string, isError = false) => {
     setGlobalBanner({ text, isError });
   }, []);
+
+  const handleSaveProveedor = (data: Omit<Proveedor, 'id'>, editingId?: number) => {
+    if (editingId !== undefined) {
+      setProveedores((prev) => prev.map((p) => (p.id === editingId ? { ...p, ...data } : p)));
+    } else {
+      const nextId = proveedores.reduce((m, p) => Math.max(m, p.id), 0) + 1;
+      setProveedores((prev) => [...prev, { id: nextId, ...data }]);
+    }
+  };
+
+  const handleRegistrarCompra = (data: Omit<Compra, 'id' | 'fechaHora'>): { ok: boolean; message: string } => {
+    const nextId = compras.reduce((m, c) => Math.max(m, c.id), 0) + 1;
+    const nowIso = new Date().toISOString();
+    const nuevaCompra: Compra = {
+      id: nextId,
+      fechaHora: nowIso,
+      ...data,
+    };
+
+    setProductos((prev) =>
+      prev.map((p) => {
+        const match = data.items.find((i) => i.productoId === p.id);
+        if (!match) return p;
+        return {
+          ...p,
+          stockActual: p.stockActual + match.cantidad,
+          precioCosto: match.costoUnitario > 0 ? match.costoUnitario : p.precioCosto,
+        };
+      })
+    );
+
+    const nuevosKardex: MovimientoStock[] = data.items.map((item, idx) => ({
+      id: movimientosStock.length + idx + 1,
+      productoId: item.productoId,
+      tipo: 'Entrada',
+      cantidad: item.cantidad,
+      motivo: `Recepción de Compra ${data.folio}`,
+      usuario: 'Administrador',
+      fechaHora: nowIso,
+    }));
+
+    setMovimientosStock((prev) => [...nuevosKardex, ...prev]);
+    setCompras((prev) => [nuevaCompra, ...prev]);
+    return { ok: true, message: `Compra ${data.folio} registrada y stock actualizado automáticamente.` };
+  };
+
+  const handleRegistrarMovimientoStock = (data: {
+    productoId: number;
+    tipo: TipoMovimientoStock;
+    cantidad: number;
+    motivo: string;
+    almacenOrigen?: string;
+    almacenDestino?: string;
+  }): { ok: boolean; message: string } => {
+    const prod = productos.find((p) => p.id === data.productoId);
+    if (!prod) return { ok: false, message: 'Producto no encontrado.' };
+
+    if (data.tipo === 'Salida' && data.cantidad > prod.stockActual) {
+      return { ok: false, message: `Stock insuficiente para salida. Disponible: ${prod.stockActual}.` };
+    }
+
+    const nextStock =
+      data.tipo === 'Entrada' || data.tipo === 'Devolucion'
+        ? prod.stockActual + data.cantidad
+        : data.tipo === 'Salida'
+          ? prod.stockActual - data.cantidad
+          : data.cantidad;
+
+    setProductos((prev) =>
+      prev.map((p) => (p.id === prod.id ? { ...p, stockActual: nextStock } : p))
+    );
+
+    const nextMovId = movimientosStock.reduce((m, x) => Math.max(m, x.id), 0) + 1;
+    const nowIso = new Date().toISOString();
+    const nuevoMov: MovimientoStock = {
+      id: nextMovId,
+      fechaHora: nowIso,
+      usuario: 'Administrador',
+      ...data,
+    };
+
+    setMovimientosStock((prev) => [nuevoMov, ...prev]);
+    return { ok: true, message: `Movimiento de ${data.tipo} registrado. Stock actual de '${prod.nombre}': ${nextStock}.` };
+  };
+
+  const handleAplicarAjustesFisicos = (sesionData: Omit<InventarioFisicoSesion, 'id' | 'fechaHora'>): { ok: boolean; message: string } => {
+    const nextId = sesionesFisicas.reduce((m, s) => Math.max(m, s.id), 0) + 1;
+    const nowIso = new Date().toISOString();
+    const nuevaSesion: InventarioFisicoSesion = {
+      id: nextId,
+      fechaHora: nowIso,
+      ...sesionData,
+    };
+
+    setProductos((prev) =>
+      prev.map((p) => {
+        const match = sesionData.items.find((i) => i.productoId === p.id);
+        if (!match) return p;
+        return { ...p, stockActual: match.stockFisico };
+      })
+    );
+
+    setSesionesFisicas((prev) => [nuevaSesion, ...prev]);
+    return { ok: true, message: `Inventario físico #${nextId} aplicado correctamente. Stock actualizado contra conteo físico.` };
+  };
+
+  const handleAbrirCaja = (fondo: number) => {
+    setCajaSesion({
+      id: cajaSesion.id + 1,
+      fechaApertura: new Date().toISOString(),
+      fondoInicial: fondo,
+      retirosTotal: 0,
+      gastosTotal: 0,
+      ventasEfectivoTotal: 0,
+      ventasTarjetaTotal: 0,
+      estado: 'Abierta',
+    });
+    setGastosCaja([]);
+  };
+
+  const handleRegistrarGasto = (descripcion: string, monto: number) => {
+    const nuevoGasto: GastoCaja = {
+      id: gastosCaja.length + 1,
+      descripcion,
+      monto,
+      fechaHora: new Date().toISOString(),
+      usuario: 'Administrador',
+    };
+    setGastosCaja((prev) => [...prev, nuevoGasto]);
+    setCajaSesion((prev) => ({ ...prev, gastosTotal: prev.gastosTotal + monto }));
+  };
+
+  const handleCerrarCaja = (observaciones: string) => {
+    setCajaSesion((prev) => ({
+      ...prev,
+      fechaCierre: new Date().toISOString(),
+      estado: 'Cerrada',
+      observaciones,
+    }));
+  };
+
+  const handleSaveConfig = (next: ConfiguracionNegocio) => {
+    setConfigNegocio(next);
+  };
+
+  const handleSaveUsuario = (user: Omit<Usuario, 'id'>, editingId?: number) => {
+    if (editingId !== undefined) {
+      setUsuarios((prev) => prev.map((u) => (u.id === editingId ? { ...u, ...user } : u)));
+    } else {
+      const nextId = usuarios.reduce((m, u) => Math.max(m, u.id), 0) + 1;
+      setUsuarios((prev) => [...prev, { id: nextId, ...user }]);
+    }
+  };
 
   const handleSaveProducto = (
     data: Omit<Producto, 'id' | 'vendidosTotales'>,
@@ -377,15 +644,16 @@ function DesktopApp() {
         return acc + prod.precioVenta * item.cantidad;
       }, 0);
 
-      const metodoPago: MetodoPago = payment.metodoPago === 'Tarjeta' ? 'Tarjeta' : 'Efectivo';
+      const metodoPago: MetodoPago = payment.metodoPago || 'Efectivo';
+      const esEfectivo = metodoPago === 'Efectivo';
       const montoRecibido =
-        metodoPago === 'Tarjeta'
-          ? totalCobrado
-          : typeof payment.montoRecibido === 'number' && Number.isFinite(payment.montoRecibido)
+        esEfectivo
+          ? typeof payment.montoRecibido === 'number' && Number.isFinite(payment.montoRecibido)
             ? payment.montoRecibido
-            : totalCobrado;
+            : totalCobrado
+          : totalCobrado;
 
-      if (metodoPago === 'Efectivo' && montoRecibido + 0.001 < totalCobrado) {
+      if (esEfectivo && montoRecibido + 0.001 < totalCobrado) {
         return {
           ok: false,
           message: `El efectivo recibido ($${montoRecibido.toFixed(2)}) es menor al total a cobrar ($${totalCobrado.toFixed(2)}).`,
@@ -393,7 +661,7 @@ function DesktopApp() {
       }
 
       const cambioEntregado =
-        metodoPago === 'Tarjeta' ? 0 : Math.max(0, Number((montoRecibido - totalCobrado).toFixed(2)));
+        !esEfectivo ? 0 : Math.max(0, Number((montoRecibido - totalCobrado).toFixed(2)));
       const nowIso = new Date().toISOString();
       let nextMovId = movimientos.reduce((max, m) => Math.max(max, m.id), 0) + 1;
       const folioVenta = `V-${String(nextMovId).padStart(5, '0')}`;
@@ -432,16 +700,22 @@ function DesktopApp() {
       setMovimientos((prev) => [...prev, ...nuevosMovimientos]);
       setCarrito([]);
 
+      if (esEfectivo) {
+        setCajaSesion((prev) => ({ ...prev, ventasEfectivoTotal: prev.ventasEfectivoTotal + totalCobrado }));
+      } else {
+        setCajaSesion((prev) => ({ ...prev, ventasTarjetaTotal: prev.ventasTarjetaTotal + totalCobrado }));
+      }
+
       const detallePago =
-        metodoPago === 'Tarjeta'
-          ? 'Pago con Tarjeta'
-          : `Efectivo · Pagó con $${montoRecibido.toLocaleString('es-MX', {
+        esEfectivo
+          ? `Efectivo · Pagó con $${montoRecibido.toLocaleString('es-MX', {
               minimumFractionDigits: 2,
               maximumFractionDigits: 2,
             })} · Cambio regresado: $${cambioEntregado.toLocaleString('es-MX', {
               minimumFractionDigits: 2,
               maximumFractionDigits: 2,
-            })} MXN`;
+            })} MXN`
+          : `Pago con ${metodoPago}`;
 
       const msg = `Venta ${folioVenta} cobrada por $${totalCobrado.toLocaleString('es-MX', {
         minimumFractionDigits: 2,
@@ -470,17 +744,18 @@ function DesktopApp() {
       const folioVenta = `V-${String(nextMovId).padStart(5, '0')}`;
       const totalCobrado = prod.precioVenta * cantidad;
       const ganancia = (prod.precioVenta - prod.precioCosto) * cantidad;
-      const metodoPago: MetodoPago = payment.metodoPago === 'Tarjeta' ? 'Tarjeta' : 'Efectivo';
+      const metodoPago: MetodoPago = payment.metodoPago || 'Efectivo';
+      const esEfectivo = metodoPago === 'Efectivo';
       const montoRecibido =
-        metodoPago === 'Tarjeta'
-          ? totalCobrado
-          : typeof payment.montoRecibido === 'number' && Number.isFinite(payment.montoRecibido)
+        esEfectivo
+          ? typeof payment.montoRecibido === 'number' && Number.isFinite(payment.montoRecibido)
             ? payment.montoRecibido
-            : totalCobrado;
+            : totalCobrado
+          : totalCobrado;
       const cambioEntregado =
-        metodoPago === 'Tarjeta' ? 0 : Math.max(0, Number((montoRecibido - totalCobrado).toFixed(2)));
+        !esEfectivo ? 0 : Math.max(0, Number((montoRecibido - totalCobrado).toFixed(2)));
 
-      if (metodoPago === 'Efectivo' && montoRecibido + 0.001 < totalCobrado) {
+      if (esEfectivo && montoRecibido + 0.001 < totalCobrado) {
         showBanner(
           `El efectivo recibido ($${montoRecibido.toFixed(2)}) es menor al total ($${totalCobrado.toFixed(2)}).`,
           true
@@ -515,6 +790,12 @@ function DesktopApp() {
           cambioEntregado,
         },
       ]);
+
+      if (metodoPago === 'Efectivo') {
+        setCajaSesion((prev) => ({ ...prev, ventasEfectivoTotal: prev.ventasEfectivoTotal + totalCobrado }));
+      } else {
+        setCajaSesion((prev) => ({ ...prev, ventasTarjetaTotal: prev.ventasTarjetaTotal + totalCobrado }));
+      }
 
       playScannerBeep();
       const detalleDirecto =
@@ -563,7 +844,6 @@ function DesktopApp() {
     [productos, abrirPantallaAlEscanear, handleReabastecer, handleAddToCart, showBanner]
   );
 
-  // Enrutador centralizado FIFO de todas las lecturas (USB, Bluetooth, Android Wi-Fi)
   useEffect(() => {
     scannerHub.setScanHandler((reading: ScanReading) => {
       if (section === 'inventario') {
@@ -578,7 +858,6 @@ function DesktopApp() {
     return () => scannerHub.setScanHandler(null);
   }, [scannerHub, section, handleScanCode]);
 
-  // Sincronizar catálogo local al servidor LAN para feedback inmediato en teléfonos Android
   useEffect(() => {
     fetch('/api/scanner/catalog-sync', {
       method: 'POST',
@@ -591,12 +870,9 @@ function DesktopApp() {
           stockActual: p.stockActual,
         })),
       }),
-    }).catch(() => {
-      // Ignorar si está offline sin servidor Express
-    });
+    }).catch(() => {});
   }, [productos]);
 
-  // Escucha SSE de teléfonos Android conectados por Wi-Fi
   useEffect(() => {
     if (!scannerConfig.wifiServerEnabled) return;
     const evt = new EventSource('/api/scanner/events');
@@ -633,7 +909,7 @@ function DesktopApp() {
           });
         });
       } catch {
-        // Ignorar JSON malformado
+        // ignore
       }
     });
 
@@ -658,7 +934,7 @@ function DesktopApp() {
           showBanner(res.reason, true);
         }
       } catch {
-        // Ignorar
+        // ignore
       }
     });
 
@@ -725,39 +1001,12 @@ function DesktopApp() {
         }
       });
     } catch {
-      // Entorno sin permisos WebHID/WebSerial
+      // ignore
     }
   }, [scannerHub]);
 
   useEffect(() => {
     refreshHardwareDevices();
-
-    const nav = navigator as Navigator & {
-      hid?: {
-        addEventListener?: (event: string, cb: () => void) => void;
-        removeEventListener?: (event: string, cb: () => void) => void;
-      };
-      serial?: {
-        addEventListener?: (event: string, cb: () => void) => void;
-        removeEventListener?: (event: string, cb: () => void) => void;
-      };
-    };
-
-    const onHardwareChange = () => {
-      refreshHardwareDevices();
-    };
-
-    nav.hid?.addEventListener?.('connect', onHardwareChange);
-    nav.hid?.addEventListener?.('disconnect', onHardwareChange);
-    nav.serial?.addEventListener?.('connect', onHardwareChange);
-    nav.serial?.addEventListener?.('disconnect', onHardwareChange);
-
-    return () => {
-      nav.hid?.removeEventListener?.('connect', onHardwareChange);
-      nav.hid?.removeEventListener?.('disconnect', onHardwareChange);
-      nav.serial?.removeEventListener?.('connect', onHardwareChange);
-      nav.serial?.removeEventListener?.('disconnect', onHardwareChange);
-    };
   }, [refreshHardwareDevices]);
 
   const linkSerialOrHid = useCallback(async () => {
@@ -831,7 +1080,6 @@ function DesktopApp() {
     }
   }, [scannerHub, refreshHardwareDevices]);
 
-  // Escucha global HID (USB / Bluetooth) en cualquier pantalla cuando no hay modal abierto
   useEffect(() => {
     const flushPause = () => {
       if (hidFlushTimerRef.current !== null) {
@@ -903,18 +1151,16 @@ function DesktopApp() {
 
   const navItems: { key: SectionKey; label: string; icon: typeof Home; count?: number }[] = [
     { key: 'inicio', label: 'Inicio', icon: Home },
-    { key: 'inventario', label: 'Inventario', icon: Package },
     {
-      key: 'pos',
-      label: 'Punto de Venta',
-      icon: Barcode,
+      key: 'ventas',
+      label: 'Ventas',
+      icon: ShoppingCart,
       count: carrito.reduce((acc, c) => acc + c.cantidad, 0),
     },
-    { key: 'dispositivos', label: 'Dispositivos de Escaneo', icon: Settings2 },
-    { key: 'reportes', label: 'Reportes Excel', icon: FileSpreadsheet },
-    { key: 'respaldos', label: 'Respaldos', icon: ShieldCheck },
-    { key: 'ayuda', label: 'Ayuda', icon: HelpCircle },
-    { key: 'dotnet', label: 'Código .NET 8 WPF', icon: Code2 },
+    { key: 'inventario', label: 'Productos e inventario', icon: Package },
+    { key: 'compras', label: 'Compras y proveedores', icon: Building2 },
+    { key: 'reportes', label: 'Reportes', icon: TrendingUp },
+    { key: 'administracion', label: 'Administración', icon: Settings },
   ];
 
   const handleApplyExcelImport = useCallback(
@@ -928,36 +1174,6 @@ function DesktopApp() {
     [showBanner]
   );
 
-  const handleSidebarExcelUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const result = await importInventoryFromExcel(file, productos, movimientos);
-      handleApplyExcelImport(result);
-    } catch (err) {
-      showBanner(
-        err instanceof Error ? err.message : 'No se pudo importar el archivo Excel (.xlsx).',
-        true
-      );
-    } finally {
-      e.target.value = '';
-    }
-  };
-
-  const handleSidebarExcelExport = async () => {
-    try {
-      await exportInventoryToExcel(productos, movimientos);
-      showBanner(
-        'Respaldo Excel (.xlsx) descargado. Modifica precios, stock o agrega filas y vuelve a subirlo cuando quieras.'
-      );
-    } catch (err) {
-      showBanner(
-        err instanceof Error ? err.message : 'No se pudo generar el archivo Excel.',
-        true
-      );
-    }
-  };
-
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#F3F4F6] text-slate-900">
       {showSplash && (
@@ -967,15 +1183,14 @@ function DesktopApp() {
           onFinish={handleSplashFinish}
         />
       )}
-      {/* Sidebar Fluent UI */}
-      <aside className="w-full lg:w-60 shrink-0 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col justify-between p-4">
+      <aside className="w-full lg:w-64 shrink-0 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col justify-between p-4">
         <div>
           <div className="px-2 pb-4 mb-4 border-b border-slate-200">
             <div className="text-lg font-bold tracking-tight text-slate-900 font-display">
               StockPro Windows
             </div>
             <div className="text-xs text-slate-500 mt-0.5">
-              Inventario &amp; Punto de Venta
+              Sistema Comercial v1.1.0
             </div>
             <div className="mt-2.5 px-2.5 py-1.5 rounded-md bg-slate-50 border border-slate-200 flex items-center gap-1.5 text-[11px] font-semibold text-[#0F6CBD] tabular-nums">
               <Clock className="w-3.5 h-3.5 shrink-0" />
@@ -996,7 +1211,7 @@ function DesktopApp() {
             </div>
           </div>
 
-          <nav className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible pb-2 lg:pb-0">
+          <nav className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible pb-2 lg:pb-0">
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = section === item.key;
@@ -1005,19 +1220,19 @@ function DesktopApp() {
                   key={item.key}
                   type="button"
                   onClick={() => setSection(item.key)}
-                  className={`flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-md text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  className={`flex items-center justify-between gap-2.5 px-3.5 py-3 rounded-md text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
                     isActive
-                      ? 'bg-[#0F6CBD] text-white'
+                      ? 'bg-[#0F6CBD] text-white shadow-xs'
                       : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
                   }`}
                 >
-                  <span className="flex items-center gap-2.5">
+                  <span className="flex items-center gap-3">
                     <Icon className="w-4 h-4 shrink-0" />
                     <span>{item.label}</span>
                   </span>
                   {item.count !== undefined && item.count > 0 && (
                     <span
-                      className={`text-xs font-bold tabular-nums px-1.5 py-0.5 rounded ${
+                      className={`text-xs font-bold tabular-nums px-2 py-0.5 rounded ${
                         isActive ? 'bg-white/20 text-white' : 'bg-blue-50 text-[#0F6CBD]'
                       }`}
                     >
@@ -1030,26 +1245,7 @@ function DesktopApp() {
           </nav>
         </div>
 
-        <div className="hidden lg:flex flex-col gap-2 pt-4 border-t border-slate-200">
-          <button
-            type="button"
-            onClick={handleSidebarExcelExport}
-            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 text-xs font-semibold text-white bg-[#0F6CBD] hover:bg-[#0c5aa1] rounded-md transition-colors"
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            Descargar Respaldo Excel
-          </button>
-          <label className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md transition-colors cursor-pointer">
-            <Upload className="w-4 h-4 text-[#0F6CBD]" />
-            Subir Excel Modificado
-            <input
-              type="file"
-              accept=".xlsx"
-              onChange={handleSidebarExcelUpload}
-              className="hidden"
-            />
-          </label>
-        </div>
+
       </aside>
 
       {/* Main Content */}
@@ -1087,37 +1283,24 @@ function DesktopApp() {
             }}
           />
         )}
-        {section === 'inventario' && (
-          <InventarioView
-            productos={productos}
-            onSaveProducto={handleSaveProducto}
-            onDeleteProducto={handleDeleteProducto}
-            onUpdateFoto={handleUpdateProductoFoto}
-            externalScanEvent={inventoryScanEvent}
-            onConsumeExternalScan={() => setInventoryScanEvent(null)}
-            locatedProductEvent={locatedProductEvent}
-            onConsumeLocatedProduct={() => setLocatedProductEvent(null)}
-          />
-        )}
-        {section === 'pos' && (
-          <PosView
+
+        {section === 'ventas' && (
+          <VentasHubView
             productos={productos}
             movimientos={movimientos}
             carrito={carrito}
             abrirPantallaAlEscanear={abrirPantallaAlEscanear}
+            cajaSesion={cajaSesion}
+            gastosCaja={gastosCaja}
             onToggleAbrirPantalla={() => setAbrirPantallaAlEscanear((prev) => !prev)}
-            onScanCode={(code, modoReabastecer) => {
-              if (modoReabastecer) {
-                handleScanCode(code, true);
-              } else {
-                scannerHub.receiveExternalCode({
-                  rawCode: code,
-                  deviceId: 'POS-SCANNER',
-                  deviceName: 'Campo Escáner POS',
-                  deviceType: 'usb-hid',
-                  connectionMethod: 'Teclado / Escáner POS',
-                });
-              }
+            onScanCode={(code) => {
+              scannerHub.receiveExternalCode({
+                rawCode: code,
+                deviceId: 'POS-SCANNER',
+                deviceName: 'Campo Escáner POS',
+                deviceType: 'usb-hid',
+                connectionMethod: 'Teclado / Escáner POS',
+              });
             }}
             onUpdateCartQuantity={handleUpdateCartQuantity}
             onRemoveFromCart={(id) =>
@@ -1125,24 +1308,59 @@ function DesktopApp() {
             }
             onClearCart={() => setCarrito([])}
             onCompletarVenta={handleCompletarVenta}
+            onAbrirCaja={handleAbrirCaja}
+            onRegistrarGasto={handleRegistrarGasto}
+            onCerrarCaja={handleCerrarCaja}
           />
         )}
-        {section === 'dispositivos' && (
-          <DispositivosEscaneoView
+
+        {section === 'inventario' && (
+          <InventarioHubView
+            productos={productos}
+            movimientosStock={movimientosStock}
+            sesionesFisicas={sesionesFisicas}
+            externalScanEvent={inventoryScanEvent}
+            onConsumeExternalScan={() => setInventoryScanEvent(null)}
+            locatedProductEvent={locatedProductEvent}
+            onConsumeLocatedProduct={() => setLocatedProductEvent(null)}
+            onSaveProducto={handleSaveProducto}
+            onDeleteProducto={handleDeleteProducto}
+            onUpdateFoto={handleUpdateProductoFoto}
+            onRegistrarMovimientoStock={handleRegistrarMovimientoStock}
+            onAplicarAjustesFisicos={handleAplicarAjustesFisicos}
+          />
+        )}
+
+        {section === 'compras' && (
+          <ProveedoresView
+            proveedores={proveedores}
+            compras={compras}
+            productos={productos}
+            onSaveProveedor={handleSaveProveedor}
+            onRegistrarCompra={handleRegistrarCompra}
+          />
+        )}
+
+        {section === 'reportes' && (
+          <ReportesView
+            productos={productos}
+            movimientos={movimientos}
+            onImportExcel={handleApplyExcelImport}
+          />
+        )}
+
+        {section === 'administracion' && (
+          <AdministracionHubView
             devices={scannerDevices}
             logs={scannerLogs}
-            config={scannerConfig}
+            scannerConfig={scannerConfig}
             statusMessage={globalBanner?.text ?? null}
+            productos={productos}
+            movimientos={movimientos}
+            config={configNegocio}
+            usuarios={usuarios}
             onRefreshHardware={refreshHardwareDevices}
             onTestDevice={async (deviceId) => {
-              const dev = scannerDevices.find((d) => d.id === deviceId);
-              if (dev?.isRemote && dev.status !== 'Desconectado') {
-                await fetch('/api/scanner/ping', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ deviceId }),
-                }).catch(() => {});
-              }
               return scannerHub.testDevice(deviceId);
             }}
             onToggleConnection={async (deviceId) => {
@@ -1168,25 +1386,11 @@ function DesktopApp() {
                   JSON.stringify(scannerHub.getConfig())
                 );
               } catch {
-                // Ignorar
+                // ignore
               }
             }}
             onClearLogs={() => scannerHub.clearLogs()}
             onLinkSerialOrHid={linkSerialOrHid}
-          />
-        )}
-        {section === 'reportes' && (
-          <ReportesView
-            productos={productos}
-            movimientos={movimientos}
-            onImportExcel={handleApplyExcelImport}
-          />
-        )}
-        {section === 'respaldos' && (
-          <RespaldosView
-            productos={productos}
-            movimientos={movimientos}
-            scannerConfig={scannerConfig}
             onRestoreBackup={({ productos: restoredProds, movimientos: restoredMovs, scannerConfig: restoredCfg, summaryMessage }) => {
               setProductos(sortProductosByName(restoredProds));
               setMovimientos(restoredMovs);
@@ -1199,17 +1403,18 @@ function DesktopApp() {
                     JSON.stringify(scannerHub.getConfig())
                   );
                 } catch {
-                  // Ignorar
+                  // ignore
                 }
               }
               showBanner(summaryMessage);
             }}
+            onSaveConfig={handleSaveConfig}
+            onSaveUsuario={handleSaveUsuario}
+            onNavigateAyuda={(target) => {
+              setSection('administracion');
+            }}
           />
         )}
-        {section === 'ayuda' && (
-          <AyudaView onNavigate={(target) => setSection(target)} />
-        )}
-        {section === 'dotnet' && <DotNetProjectView />}
       </main>
 
       {/* Pantalla emergente al escanear producto conocido */}

@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   ImagePlus,
   Pencil,
+  Search,
   Sparkles,
   Trash2,
   Upload,
@@ -11,7 +12,6 @@ import { Producto } from '../types/inventory';
 import { GRUPOS_CATEGORIAS, TODAS_LAS_CATEGORIAS } from '../data/categories';
 import { generateInternalEan13, playScannerBeep } from '../utils/barcode';
 import { ProductThumbnail } from './ProductThumbnail';
-import { WindowsScannerDetector } from './WindowsScannerDetector';
 
 interface InventarioViewProps {
   productos: Producto[];
@@ -48,6 +48,10 @@ export function InventarioView({
   const [stockMinimo, setStockMinimo] = useState('5');
   const [stockMaximo, setStockMaximo] = useState('50');
   const [rutaFoto, setRutaFoto] = useState<string | null>(null);
+
+  const [busqueda, setBusqueda] = useState('');
+  const [filtroEstado, setFiltroEstado] = useState<'todos' | 'existencia' | 'bajo' | 'agotados'>('todos');
+  const [ordenarPor, setOrdenarPor] = useState<'nombre' | 'costo' | 'venta' | 'stock'>('nombre');
 
   const [estadoMsg, setEstadoMsg] = useState<string | null>(null);
   const [esError, setEsError] = useState(false);
@@ -125,7 +129,7 @@ export function InventarioView({
           setHighlightedProductId(existente.id);
           setHighlightMode('duplicate');
           setEstadoMsg(
-            `El producto "${existente.nombre}" (código ${existente.codigoBarras}) ya está registrado. Se marcó con un recuadro en el Catálogo Local.`
+            `El producto "${existente.nombre}" (código ${existente.codigoBarras}) ya está registrado. Se marcó en el catálogo.`
           );
           setEsError(false);
           window.setTimeout(() => {
@@ -149,7 +153,7 @@ export function InventarioView({
       setHighlightMode(null);
       setCodigoBarras(code);
       setEsError(false);
-      setEstadoMsg(`Código nuevo '${code}' listo. Completa nombre, precios en MXN y guarda.`);
+      setEstadoMsg(`Código '${code}' verificado. Completa los datos para guardar.`);
       window.setTimeout(() => nombreInputRef.current?.focus({ preventScroll: true }), 20);
     },
     [codigoBarras, productos, editingId]
@@ -212,7 +216,7 @@ export function InventarioView({
     setHighlightedProductId(null);
     setHighlightMode(null);
     setCodigoBarras(code);
-    setEstadoMsg(`Código interno EAN-13 generado: ${code}`);
+    setEstadoMsg(`Código interno generado: ${code}`);
     setEsError(false);
   };
 
@@ -223,7 +227,7 @@ export function InventarioView({
     reader.onload = () => {
       if (typeof reader.result === 'string') {
         setRutaFoto(reader.result);
-        setEstadoMsg('Fotografía cargada y ajustada desde el equipo.');
+        setEstadoMsg('Fotografía cargada correctamente.');
         setEsError(false);
       }
     };
@@ -240,7 +244,7 @@ export function InventarioView({
         if (editingId === prod.id) {
           setRutaFoto(reader.result);
         }
-        setEstadoMsg(`Imagen agregada a '${prod.nombre}'.`);
+        setEstadoMsg(`Imagen actualizada para '${prod.nombre}'.`);
         setEsError(false);
       }
     };
@@ -249,10 +253,12 @@ export function InventarioView({
   };
 
   const handleDeleteProducto = (id: number) => {
-    onDeleteProducto(id);
-    limpiarFormulario(false);
-    setEstadoMsg('Producto eliminado.');
-    setEsError(false);
+    if (window.confirm('¿Estás seguro de eliminar este producto? Esta acción no se puede deshacer.')) {
+      onDeleteProducto(id);
+      limpiarFormulario(false);
+      setEstadoMsg('Producto eliminado correctamente.');
+      setEsError(false);
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -292,128 +298,127 @@ export function InventarioView({
     }
   };
 
-  const productosOrdenados = useMemo(() => {
-    return [...productos].sort((a, b) =>
-      a.nombre.localeCompare(b.nombre, 'es-MX', { sensitivity: 'base', numeric: true })
-    );
-  }, [productos]);
+  const productosFiltradosYOrdenados = useMemo(() => {
+    let list = [...productos];
+    if (busqueda.trim()) {
+      const q = busqueda.toLowerCase().trim();
+      list = list.filter(
+        (p) =>
+          p.nombre.toLowerCase().includes(q) ||
+          p.codigoBarras.toLowerCase().includes(q) ||
+          p.categoria.toLowerCase().includes(q)
+      );
+    }
+    if (filtroEstado === 'existencia') {
+      list = list.filter((p) => p.stockActual > p.stockMinimo);
+    } else if (filtroEstado === 'bajo') {
+      list = list.filter((p) => p.stockActual > 0 && p.stockActual <= p.stockMinimo);
+    } else if (filtroEstado === 'agotados') {
+      list = list.filter((p) => p.stockActual <= 0);
+    }
+
+    list.sort((a, b) => {
+      if (ordenarPor === 'costo') return a.precioCosto - b.precioCosto;
+      if (ordenarPor === 'venta') return a.precioVenta - b.precioVenta;
+      if (ordenarPor === 'stock') return b.stockActual - a.stockActual;
+      return a.nombre.localeCompare(b.nombre, 'es-MX', { sensitivity: 'base', numeric: true });
+    });
+
+    return list;
+  }, [productos, busqueda, filtroEstado, ordenarPor]);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)] gap-3 items-start">
-      {/* Formulario de Registro / Edición + Autocompletado */}
+    <div className="grid grid-cols-1 lg:grid-cols-[380px_minmax(0,1fr)] xl:grid-cols-[400px_minmax(0,1fr)] gap-4 items-start">
+      {/* Formulario con Grupos Visuales */}
       <div
         ref={formCardRef}
-        className={`scroll-mt-4 bg-white rounded-lg p-5 transition-shadow ${
+        className={`scroll-mt-4 bg-white rounded-lg p-5 shadow-xs transition-shadow ${
           editingId !== undefined
             ? 'border border-[#0F6CBD] ring-2 ring-[#0F6CBD]/20'
             : 'border border-slate-200'
         }`}
       >
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-bold text-slate-900">
+        <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
+          <h2 className="text-base font-bold text-slate-900">
             {editingId ? 'Editar Producto' : 'Registrar Producto'}
           </h2>
           {editingId && (
             <button
               type="button"
               onClick={() => limpiarFormulario(true)}
-              className="text-xs font-medium text-[#0F6CBD] hover:underline"
+              className="text-xs font-semibold text-[#0F6CBD] hover:underline"
             >
               Nuevo registro
             </button>
           )}
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Código de barras (Lector USB / COM Windows)
-            </label>
-            <input
-              type="text"
-              value={codigoBarras}
-              onChange={(e) => {
-                const nextVal = e.target.value;
-                setCodigoBarras(nextVal);
-                if (highlightedProductId !== null) {
-                  setHighlightedProductId(null);
-                  setHighlightMode(null);
-                  if (!esError && estadoMsg?.includes('ya está registrado')) {
-                    setEstadoMsg(null);
-                  }
-                }
-                const now = performance.now();
-                const delta = inputLastKeyTimeRef.current
-                  ? now - inputLastKeyTimeRef.current
-                  : Infinity;
-                inputLastKeyTimeRef.current = now;
+        <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+          {/* Grupo 1: Información del producto */}
+          <div className="space-y-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+            <div className="font-bold text-slate-800 text-xs uppercase tracking-wider mb-2">
+              1. Información del Producto
+            </div>
 
-                if (delta <= 95) {
-                  inputBurstCountRef.current += 1;
-                } else {
-                  inputBurstCountRef.current = 1;
-                }
-
-                if (inputFlushTimerRef.current !== null) {
-                  window.clearTimeout(inputFlushTimerRef.current);
-                  inputFlushTimerRef.current = null;
-                }
-
-                if (inputBurstCountRef.current >= 6 && nextVal.trim().length >= 6) {
-                  const captured = nextVal.trim();
-                  inputFlushTimerRef.current = window.setTimeout(() => {
-                    inputFlushTimerRef.current = null;
-                    inputBurstCountRef.current = 0;
-                    verificarCodigoLocal(captured);
-                  }, 150);
-                }
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || (e.key === 'Tab' && codigoBarras.trim().length >= 4)) {
-                  e.preventDefault();
-                  if (inputFlushTimerRef.current !== null) {
-                    window.clearTimeout(inputFlushTimerRef.current);
-                    inputFlushTimerRef.current = null;
-                  }
-                  inputBurstCountRef.current = 0;
-                  verificarCodigoLocal();
-                }
-              }}
-              placeholder="Escanea con tu lector o escribe el código (ej. 3017620422003)"
-              className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
-            />
-            <button
-              type="button"
-              onClick={handleGenerarCodigoInterno}
-              className="mt-2 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md transition-colors"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              Generar código interno
-            </button>
-          </div>
-
-          <div className="space-y-3">
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Nombre</label>
+              <label className="block font-medium text-slate-700 mb-1">
+                Código de barras <span className="text-red-500">*</span>
+              </label>
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  value={codigoBarras}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setCodigoBarras(nextVal);
+                    if (highlightedProductId !== null) {
+                      setHighlightedProductId(null);
+                      setHighlightMode(null);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === 'Tab') {
+                      e.preventDefault();
+                      verificarCodigoLocal();
+                    }
+                  }}
+                  placeholder="Escanea o escribe el código..."
+                  className="flex-1 px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
+                />
+                <button
+                  type="button"
+                  onClick={handleGenerarCodigoInterno}
+                  className="px-2.5 py-2 bg-white hover:bg-slate-100 border border-slate-300 rounded-md text-slate-700 font-medium transition-colors"
+                  title="Generar código EAN-13 interno"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#0F6CBD]" />
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-medium text-slate-700 mb-1">
+                Nombre del producto <span className="text-red-500">*</span>
+              </label>
               <input
                 ref={nombreInputRef}
                 type="text"
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
-                placeholder="Ej. Vaso Térmico Unicel #12 Paq. 25 pzas"
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
+                placeholder="Ej. Refresco Cola 600ml"
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
               />
             </div>
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-medium text-slate-700">Categoría</label>
+                <label className="block font-medium text-slate-700">Categoría</label>
                 <button
                   type="button"
                   onClick={() => setUsarCategoriaPersonalizada((prev) => !prev)}
-                  className="text-[11px] font-medium text-[#0F6CBD] hover:underline"
+                  className="text-[11px] font-semibold text-[#0F6CBD] hover:underline"
                 >
-                  {usarCategoriaPersonalizada ? 'Elegir de la lista' : 'Escribir otra categoría'}
+                  {usarCategoriaPersonalizada ? 'Elegir de lista' : 'Otra categoría'}
                 </button>
               </div>
               {usarCategoriaPersonalizada ? (
@@ -421,14 +426,14 @@ export function InventarioView({
                   type="text"
                   value={categoriaPersonalizada}
                   onChange={(e) => setCategoriaPersonalizada(e.target.value)}
-                  placeholder="Escribe el nombre de la categoría..."
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
+                  placeholder="Nombre de la categoría..."
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
                 />
               ) : (
                 <select
                   value={categoria}
                   onChange={(e) => setCategoria(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
                 >
                   {GRUPOS_CATEGORIAS.map((grp) => (
                     <optgroup key={grp.grupo} label={grp.grupo}>
@@ -444,119 +449,108 @@ export function InventarioView({
             </div>
           </div>
 
-          <div className="space-y-2.5">
+          {/* Grupo 2: Precios */}
+          <div className="space-y-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+            <div className="font-bold text-slate-800 text-xs uppercase tracking-wider mb-2">
+              2. Precios (MXN)
+            </div>
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Costo (MXN)</label>
+                <label className="block font-medium text-slate-700 mb-1">Costo de compra</label>
                 <input
                   type="number"
                   step="0.01"
                   min="0"
                   value={precioCosto}
                   onChange={(e) => setPrecioCosto(e.target.value)}
-                  className="w-full px-3 py-2 text-sm tabular-nums border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
+                  className="w-full px-3 py-2 text-xs tabular-nums bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Venta (MXN)</label>
+                <label className="block font-medium text-slate-700 mb-1">Precio de venta</label>
                 <input
                   type="number"
                   step="0.01"
                   min="0"
                   value={precioVenta}
                   onChange={(e) => setPrecioVenta(e.target.value)}
-                  className="w-full px-3 py-2 text-sm tabular-nums border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
+                  className="w-full px-3 py-2 text-xs tabular-nums bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
                 />
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-2.5">
+          </div>
+
+          {/* Grupo 3: Existencias */}
+          <div className="space-y-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+            <div className="font-bold text-slate-800 text-xs uppercase tracking-wider mb-2">
+              3. Control de Existencias
+            </div>
+            <div className="grid grid-cols-3 gap-2">
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Stock Inicial</label>
+                <label className="block font-medium text-slate-700 mb-1">Stock Inicial</label>
                 <input
                   type="number"
                   min="0"
                   value={stockActual}
                   onChange={(e) => setStockActual(e.target.value)}
-                  className="w-full px-3 py-2 text-sm tabular-nums border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
+                  className="w-full px-2.5 py-2 text-xs tabular-nums bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
                 />
+                <span className="text-[10px] text-slate-500 block mt-0.5">Disp. actual</span>
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Stock Mínimo</label>
+                <label className="block font-medium text-slate-700 mb-1">Stock Mín.</label>
                 <input
                   type="number"
                   min="0"
                   value={stockMinimo}
                   onChange={(e) => setStockMinimo(e.target.value)}
-                  className="w-full px-3 py-2 text-sm tabular-nums border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
+                  className="w-full px-2.5 py-2 text-xs tabular-nums bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
                 />
+                <span className="text-[10px] text-slate-500 block mt-0.5">Alerta roja</span>
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Stock Máximo</label>
+                <label className="block font-medium text-slate-700 mb-1">Stock Máx.</label>
                 <input
                   type="number"
                   min="0"
                   value={stockMaximo}
                   onChange={(e) => setStockMaximo(e.target.value)}
-                  className="w-full px-3 py-2 text-sm tabular-nums border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
+                  className="w-full px-2.5 py-2 text-xs tabular-nums bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
                 />
+                <span className="text-[10px] text-slate-500 block mt-0.5">Tope reabast.</span>
               </div>
             </div>
-            <p className="text-[11px] text-slate-500">
-              Configura manualmente el <strong>Stock Mínimo</strong> (alerta roja) y <strong>Stock Máximo</strong>. Puedes modificarlos después editando el producto aquí en Inventario o desde Excel.
-            </p>
           </div>
 
-          {/* Imagen desde PC + Detector de Escáner Windows */}
-          <div className="pt-2 border-t border-slate-200 space-y-4">
-            <div className="flex items-center gap-4">
-              <label
-                className="w-24 h-24 rounded-lg border-2 border-dashed border-slate-300 hover:border-[#0F6CBD] bg-white flex flex-col items-center justify-center cursor-pointer overflow-hidden transition-colors shrink-0 p-1"
-                title="Haz clic aquí para agregar o cambiar la imagen"
-              >
-                {rutaFoto ? (
-                  <img
-                    src={rutaFoto}
-                    alt={nombre || 'Vista previa'}
-                    className="w-full h-full object-contain"
-                  />
-                ) : (
-                  <div className="flex items-center justify-center text-slate-500">
-                    <ImagePlus className="w-6 h-6 text-[#0F6CBD]" />
-                  </div>
-                )}
-                <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
-              </label>
-              <div className="space-y-2 flex-1">
-                <p className="text-xs font-medium text-slate-700">
-                  Foto del producto
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-200 rounded-md cursor-pointer">
-                    <Upload className="w-3.5 h-3.5" />
-                    {rutaFoto ? 'Cambiar foto' : 'Cargar desde PC'}
-                    <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
-                  </label>
-                  {rutaFoto && (
-                    <button
-                      type="button"
-                      onClick={() => setRutaFoto(null)}
-                      className="px-2.5 py-1.5 text-xs text-slate-600 hover:text-red-700 hover:bg-red-50 border border-slate-200 rounded-md"
-                    >
-                      Quitar
-                    </button>
-                  )}
-                </div>
-              </div>
+          {/* Grupo 4: Fotografía */}
+          <div className="space-y-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+            <div className="font-bold text-slate-800 text-xs uppercase tracking-wider mb-2">
+              4. Fotografía del Producto
             </div>
-
-            <div className="pt-3 border-t border-slate-200">
-              <WindowsScannerDetector
-                listenGlobalHid={false}
-                onBarcodeDetected={(code) => {
-                  setCodigoBarras(code);
-                  verificarCodigoLocal(code);
-                }}
-              />
+            <div className="flex items-center gap-3">
+              <div className="w-16 h-16 rounded-md border border-slate-300 bg-white flex items-center justify-center overflow-hidden shrink-0">
+                {rutaFoto ? (
+                  <img src={rutaFoto} alt="Foto" className="w-full h-full object-contain" />
+                ) : (
+                  <ImagePlus className="w-6 h-6 text-slate-400" />
+                )}
+              </div>
+              <div className="space-y-1.5 flex-1">
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer transition-colors">
+                  <Upload className="w-3.5 h-3.5 text-[#0F6CBD]" />
+                  {rutaFoto ? 'Cambiar imagen' : 'Cargar imagen'}
+                  <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
+                </label>
+                {rutaFoto && (
+                  <button
+                    type="button"
+                    onClick={() => setRutaFoto(null)}
+                    className="block text-[11px] text-red-600 hover:underline"
+                  >
+                    Quitar foto
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
@@ -565,26 +559,24 @@ export function InventarioView({
               className={`text-xs px-3 py-2.5 rounded-md border ${
                 esError
                   ? 'bg-red-50 border-red-200 text-red-800'
-                  : highlightedProductId !== null
-                    ? 'bg-blue-50 border-[#0F6CBD] text-[#0F6CBD] font-medium'
-                    : 'bg-blue-50 border-blue-200 text-[#0F6CBD]'
+                  : 'bg-blue-50 border-blue-200 text-[#0F6CBD]'
               }`}
             >
               <span>{estadoMsg}</span>
             </div>
           )}
 
-          <div className="flex gap-2 pt-1">
+          <div className="flex gap-2 pt-2">
             <button
               type="submit"
-              className="flex-1 py-2.5 px-4 text-sm font-medium text-white bg-[#0F6CBD] hover:bg-[#0c5aa1] rounded-md transition-colors"
+              className="flex-1 py-2.5 px-4 text-xs font-bold text-white bg-[#0F6CBD] hover:bg-[#0c5aa1] rounded-md transition-colors"
             >
               {editingId ? 'Actualizar Producto' : 'Guardar Producto'}
             </button>
             <button
               type="button"
               onClick={() => limpiarFormulario(true)}
-              className="px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors"
+              className="px-3.5 py-2.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors"
             >
               {editingId ? 'Cancelar' : 'Limpiar'}
             </button>
@@ -592,141 +584,185 @@ export function InventarioView({
         </form>
       </div>
 
-      {/* Catálogo Local */}
-      <div className="min-w-0 bg-white border border-slate-200 rounded-lg overflow-hidden">
-        <div className="px-4 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">Catálogo Local (MXN)</h2>
-            <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-              {productos.length} productos registrados
-            </p>
+      {/* Catálogo de Productos con Búsqueda, Filtros y Orden */}
+      <div className="min-w-0 bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col">
+        <div className="p-4 border-b border-slate-200 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Catálogo de Productos (MXN)</h2>
+              <p className="text-xs text-slate-500 tabular-nums">
+                Mostrando {productosFiltradosYOrdenados.length} de {productos.length} productos
+              </p>
+            </div>
+
+            {/* Ordenar Por */}
+            <div className="flex items-center gap-2 text-xs">
+              <span className="text-slate-500 font-medium">Ordenar:</span>
+              <select
+                value={ordenarPor}
+                onChange={(e) => setOrdenarPor(e.target.value as any)}
+                className="px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-md text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-[#0F6CBD]"
+              >
+                <option value="nombre">Nombre (A–Z)</option>
+                <option value="costo">Costo (Menor a Mayor)</option>
+                <option value="venta">Precio Venta (Menor a Mayor)</option>
+                <option value="stock">Existencias (Mayor a Menor)</option>
+              </select>
+            </div>
           </div>
-          <div className="flex items-center gap-3 text-xs">
-            <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
-              <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block" />
-              En existencia
-            </span>
-            <span className="inline-flex items-center gap-1.5 font-medium text-red-700">
-              <span className="w-2.5 h-2.5 rounded-xs bg-red-500 inline-block" />
-              Stock bajo
-            </span>
+
+          {/* Barra de Búsqueda y Filtros de Estado */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[220px]">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                placeholder="Buscar por nombre, código de barras o categoría..."
+                className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              {(
+                [
+                  { key: 'todos', label: 'Todos' },
+                  { key: 'existencia', label: 'En existencia' },
+                  { key: 'bajo', label: 'Stock bajo' },
+                  { key: 'agotados', label: 'Agotados' },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  onClick={() => setFiltroEstado(f.key)}
+                  className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
+                    filtroEstado === f.key
+                      ? 'bg-[#0F6CBD] text-white shadow-xs'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto flex-1">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
-                <th className="py-2.5 px-2.5 w-12">Foto</th>
-                <th className="py-2.5 px-2.5">Código / Producto</th>
-                <th className="py-2.5 px-2.5 text-right whitespace-nowrap">Costo (MXN)</th>
-                <th className="py-2.5 px-2.5 text-right whitespace-nowrap">Venta (MXN)</th>
-                <th className="py-2.5 px-2.5 text-right whitespace-nowrap">Stock</th>
-                <th className="py-2.5 px-2.5 text-right whitespace-nowrap">Acciones</th>
+                <th className="py-2.5 px-3 w-12">Foto</th>
+                <th className="py-2.5 px-3">Código y Nombre</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">Costo (MXN)</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">Precio Venta</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">Stock</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">Acciones</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 text-sm">
-              {productosOrdenados.map((prod) => {
-                const isLow = prod.stockActual <= prod.stockMinimo;
-                const isOut = prod.stockActual <= 0;
-                const isHighlighted = highlightedProductId === prod.id;
-                return (
-                  <tr
-                    key={prod.id}
-                    ref={(el) => {
-                      if (el) rowRefs.current.set(prod.id, el);
-                      else rowRefs.current.delete(prod.id);
-                    }}
-                    className={
-                      isHighlighted
-                        ? 'bg-blue-50 ring-3 ring-inset ring-[#0F6CBD] transition-all'
-                        : isLow
-                          ? 'bg-red-50/90 hover:bg-red-100/80 border-l-4 border-l-red-500 transition-colors'
-                          : 'bg-emerald-50/55 hover:bg-emerald-100/60 border-l-4 border-l-emerald-500 transition-colors'
-                    }
-                  >
-                    <td className="py-2.5 px-2.5 align-middle">
-                      <label
-                        className="group relative inline-flex cursor-pointer"
-                        title="Haz clic para agregar o cambiar la imagen de este producto"
-                      >
-                        <ProductThumbnail src={prod.rutaFoto} alt={prod.nombre} size="sm" />
-                        <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-[#0F6CBD] text-white flex items-center justify-center shadow-xs opacity-90 group-hover:scale-110 transition-transform">
-                          <ImagePlus className="w-2.5 h-2.5" />
-                        </span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={(e) => handleRowFotoUpload(prod, e)}
-                          className="hidden"
-                        />
-                      </label>
-                    </td>
-                    <td className="py-2.5 px-2.5 align-middle">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-[15px] text-slate-900">{prod.nombre}</span>
-                        {isHighlighted && highlightMode === 'duplicate' && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold bg-[#0F6CBD] text-white rounded">
-                            <CheckCircle2 className="w-3 h-3" />
-                            Ya registrado
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-xs text-slate-600 font-mono mt-0.5 flex flex-wrap items-center gap-1.5">
-                        <span>{prod.codigoBarras} · {prod.categoria}</span>
-                        <span>·</span>
-                        <span
-                          className={`font-sans font-semibold ${
-                            isLow ? 'text-red-700' : 'text-emerald-700'
-                          }`}
-                        >
-                          {isOut
-                            ? 'Sin existencia'
+            <tbody className="divide-y divide-slate-200 text-xs">
+              {productosFiltradosYOrdenados.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-12 text-center text-slate-500">
+                    No se encontraron productos con los filtros o búsqueda seleccionados.
+                  </td>
+                </tr>
+              ) : (
+                productosFiltradosYOrdenados.map((prod) => {
+                  const isLow = prod.stockActual > 0 && prod.stockActual <= prod.stockMinimo;
+                  const isOut = prod.stockActual <= 0;
+                  const isHighlighted = highlightedProductId === prod.id;
+                  return (
+                    <tr
+                      key={prod.id}
+                      ref={(el) => {
+                        if (el) rowRefs.current.set(prod.id, el);
+                        else rowRefs.current.delete(prod.id);
+                      }}
+                      className={
+                        isHighlighted
+                          ? 'bg-blue-50 ring-2 ring-inset ring-[#0F6CBD]'
+                          : isOut
+                            ? 'bg-slate-100/70 hover:bg-slate-100 border-l-4 border-l-slate-400'
                             : isLow
-                              ? `Stock bajo (mín. ${prod.stockMinimo})`
-                              : 'En existencia'}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-2.5 align-middle text-right tabular-nums text-slate-600 whitespace-nowrap">
-                      ${prod.precioCosto.toFixed(2)}
-                    </td>
-                    <td className="py-2.5 px-2.5 align-middle text-right tabular-nums font-medium text-slate-900 whitespace-nowrap">
-                      ${prod.precioVenta.toFixed(2)}
-                    </td>
-                    <td
-                      className={`py-2.5 px-2.5 align-middle text-right tabular-nums font-bold whitespace-nowrap ${
-                        isLow ? 'text-red-700' : 'text-emerald-700'
-                      }`}
+                              ? 'bg-red-50/90 hover:bg-red-100/80 border-l-4 border-l-red-500'
+                              : 'bg-emerald-50/50 hover:bg-emerald-100/60 border-l-4 border-l-emerald-500'
+                      }
                     >
-                      <div className="text-base leading-tight">{prod.stockActual}</div>
-                      <div className="text-xs font-normal text-slate-500 whitespace-nowrap">
-                        Mín {prod.stockMinimo} · Máx {prod.stockMaximo}
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-2.5 align-middle text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => cargarParaEditar(prod)}
-                          className="p-1.5 text-slate-600 hover:text-[#0F6CBD] hover:bg-blue-50 rounded"
-                          title="Editar"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteProducto(prod.id)}
-                          className="p-1.5 text-slate-600 hover:text-red-700 hover:bg-red-50 rounded"
-                          title="Eliminar"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
+                      <td className="py-2.5 px-3 align-middle">
+                        <label className="group relative inline-flex cursor-pointer" title="Cambiar foto">
+                          <ProductThumbnail src={prod.rutaFoto} alt={prod.nombre} size="sm" />
+                          <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-[#0F6CBD] text-white flex items-center justify-center opacity-90 group-hover:scale-110 transition-transform">
+                            <ImagePlus className="w-2.5 h-2.5" />
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => handleRowFotoUpload(prod, e)}
+                            className="hidden"
+                          />
+                        </label>
+                      </td>
+                      <td className="py-2.5 px-3 align-middle">
+                        <div className="font-semibold text-slate-900 text-sm">{prod.nombre}</div>
+                        <div className="text-[11px] text-slate-500 font-mono flex items-center gap-1.5 mt-0.5">
+                          <span>{prod.codigoBarras}</span>
+                          <span>·</span>
+                          <span>{prod.categoria}</span>
+                          <span>·</span>
+                          <span
+                            className={`font-semibold px-1.5 py-0.5 rounded text-[10px] ${
+                              isOut
+                                ? 'bg-slate-200 text-slate-700'
+                                : isLow
+                                  ? 'bg-red-100 text-red-800'
+                                  : 'bg-emerald-100 text-emerald-800'
+                            }`}
+                          >
+                            {isOut ? 'Agotado' : isLow ? 'Stock bajo' : 'En existencia'}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 align-middle text-right tabular-nums text-slate-600">
+                        ${prod.precioCosto.toFixed(2)}
+                      </td>
+                      <td className="py-2.5 px-3 align-middle text-right tabular-nums font-bold text-slate-900">
+                        ${prod.precioVenta.toFixed(2)}
+                      </td>
+                      <td className="py-2.5 px-3 align-middle text-right tabular-nums">
+                        <div className={`font-extrabold text-sm ${isOut ? 'text-slate-500' : isLow ? 'text-red-700' : 'text-emerald-700'}`}>
+                          {prod.stockActual}
+                        </div>
+                        <div className="text-[10px] text-slate-500">
+                          Mín: {prod.stockMinimo} · Máx: {prod.stockMaximo}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 align-middle text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => cargarParaEditar(prod)}
+                            className="p-1.5 text-slate-600 hover:text-[#0F6CBD] hover:bg-blue-50 rounded"
+                            title="Editar producto"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteProducto(prod.id)}
+                            className="p-1.5 text-slate-600 hover:text-red-700 hover:bg-red-50 rounded"
+                            title="Eliminar producto"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>

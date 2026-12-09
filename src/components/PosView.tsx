@@ -27,7 +27,7 @@ interface PosViewProps {
   carrito: CartItem[];
   abrirPantallaAlEscanear: boolean;
   onToggleAbrirPantalla: () => void;
-  onScanCode: (code: string, modoReabastecer: boolean) => void;
+  onScanCode: (code: string) => void;
   onUpdateCartQuantity: (productId: number, delta: number) => string | null;
   onRemoveFromCart: (productId: number) => void;
   onClearCart: () => void;
@@ -54,9 +54,9 @@ export function PosView({
   const posBurstCountRef = useRef<number>(0);
   const posFlushTimerRef = useRef<number | null>(null);
   const [codigoInput, setCodigoInput] = useState('');
-  const [modoReabastecer, setModoReabastecer] = useState(false);
   const [metodoPago, setMetodoPago] = useState<MetodoPago>('Efectivo');
   const [efectivoRecibido, setEfectivoRecibido] = useState('');
+  const [isProcessingCobro, setIsProcessingCobro] = useState(false);
   const [alerta, setAlerta] = useState<{ text: string; isError: boolean } | null>(null);
   const [ultimoCobro, setUltimoCobro] = useState<{
     metodoPago: MetodoPago;
@@ -84,10 +84,10 @@ export function PosView({
       const code = rawCode.trim();
       setCodigoInput('');
       if (!code) return;
-      onScanCode(code, modoReabastecer);
+      onScanCode(code);
       setTimeout(() => scannerInputRef.current?.focus(), 20);
     },
-    [onScanCode, modoReabastecer]
+    [onScanCode]
   );
 
   const handleQtyDelta = (productId: number, delta: number) => {
@@ -199,6 +199,7 @@ export function PosView({
   }, [movimientos, productos]);
 
   const handleCobrar = () => {
+    if (isProcessingCobro) return;
     if (carrito.length === 0) {
       setAlerta({ text: 'El carrito está vacío.', isError: true });
       return;
@@ -212,9 +213,10 @@ export function PosView({
       return;
     }
 
-    const montoCobrado = metodoPago === 'Tarjeta' ? totalPagar : calculoCambio.montoRecibido;
+    setIsProcessingCobro(true);
+    const montoCobrado = metodoPago === 'Tarjeta' || metodoPago === 'Transferencia' ? totalPagar : calculoCambio.montoRecibido;
     const cambioCalculado =
-      metodoPago === 'Tarjeta' ? 0 : Math.max(0, Number((montoCobrado - totalPagar).toFixed(2)));
+      metodoPago === 'Tarjeta' || metodoPago === 'Transferencia' ? 0 : Math.max(0, Number((montoCobrado - totalPagar).toFixed(2)));
 
     const res = onCompletarVenta(carrito, {
       metodoPago,
@@ -232,6 +234,7 @@ export function PosView({
       playScannerBeep();
       scannerInputRef.current?.focus();
     }
+    setTimeout(() => setIsProcessingCobro(false), 300);
   };
 
   const formatMoney = (val: number) =>
@@ -259,27 +262,6 @@ export function PosView({
               />
               Pantalla al escanear
             </label>
-
-            <div className="inline-flex p-1 bg-slate-100 rounded-lg border border-slate-200">
-              <button
-                type="button"
-                onClick={() => setModoReabastecer(false)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
-                  !modoReabastecer ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-                }`}
-              >
-                Modo Venta
-              </button>
-              <button
-                type="button"
-                onClick={() => setModoReabastecer(true)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
-                  modoReabastecer ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600'
-                }`}
-              >
-                Reabastecer (+1 Stock)
-              </button>
-            </div>
           </div>
         </div>
 
@@ -331,7 +313,7 @@ export function PosView({
                   procesarCodigo(codigoInput);
                 }
               }}
-              placeholder="Presiona el botón de tu escáner Windows (detecta automáticamente con Enter, Tab o sin sufijo)..."
+              placeholder="Presiona el botón de tu escáner (detecta automáticamente con Enter, Tab o sin sufijo)..."
               className="w-full pl-9 pr-3 py-2.5 text-sm font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
             />
           </div>
@@ -706,36 +688,27 @@ export function PosView({
             </div>
           </div>
 
-          {/* Selector de Método de Pago: Efectivo o Tarjeta */}
+          {/* Selector de Método de Pago */}
           <div className="space-y-2">
             <label className="text-xs font-semibold text-slate-700 block">
               Método de pago al cobrar
             </label>
             <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setMetodoPago('Efectivo')}
-                className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-3 text-xs font-bold rounded-md border transition-colors ${
-                  metodoPago === 'Efectivo'
-                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                <Banknote className="w-4 h-4" />
-                Efectivo
-              </button>
-              <button
-                type="button"
-                onClick={() => setMetodoPago('Tarjeta')}
-                className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-3 text-xs font-bold rounded-md border transition-colors ${
-                  metodoPago === 'Tarjeta'
-                    ? 'bg-[#0F6CBD] text-white border-[#0F6CBD] shadow-xs'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                <CreditCard className="w-4 h-4" />
-                Tarjeta
-              </button>
+              {(['Efectivo', 'Tarjeta', 'Transferencia', 'Pago Mixto'] as MetodoPago[]).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setMetodoPago(m)}
+                  className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-3 text-xs font-bold rounded-md border transition-colors ${
+                    metodoPago === m
+                      ? 'bg-[#0F6CBD] text-white border-[#0F6CBD] shadow-xs'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  {m === 'Efectivo' ? <Banknote className="w-4 h-4" /> : <CreditCard className="w-4 h-4" />}
+                  {m}
+                </button>
+              ))}
             </div>
           </div>
 
@@ -831,10 +804,10 @@ export function PosView({
             <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-xs text-[#0F6CBD] space-y-1">
               <div className="font-bold flex items-center gap-1.5">
                 <CreditCard className="w-4 h-4 shrink-0" />
-                <span>Cobro con Tarjeta</span>
+                <span>Cobro por {metodoPago}</span>
               </div>
               <p className="text-slate-700">
-                Se cobrará el importe exacto de{' '}
+                Se registrará el importe exacto de{' '}
                 <strong className="tabular-nums">${formatMoney(totalPagar)} MXN</strong> (sin cambio).
               </p>
             </div>
