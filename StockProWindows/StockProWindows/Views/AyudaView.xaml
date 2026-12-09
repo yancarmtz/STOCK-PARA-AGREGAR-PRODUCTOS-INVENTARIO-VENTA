@@ -42,7 +42,6 @@
 
                     <WrapPanel>
                         <ui:Button Content="Todo el manual" Margin="0,0,6,6" Appearance="{Binding TemaTodasAppearance}" Command="{Binding SeleccionarTemaCommand}" CommandParameter="Todas" />
-                        <ui:Button Content="Escáner Rápido" Margin="0,0,6,6" Appearance="{Binding TemaEscanerAppearance}" Command="{Binding SeleccionarTemaCommand}" CommandParameter="escaner" />
                         <ui:Button Content="Inicio" Margin="0,0,6,6" Appearance="{Binding TemaInicioAppearance}" Command="{Binding SeleccionarTemaCommand}" CommandParameter="inicio" />
                         <ui:Button Content="Inventario" Margin="0,0,6,6" Appearance="{Binding TemaInventarioAppearance}" Command="{Binding SeleccionarTemaCommand}" CommandParameter="inventario" />
                         <ui:Button Content="Punto de Venta" Margin="0,0,6,6" Appearance="{Binding TemaPosAppearance}" Command="{Binding SeleccionarTemaCommand}" CommandParameter="pos" />

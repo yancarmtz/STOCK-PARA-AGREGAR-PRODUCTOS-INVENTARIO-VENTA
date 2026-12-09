@@ -12,6 +12,13 @@ export interface Producto {
   rutaFoto: string | null;
 }
 
+export type MetodoPago = 'Efectivo' | 'Tarjeta';
+
+export interface SalePaymentDetails {
+  metodoPago: MetodoPago;
+  montoRecibido?: number;
+}
+
 export interface MovimientoVenta {
   id: number;
   productoId: number;
@@ -19,6 +26,10 @@ export interface MovimientoVenta {
   precioUnitario: number;
   ganancia: number;
   fechaHora: string; // ISO string
+  metodoPago?: MetodoPago;
+  folioVenta?: string;
+  montoRecibido?: number;
+  cambioEntregado?: number;
 }
 
 export interface CartItem {

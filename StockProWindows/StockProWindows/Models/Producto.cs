@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
-using System.IO;
 using Microsoft.EntityFrameworkCore;
+using StockProWindows.Data;
 
 namespace StockProWindows.Models;
 
@@ -58,18 +58,5 @@ public class Producto
     public decimal GananciaUnitaria => PrecioVenta - PrecioCosto;
 
     [NotMapped]
-    public string? ImagenAbsoluta
-    {
-        get
-        {
-            if (string.IsNullOrWhiteSpace(RutaFoto))
-                return null;
-
-            if (Path.IsPathRooted(RutaFoto))
-                return File.Exists(RutaFoto) ? RutaFoto : null;
-
-            var fullPath = Path.Combine(AppContext.BaseDirectory, RutaFoto);
-            return File.Exists(fullPath) ? fullPath : null;
-        }
-    }
+    public string? ImagenAbsoluta => AppStoragePaths.ResolverRutaImagen(RutaFoto);
 }

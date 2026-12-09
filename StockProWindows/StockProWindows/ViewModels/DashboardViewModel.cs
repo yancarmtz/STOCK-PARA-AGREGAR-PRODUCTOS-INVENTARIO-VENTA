@@ -52,13 +52,28 @@ public partial class DashboardViewModel : ObservableObject
     [ObservableProperty]
     private bool soloStockBajo;
 
+    [ObservableProperty]
+    private int productoMarcadoId;
+
     public ObservableCollection<string> Categorias { get; } = ["Todas"];
     public ObservableCollection<Producto> ProductosFiltrados { get; } = [];
     public ObservableCollection<MovimientoVenta> MovimientosRecientes { get; } = [];
 
+    public event Func<Producto, Task>? ProductoSeleccionadoParaInventario;
+
     public DashboardViewModel(AppDbContext db)
     {
         _db = db;
+    }
+
+    public async Task SeleccionarProductoParaInventarioAsync(Producto? prod)
+    {
+        if (prod is null) return;
+        ProductoMarcadoId = prod.Id;
+        await Task.Delay(220);
+        ProductoMarcadoId = 0;
+        if (ProductoSeleccionadoParaInventario is not null)
+            await ProductoSeleccionadoParaInventario.Invoke(prod);
     }
 
     partial void OnTextoBusquedaChanged(string value) => AplicarFiltros();

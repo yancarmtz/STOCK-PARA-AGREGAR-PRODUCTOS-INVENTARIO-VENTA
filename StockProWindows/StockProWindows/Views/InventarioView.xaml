@@ -4,40 +4,29 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="420" />
-            <ColumnDefinition Width="20" />
+            <ColumnDefinition Width="365" />
+            <ColumnDefinition Width="10" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
         <!-- Formulario de Registro / Autocompletado -->
-        <Border Grid.Column="0" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="18">
+        <Border Grid.Column="0" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14">
             <ScrollViewer x:Name="FormularioScroll" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
                     <TextBlock Text="Registro de Producto" FontSize="19" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,12" />
 
                     <TextBlock Text="Código de Barras (Lector USB / COM)" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
-                    <ui:TextBox Text="{Binding CodigoBarras, UpdateSourceTrigger=PropertyChanged}"
+                    <ui:TextBox x:Name="CodigoBox"
+                                Text="{Binding CodigoBarras, UpdateSourceTrigger=PropertyChanged}"
                                 KeyDown="CodigoBox_KeyDown"
                                 PlaceholderText="Escanea con tu lector o escribe el código..."
                                 Margin="0,0,0,8" />
 
-                    <Grid Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="8" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <ui:Button Grid.Column="0"
-                                   Content="Buscar en Internet"
-                                   Appearance="Primary"
-                                   HorizontalAlignment="Stretch"
-                                   Command="{Binding BuscarEnInternetCommand}" />
-                        <ui:Button Grid.Column="2"
-                                   Content="Generar código interno"
-                                   Appearance="Secondary"
-                                   HorizontalAlignment="Stretch"
-                                   Command="{Binding GenerarCodigoInternoCommand}" />
-                    </Grid>
+                    <ui:Button Content="Generar código interno"
+                               Appearance="Secondary"
+                               HorizontalAlignment="Stretch"
+                               Margin="0,0,0,12"
+                               Command="{Binding GenerarCodigoInternoCommand}" />
 
                     <TextBlock Text="Nombre del producto" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
                     <ui:TextBox x:Name="NombreBox" Text="{Binding Nombre, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
@@ -192,7 +181,7 @@
         </Border>
 
         <!-- Catálogo de Productos -->
-        <Border Grid.Column="2" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14">
+        <Border Grid.Column="2" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -255,7 +244,7 @@
                         </Style>
                     </DataGrid.RowStyle>
                     <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="Foto" Width="64">
+                        <DataGridTemplateColumn Header="Foto" Width="56">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Button Width="44"
@@ -283,7 +272,7 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Código" Width="145">
+                        <DataGridTemplateColumn Header="Código" Width="130">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding CodigoBarras}"
@@ -316,6 +305,9 @@
                                                             </DataTrigger.Binding>
                                                             <Setter Property="Visibility" Value="Visible" />
                                                         </DataTrigger>
+                                                        <DataTrigger Binding="{Binding DataContext.MostrarBadgeDuplicado, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="False">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
                                             </Border.Style>
@@ -325,7 +317,7 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Costo (MXN)" Width="105">
+                        <DataGridTemplateColumn Header="Costo (MXN)" Width="96">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding PrecioCosto, StringFormat='{}{0:C2}'}"
@@ -334,7 +326,7 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Venta (MXN)" Width="105">
+                        <DataGridTemplateColumn Header="Venta (MXN)" Width="96">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding PrecioVenta, StringFormat='{}{0:C2}'}"
@@ -344,7 +336,7 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Stock" Width="165">
+                        <DataGridTemplateColumn Header="Stock" Width="168">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel VerticalAlignment="Center">
@@ -385,7 +377,7 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Acciones" Width="150">
+                        <DataGridTemplateColumn Header="Acciones" Width="142">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">

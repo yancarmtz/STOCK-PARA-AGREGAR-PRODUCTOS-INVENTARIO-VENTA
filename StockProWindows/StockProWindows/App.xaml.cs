@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Markup;
+using System.Windows.Threading;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using StockProWindows.Data;
@@ -25,6 +26,10 @@ public partial class App : Application
             typeof(FrameworkElement),
             new FrameworkPropertyMetadata(XmlLanguage.GetLanguage(mxCulture.IetfLanguageTag)));
 
+        // Manejadores globales de excepciones con registro en %LocalAppData%\StockProWindows\Datos\Logs\errores.log
+        DispatcherUnhandledException += App_DispatcherUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
+
         base.OnStartup(e);
 
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -35,10 +40,16 @@ public partial class App : Application
 
         try
         {
-            // PASO 1: Integridad de Base de Datos local (estrictamente solo lectura)
-            splash.ActualizarPaso(1, "activo", "Validando base de datos e integridad (solo lectura)...");
-            splash.ActualizarProgreso(20, "Revisando archivo inventario.db sin modificar registros...");
-            Directory.CreateDirectory(AppDbContext.ImagesFolderPath);
+            // PASO 1: Migración segura de rutas heredadas e integridad de SQLite (WAL + FK)
+            splash.ActualizarPaso(1, "activo", "Validando carpeta de datos, migración e integridad SQLite...");
+            splash.ActualizarProgreso(20, "Revisando archivo inventario.db en carpeta de datos segura...");
+
+            AppStoragePaths.AsegurarEstructuraDirectorios();
+            string? resultadoMigracion = AppStoragePaths.MigrarDatosHeredadosSiEsNecesario();
+            if (!string.IsNullOrWhiteSpace(resultadoMigracion))
+            {
+                SystemLogService.Info("Migracion", resultadoMigracion);
+            }
 
             var serviceCollection = new ServiceCollection();
             ConfigureServices(serviceCollection);
@@ -55,6 +66,18 @@ public partial class App : Application
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 await db.Database.EnsureCreatedAsync();
 
+                var conn = db.Database.GetDbConnection();
+                await conn.OpenAsync();
+                using (var pragmaCmd = conn.CreateCommand())
+                {
+                    pragmaCmd.CommandText =
+                        "PRAGMA journal_mode=WAL; " +
+                        "PRAGMA synchronous=NORMAL; " +
+                        "PRAGMA foreign_keys=ON; " +
+                        "PRAGMA busy_timeout=5000;";
+                    await pragmaCmd.ExecuteNonQueryAsync();
+                }
+
                 try
                 {
                     await db.Database.ExecuteSqlRawAsync(
@@ -65,8 +88,25 @@ public partial class App : Application
                     // La columna StockMaximo ya existe en inventario.db
                 }
 
-                var conn = db.Database.GetDbConnection();
-                await conn.OpenAsync();
+                string[] alterMovimientosSql =
+                [
+                    "ALTER TABLE MovimientosVenta ADD COLUMN MetodoPago TEXT NOT NULL DEFAULT 'Efectivo';",
+                    "ALTER TABLE MovimientosVenta ADD COLUMN FolioVenta TEXT NOT NULL DEFAULT '';",
+                    "ALTER TABLE MovimientosVenta ADD COLUMN MontoRecibido NUMERIC NOT NULL DEFAULT 0;",
+                    "ALTER TABLE MovimientosVenta ADD COLUMN CambioEntregado NUMERIC NOT NULL DEFAULT 0;"
+                ];
+                foreach (string sql in alterMovimientosSql)
+                {
+                    try
+                    {
+                        await db.Database.ExecuteSqlRawAsync(sql);
+                    }
+                    catch
+                    {
+                        // La columna ya existe en inventario.db
+                    }
+                }
+
                 using (var cmd = conn.CreateCommand())
                 {
                     cmd.CommandText = "PRAGMA integrity_check;";
@@ -112,40 +152,68 @@ public partial class App : Application
                 1,
                 "ok",
                 dbOk && observaciones == 0
-                    ? $"Base de datos OK: {totalProductos} productos y {totalMovimientos} ventas"
+                    ? $"Base de datos OK (WAL): {totalProductos} productos y {totalMovimientos} ventas"
                     : $"Base revisada: {totalProductos} productos ({observaciones} observación(es))");
 
-            // PASO 2: Validación de registros de Excel subidos + motor Excel (solo lectura)
-            splash.ActualizarPaso(2, "activo", "Validando registros importados desde Excel y módulo .xlsx...");
-            splash.ActualizarProgreso(50, "Comprobando datos cargados de Excel y escáneres sin alterar nada...");
+            // PASO 2: Validación de registros de Excel subidos + motor Excel + escáneres + respaldo automático
+            splash.ActualizarPaso(2, "activo", "Validando Excel (.xlsx), escáneres y respaldo automático...");
+            splash.ActualizarProgreso(50, "Comprobando datos cargados y hardware de escaneo...");
 
             _ = Services.GetRequiredService<IExcelExportService>();
             var scannerService = Services.GetRequiredService<IBarcodeScannerService>();
             var escaneres = scannerService.DetectarEscaneresWindows();
 
+            try
+            {
+                var wifiService = Services.GetRequiredService<IMobileWifiScannerService>();
+                wifiService.Iniciar();
+            }
+            catch (Exception wifiEx)
+            {
+                SystemLogService.Advertencia("ServidorWiFi", $"No se pudo iniciar receptor Wi-Fi Android: {wifiEx.Message}");
+                scannerService.RegistrarLog("Servidor Wi-Fi", "Inicio",
+                    $"No se pudo iniciar receptor Wi-Fi Android: {wifiEx.Message}", "Advertencia");
+            }
+
+            try
+            {
+                var backupService = Services.GetRequiredService<IBackupService>();
+                var autoRespaldo = await backupService.EjecutarRespaldoAutomaticoSiCorrespondeAsync();
+                if (autoRespaldo is not null)
+                {
+                    SystemLogService.Info("RespaldoAutomatico", $"Respaldo automático creado: {autoRespaldo.FileName}");
+                }
+            }
+            catch (Exception backupEx)
+            {
+                SystemLogService.Error("RespaldoAutomatico", "Error al ejecutar respaldo automático en arranque.", backupEx);
+            }
+
             await Task.Delay(180);
             splash.ActualizarPaso(
                 2,
                 "ok",
-                $"Datos Excel ({categoriasValidas} cat.) y escáneres OK ({escaneres.Count})");
+                $"Excel ({categoriasValidas} cat.), escáneres ({escaneres.Count}) y respaldos OK");
 
             // PASO 3: Carga rápida de todas las opciones y pantallas
-            splash.ActualizarPaso(3, "activo", "Cargando opciones: Inicio, Inventario, POS, Excel y Ayuda...");
+            splash.ActualizarPaso(3, "activo", "Cargando Inicio, Inventario, POS, Dispositivos, Reportes, Respaldos y Ayuda...");
             splash.ActualizarProgreso(78, "Cargando todas las vistas y datos sin modificar registros...");
 
             var mainVm = Services.GetRequiredService<MainViewModel>();
             await mainVm.DashboardVM.CargarDatosAsync();
             await mainVm.InventarioVM.CargarProductosAsync();
             mainVm.PosVM.DetectarEscaneres();
+            mainVm.DispositivosVM.ActualizarInfoWifi();
             await mainVm.ReportesVM.CargarReportesAsync();
+            mainVm.RespaldosVM.CargarEstado();
             _ = mainVm.AyudaVM;
 
             var mainWindow = Services.GetRequiredService<MainWindow>();
 
             await Task.Delay(180);
-            splash.ActualizarPaso(3, "ok", "Todas las opciones cargadas: Inicio, Inventario, POS, Excel y Ayuda");
+            splash.ActualizarPaso(3, "ok", "Todas las vistas cargadas (incluyendo Respaldos)");
 
-            // PASO 4: Confirmación final rápida (mínimo breve ~1.1s para ver la animación)
+            // PASO 4: Confirmación final rápida
             splash.ActualizarPaso(4, "activo", "Confirmando catálogo A–Z y abriendo...");
             splash.ActualizarProgreso(94, "Todo validado sin modificar datos...");
 
@@ -161,6 +229,16 @@ public partial class App : Application
             ShutdownMode = ShutdownMode.OnMainWindowClose;
             mainWindow.Show();
         }
+        catch (Exception startupEx)
+        {
+            SystemLogService.Error("Arranque", "Error fatal durante el arranque de StockPro Windows.", startupEx);
+            MessageBox.Show(
+                $"No se pudo iniciar StockPro Windows correctamente.\n\nDetalle: {startupEx.Message}\n\nSe guardó un registro en:\n{AppStoragePaths.ErrorLogFilePath}",
+                "Error de arranque — StockPro Windows",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            Shutdown(1);
+        }
         finally
         {
             if (MainWindow is null)
@@ -171,20 +249,42 @@ public partial class App : Application
         }
     }
 
+    private void App_DispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        SystemLogService.Error("UI", "Excepción no controlada en interfaz gráfica.", e.Exception);
+        MessageBox.Show(
+            $"Ocurrió un error inesperado y el detalle se guardó en el registro del sistema.\n\nDetalle: {e.Exception.Message}",
+            "Error inesperado — StockPro Windows",
+            MessageBoxButton.OK,
+            MessageBoxImage.Warning);
+        e.Handled = true;
+    }
+
+    private static void CurrentDomain_UnhandledException(object sender, UnhandledExceptionEventArgs e)
+    {
+        if (e.ExceptionObject is Exception ex)
+        {
+            SystemLogService.Error("AppDomain", "Excepción crítica no controlada en dominio de aplicación.", ex);
+        }
+    }
+
     private static void ConfigureServices(IServiceCollection services)
     {
         services.AddDbContext<AppDbContext>(options =>
-            options.UseSqlite($"Data Source={AppDbContext.DatabasePath}"));
+            options.UseSqlite($"Data Source={AppStoragePaths.DatabasePath};Pooling=True;"));
 
         services.AddSingleton<IBarcodeLookupService, BarcodeLookupService>();
         services.AddSingleton<IBarcodeScannerService, BarcodeScannerService>();
+        services.AddSingleton<IMobileWifiScannerService, MobileWifiScannerService>();
         services.AddTransient<IExcelExportService, ExcelExportService>();
-        services.AddTransient<IBackupService, BackupService>();
+        services.AddSingleton<IBackupService, BackupService>();
 
         services.AddSingleton<DashboardViewModel>();
         services.AddSingleton<InventarioViewModel>();
         services.AddSingleton<PosViewModel>();
+        services.AddSingleton<DispositivosViewModel>();
         services.AddSingleton<ReportesViewModel>();
+        services.AddSingleton<RespaldosViewModel>();
         services.AddSingleton<AyudaViewModel>();
         services.AddTransient<NuevoProductoModalViewModel>();
         services.AddTransient<VentaRapidaModalViewModel>();
@@ -195,6 +295,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        Services.GetService<IMobileWifiScannerService>()?.Dispose();
         Services.GetService<IBarcodeScannerService>()?.Dispose();
         Services.Dispose();
         base.OnExit(e);

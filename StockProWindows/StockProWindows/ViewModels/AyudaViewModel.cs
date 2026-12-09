@@ -39,7 +39,6 @@ public partial class AyudaViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TemaTodasAppearance))]
-    [NotifyPropertyChangedFor(nameof(TemaEscanerAppearance))]
     [NotifyPropertyChangedFor(nameof(TemaInicioAppearance))]
     [NotifyPropertyChangedFor(nameof(TemaInventarioAppearance))]
     [NotifyPropertyChangedFor(nameof(TemaPosAppearance))]
@@ -48,7 +47,6 @@ public partial class AyudaViewModel : ObservableObject
     private string temaActivo = "Todas";
 
     public ControlAppearance TemaTodasAppearance => TemaActivo == "Todas" ? ControlAppearance.Primary : ControlAppearance.Secondary;
-    public ControlAppearance TemaEscanerAppearance => TemaActivo == "escaner" ? ControlAppearance.Primary : ControlAppearance.Secondary;
     public ControlAppearance TemaInicioAppearance => TemaActivo == "inicio" ? ControlAppearance.Primary : ControlAppearance.Secondary;
     public ControlAppearance TemaInventarioAppearance => TemaActivo == "inventario" ? ControlAppearance.Primary : ControlAppearance.Secondary;
     public ControlAppearance TemaPosAppearance => TemaActivo == "pos" ? ControlAppearance.Primary : ControlAppearance.Secondary;
@@ -71,46 +69,8 @@ public partial class AyudaViewModel : ObservableObject
         [
             new GuiaSeccionItem
             {
-                Id = "escaner",
-                Numero = "01",
-                Titulo = "Escáner Rápido (Barra Superior)",
-                Resumen = "Sirve para cobrar o registrar un producto al instante desde cualquier pantalla sin cambiar de pestaña.",
-                Destino = "POS",
-                DestinoLabel = "Ir a Punto de Venta",
-                Pasos =
-                [
-                    new GuiaPasoItem
-                    {
-                        Numero = "1",
-                        Titulo = "Conecta tu lector USB o Bluetooth",
-                        Detalle = "Enchufa tu lector de código de barras a Windows. No necesitas drivers especiales: funciona como un teclado rápido."
-                    },
-                    new GuiaPasoItem
-                    {
-                        Numero = "2",
-                        Titulo = "Apunta y presiona el gatillo",
-                        Detalle = "Desde cualquier pantalla puedes disparar el lector directo (sin dar clic en 'Escanear'), o escribir el código y presionar Enter."
-                    },
-                    new GuiaPasoItem
-                    {
-                        Numero = "3",
-                        Titulo = "Si el producto ya existe",
-                        Detalle = "Se abre la ventana de Cobro Rápido para venderlo al instante (o se suma directo al carrito si desmarcaste 'Pantalla al escanear')."
-                    },
-                    new GuiaPasoItem
-                    {
-                        Numero = "4",
-                        Titulo = "Si el producto es nuevo",
-                        Detalle = "Se abre la ventana para buscar su nombre e imagen en internet o escribirlos manualmente y guardarlo en SQLite."
-                    }
-                ],
-                Ejemplo = "Imagina que estás viendo tus ventas del día en Inicio y llega un cliente con unas servilletas. Solo pasas el lector por el código 7502234100812: el sistema pita, abre la ventana de cobro rápido, confirmas 1 pieza y listo.",
-                Consejo = "Si estás dentro de Inventario, el escáner revisa si el producto ya está dado de alta para que no lo registres dos veces."
-            },
-            new GuiaSeccionItem
-            {
                 Id = "inicio",
-                Numero = "02",
+                Numero = "01",
                 Titulo = "Inicio (Resumen del Negocio y Corte)",
                 Resumen = "Es tu tablero principal: muestra cuánto vendiste hoy, cuánto llevas en el mes, qué te falta surtir y tu ganancia real.",
                 Destino = "Inicio",
@@ -138,17 +98,17 @@ public partial class AyudaViewModel : ObservableObject
                     new GuiaPasoItem
                     {
                         Numero = "4",
-                        Titulo = "Consulta 'Corte de Ventas Recientes'",
-                        Detalle = "Cambia a la pestaña de corte y filtra por Hoy, Este Mes o Todo para revisar cada venta con fecha, hora y ganancia."
+                        Titulo = "Consulta 'Corte de Ventas Recientes' o localiza en Inventario",
+                        Detalle = "Haz clic sobre cualquier producto de 'Inventario Actual' para marcarlo e ir directo a verlo en Inventario, o cambia a 'Corte de Ventas Recientes' para revisar cada venta."
                     }
                 ],
                 Ejemplo = "Al cerrar tu tienda en la noche, entras a Inicio y revisas las tarjetas y el corte de Hoy. Ahí ves exactamente cuánto entró de dinero y cuánto ganaste descontando el costo.",
-                Consejo = "Marca 'Solo stock bajo' antes de hacer pedido a tu proveedor para ver en segundos qué artículos se están agotando."
+                Consejo = "Haz clic sobre cualquier producto en Inicio para marcarlo con un marco azul y ubicarlo de inmediato dentro de Inventario."
             },
             new GuiaSeccionItem
             {
                 Id = "inventario",
-                Numero = "03",
+                Numero = "02",
                 Titulo = "Inventario (Registrar, Editar y Catálogo A–Z)",
                 Resumen = "Aquí agregas productos nuevos, cambias precios o existencias, pones fotos y ves todo tu catálogo ordenado de la A a la Z.",
                 Destino = "Inventario",
@@ -159,13 +119,13 @@ public partial class AyudaViewModel : ObservableObject
                     {
                         Numero = "1",
                         Titulo = "Registra un producto nuevo",
-                        Detalle = "Escanea o escribe el código de barras. Con internet puedes presionar 'Buscar en Internet' para llenar nombre, categoría y foto; si no tiene código, usa 'Generar código interno'."
+                        Detalle = "Escanea o escribe el código de barras y captura nombre, precios y existencias sin necesidad de internet; si no tiene código, usa 'Generar código interno'."
                     },
                     new GuiaPasoItem
                     {
                         Numero = "2",
-                        Titulo = "Si el código buscado ya existe",
-                        Detalle = "Solo cuando buscas o escaneas un código que ya existe al registrar un producto nuevo, el sistema pita, baja a esa fila en el Catálogo Local, la marca con un recuadro azul, muestra 'Ya registrado' y el aviso abajo. Al presionar 'Limpiar' o cambiar el código, la marca desaparece."
+                        Titulo = "Si el código escaneado ya existe",
+                        Detalle = "Solo cuando escaneas un código que ya existe al registrar un producto nuevo, el sistema pita, baja a esa fila en el Catálogo Local, la marca con un recuadro azul, muestra 'Ya registrado' y el aviso abajo. Al presionar 'Limpiar' o cambiar el código, la marca desaparece."
                     },
                     new GuiaPasoItem
                     {
@@ -177,7 +137,7 @@ public partial class AyudaViewModel : ObservableObject
                     {
                         Numero = "4",
                         Titulo = "Agrega o cambia fotografía",
-                        Detalle = "Haz clic en el cuadro '+ Agregar imagen' o sobre la foto de cualquier fila en el Catálogo Local para elegir una imagen desde tu PC."
+                        Detalle = "Haz clic en el cuadro de foto o en 'Cargar / Cambiar Foto' (o sobre la foto de cualquier fila en el Catálogo Local) para elegir una imagen desde tu PC."
                     },
                     new GuiaPasoItem
                     {
@@ -192,7 +152,7 @@ public partial class AyudaViewModel : ObservableObject
             new GuiaSeccionItem
             {
                 Id = "pos",
-                Numero = "04",
+                Numero = "03",
                 Titulo = "Punto de Venta (Cobrar y Reabastecer)",
                 Resumen = "Es tu caja registradora: arma cuentas de varios productos, calcula el cambio exacto en MXN y descuenta el stock al instante.",
                 Destino = "POS",
@@ -230,7 +190,7 @@ public partial class AyudaViewModel : ObservableObject
             new GuiaSeccionItem
             {
                 Id = "reportes",
-                Numero = "05",
+                Numero = "04",
                 Titulo = "Reportes Excel y Respaldos (.xlsx)",
                 Resumen = "Descarga todo tu inventario y ventas en Excel, haz cambios masivos cómodamente y vuelve a subir el archivo para actualizar SQLite.",
                 Destino = "Reportes",
@@ -262,9 +222,9 @@ public partial class AyudaViewModel : ObservableObject
             new GuiaSeccionItem
             {
                 Id = "sistema",
-                Numero = "06",
+                Numero = "05",
                 Titulo = "Revisión Automática al Abrir (Solo Lectura)",
-                Resumen = "Al iniciar StockPro Windows, la pantalla de carga revisa durante 5 segundos que tu base de datos SQLite y todas las opciones funcionen bien.",
+                Resumen = "Al iniciar StockPro Windows, la pantalla de carga valida rápidamente que tu base de datos SQLite y todas las opciones funcionen bien.",
                 Destino = null,
                 DestinoLabel = null,
                 Pasos =
@@ -282,8 +242,8 @@ public partial class AyudaViewModel : ObservableObject
                         Detalle = "Comprueba los lectores USB/COM en Windows y deja precargadas todas las vistas (Inicio, Inventario, Punto de Venta, Reportes Excel y Ayuda) antes de mostrar el menú."
                     }
                 ],
-                Ejemplo = "Si ayer cerraste la computadora de golpe, al abrir StockPro hoy la pantalla de carga comprueba durante 5 segundos que tu base de datos SQLite esté íntegra antes de dejarte trabajar.",
-                Consejo = "Todo tu negocio funciona 100% sin internet; solo se usa conexión si decides presionar 'Buscar en Internet' al registrar un código nuevo."
+                Ejemplo = "Si ayer cerraste la computadora de golpe, al abrir StockPro hoy la pantalla de carga comprueba rápidamente que tu base de datos SQLite esté íntegra antes de dejarte trabajar.",
+                Consejo = "Todo tu negocio funciona 100% sin internet, guardando productos, imágenes y ventas de forma local en tu computadora."
             }
         ];
 
@@ -291,7 +251,7 @@ public partial class AyudaViewModel : ObservableObject
         [
             new FaqItem
             {
-                Pregunta = "¿La pantalla de carga de 5 segundos modifica mis precios o cantidades?",
+                Pregunta = "¿La pantalla de carga modifica mis precios o cantidades?",
                 Respuesta = "No. Únicamente revisa en modo solo lectura que la base de datos SQLite, los escáneres y las pantallas carguen correctamente."
             },
             new FaqItem

@@ -138,18 +138,39 @@
                                       RowHeight="56"
                                       Background="Transparent"
                                       BorderThickness="0">
+                                <DataGrid.CellStyle>
+                                    <Style TargetType="DataGridCell">
+                                        <Setter Property="VerticalContentAlignment" Value="Center" />
+                                        <Setter Property="BorderThickness" Value="0" />
+                                        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                                    </Style>
+                                </DataGrid.CellStyle>
                                 <DataGrid.RowStyle>
                                     <Style TargetType="DataGridRow">
+                                        <Setter Property="Cursor" Value="Hand" />
                                         <Setter Property="Background" Value="#ECFDF5" />
                                         <Setter Property="Foreground" Value="#065F46" />
                                         <Setter Property="BorderBrush" Value="#10B981" />
                                         <Setter Property="BorderThickness" Value="4,0,0,1" />
+                                        <EventSetter Event="PreviewMouseLeftButtonUp" Handler="FilaProducto_PreviewMouseLeftButtonUp" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding StockBajo}" Value="True">
                                                 <Setter Property="Background" Value="#FEE2E2" />
                                                 <Setter Property="Foreground" Value="#991B1B" />
                                                 <Setter Property="BorderBrush" Value="#EF4444" />
                                                 <Setter Property="BorderThickness" Value="4,0,0,1" />
+                                            </DataTrigger>
+                                            <DataTrigger Value="True">
+                                                <DataTrigger.Binding>
+                                                    <MultiBinding Converter="{StaticResource IdMatchConverter}">
+                                                        <Binding Path="Id" />
+                                                        <Binding Path="DataContext.ProductoMarcadoId" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                                    </MultiBinding>
+                                                </DataTrigger.Binding>
+                                                <Setter Property="Background" Value="#DBEAFE" />
+                                                <Setter Property="Foreground" Value="#0F172A" />
+                                                <Setter Property="BorderBrush" Value="#0F6CBD" />
+                                                <Setter Property="BorderThickness" Value="3" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -223,12 +244,14 @@
                               Background="Transparent"
                               BorderThickness="0">
                         <DataGrid.Columns>
+                            <DataGridTextColumn Header="Folio" Binding="{Binding FolioVenta}" Width="90" FontFamily="Consolas" />
                             <DataGridTextColumn Header="Fecha / Hora" Binding="{Binding FechaHora, StringFormat='{}{0:dd/MM/yyyy HH:mm}'}" Width="140" />
                             <DataGridTextColumn Header="Producto" Binding="{Binding Producto.Nombre}" Width="*" FontWeight="SemiBold" />
-                            <DataGridTextColumn Header="Cantidad" Binding="{Binding CantidadVendida}" Width="90" />
+                            <DataGridTextColumn Header="Método" Binding="{Binding MetodoPago}" Width="95" FontWeight="SemiBold" />
+                            <DataGridTextColumn Header="Cantidad" Binding="{Binding CantidadVendida}" Width="85" />
                             <DataGridTextColumn Header="Precio Unit. (MXN)" Binding="{Binding PrecioUnitario, StringFormat='{}{0:C2}'}" Width="130" />
-                            <DataGridTextColumn Header="Total (MXN)" Binding="{Binding Subtotal, StringFormat='{}{0:C2}'}" Width="130" FontWeight="Bold" />
-                            <DataGridTextColumn Header="Ganancia (MXN)" Binding="{Binding Ganancia, StringFormat='{}{0:C2}'}" Width="130" />
+                            <DataGridTextColumn Header="Total (MXN)" Binding="{Binding Subtotal, StringFormat='{}{0:C2}'}" Width="125" FontWeight="Bold" />
+                            <DataGridTextColumn Header="Ganancia (MXN)" Binding="{Binding Ganancia, StringFormat='{}{0:C2}'}" Width="125" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </Border>

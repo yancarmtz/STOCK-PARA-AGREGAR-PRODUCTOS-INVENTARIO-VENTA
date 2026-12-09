@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Search } from 'lucide-react';
 import { MovimientoVenta, Producto } from '../types/inventory';
 import { GRUPOS_CATEGORIAS, TODAS_LAS_CATEGORIAS } from '../data/categories';
@@ -8,6 +8,7 @@ interface DashboardViewProps {
   productos: Producto[];
   movimientos: MovimientoVenta[];
   onGoToInventory: () => void;
+  onSelectProducto: (prod: Producto) => void;
 }
 
 type DashboardTab = 'inventario' | 'corte';
@@ -17,12 +18,35 @@ export function DashboardView({
   productos,
   movimientos,
   onGoToInventory,
+  onSelectProducto,
 }: DashboardViewProps) {
   const [activeTab, setActiveTab] = useState<DashboardTab>('inventario');
   const [periodoCorte, setPeriodoCorte] = useState<PeriodoFiltro>('hoy');
   const [busqueda, setBusqueda] = useState('');
   const [categoriaSeleccionada, setCategoriaSeleccionada] = useState('Todas');
   const [soloStockBajo, setSoloStockBajo] = useState(false);
+  const [markedProductId, setMarkedProductId] = useState<number | null>(null);
+  const selectTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (selectTimerRef.current !== null) {
+        window.clearTimeout(selectTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleRowClick = (prod: Producto) => {
+    if (selectTimerRef.current !== null) {
+      window.clearTimeout(selectTimerRef.current);
+    }
+    setMarkedProductId(prod.id);
+    selectTimerRef.current = window.setTimeout(() => {
+      selectTimerRef.current = null;
+      setMarkedProductId(null);
+      onSelectProducto(prod);
+    }, 220);
+  };
 
   const metricas = useMemo(() => {
     const now = new Date();
@@ -130,8 +154,21 @@ export function DashboardView({
     const totalPeriodo = rows.reduce((acc, r) => acc + r.total, 0);
     const gananciaPeriodo = rows.reduce((acc, r) => acc + r.ganancia, 0);
     const unidadesPeriodo = rows.reduce((acc, r) => acc + r.cantidadVendida, 0);
+    const efectivoPeriodo = rows
+      .filter((r) => (r.metodoPago ?? 'Efectivo') === 'Efectivo')
+      .reduce((acc, r) => acc + r.total, 0);
+    const tarjetaPeriodo = rows
+      .filter((r) => r.metodoPago === 'Tarjeta')
+      .reduce((acc, r) => acc + r.total, 0);
 
-    return { rows, totalPeriodo, gananciaPeriodo, unidadesPeriodo };
+    return {
+      rows,
+      totalPeriodo,
+      gananciaPeriodo,
+      unidadesPeriodo,
+      efectivoPeriodo,
+      tarjetaPeriodo,
+    };
   }, [movimientos, productos, periodoCorte]);
 
   const formatMoney = (val: number) =>
@@ -377,13 +414,17 @@ export function DashboardView({
                         const isLow = prod.stockActual <= prod.stockMinimo;
                         const isOut = prod.stockActual <= 0;
                         const isOverMax = prod.stockMaximo > 0 && prod.stockActual > prod.stockMaximo;
+                        const isMarked = markedProductId === prod.id;
                         return (
                           <tr
                             key={prod.id}
+                            onClick={() => handleRowClick(prod)}
                             className={
-                              isLow
-                                ? 'bg-red-50/90 text-red-950 hover:bg-red-100/80 border-l-4 border-l-red-500 transition-colors'
-                                : 'bg-emerald-50/55 text-slate-900 hover:bg-emerald-100/60 border-l-4 border-l-emerald-500 transition-colors'
+                              isMarked
+                                ? 'cursor-pointer bg-blue-50 text-slate-900 ring-3 ring-inset ring-[#0F6CBD] transition-all'
+                                : isLow
+                                  ? 'cursor-pointer bg-red-50/90 text-red-950 hover:bg-red-100/80 border-l-4 border-l-red-500 transition-colors'
+                                  : 'cursor-pointer bg-emerald-50/55 text-slate-900 hover:bg-emerald-100/60 border-l-4 border-l-emerald-500 transition-colors'
                             }
                           >
                             <td className="py-2.5 px-4">
@@ -457,6 +498,9 @@ export function DashboardView({
               <span className="text-xl font-bold text-[#0F6CBD] tabular-nums mt-1 block">
                 ${formatMoney(movimientosCorte.totalPeriodo)}
               </span>
+              <span className="text-[11px] text-slate-500 mt-1 block tabular-nums">
+                Efectivo: ${formatMoney(movimientosCorte.efectivoPeriodo)} · Tarjeta: ${formatMoney(movimientosCorte.tarjetaPeriodo)}
+              </span>
             </div>
             <div className="bg-white border border-slate-200 rounded-lg p-4">
               <span className="text-xs text-slate-500 block">Unidades vendidas</span>
@@ -485,6 +529,7 @@ export function DashboardView({
                       <th className="py-3 px-4">Fecha / Hora</th>
                       <th className="py-3 px-4">Código</th>
                       <th className="py-3 px-4">Producto</th>
+                      <th className="py-3 px-4">Método</th>
                       <th className="py-3 px-4 text-right">Cant.</th>
                       <th className="py-3 px-4 text-right">Precio Unit.</th>
                       <th className="py-3 px-4 text-right">Total (MXN)</th>
@@ -492,7 +537,9 @@ export function DashboardView({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 text-sm">
-                    {movimientosCorte.rows.map((mov) => (
+                    {movimientosCorte.rows.map((mov) => {
+                      const metodo = mov.metodoPago === 'Tarjeta' ? 'Tarjeta' : 'Efectivo';
+                      return (
                       <tr key={mov.id} className="hover:bg-slate-50">
                         <td className="py-2.5 px-4 text-xs text-slate-600 whitespace-nowrap">
                           {formatFecha(mov.fechaHora)}
@@ -502,6 +549,17 @@ export function DashboardView({
                         </td>
                         <td className="py-2.5 px-4 font-medium text-slate-900">
                           {mov.productoNombre}
+                        </td>
+                        <td className="py-2.5 px-4 whitespace-nowrap">
+                          <span
+                            className={`inline-block px-2 py-0.5 text-[11px] font-bold rounded ${
+                              metodo === 'Tarjeta'
+                                ? 'bg-blue-50 text-[#0F6CBD] border border-blue-200'
+                                : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                            }`}
+                          >
+                            {metodo}
+                          </span>
                         </td>
                         <td className="py-2.5 px-4 text-right font-semibold tabular-nums">
                           {mov.cantidadVendida}
@@ -516,7 +574,8 @@ export function DashboardView({
                           +${mov.ganancia.toFixed(2)}
                         </td>
                       </tr>
-                    ))}
+                    );
+                    })}
                   </tbody>
                 </table>
               </div>

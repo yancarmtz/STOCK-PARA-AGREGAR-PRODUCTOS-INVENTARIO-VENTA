@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Banknote,
   CheckCircle2,
+  CreditCard,
   ImagePlus,
   Minus,
   PackagePlus,
@@ -9,13 +11,17 @@ import {
   ShoppingCart,
   X,
 } from 'lucide-react';
-import { Producto } from '../types/inventory';
+import { MetodoPago, Producto, SalePaymentDetails } from '../types/inventory';
 import { ProductThumbnail } from './ProductThumbnail';
 
 interface VentaRapidaModalProps {
   producto: Producto;
   onClose: () => void;
-  onCobrarVentaDirecta: (producto: Producto, cantidad: number) => void;
+  onCobrarVentaDirecta: (
+    producto: Producto,
+    cantidad: number,
+    payment: SalePaymentDetails
+  ) => void;
   onAgregarAlCarrito: (producto: Producto, cantidad: number) => void;
   onReabastecer: (producto: Producto, cantidad: number) => void;
   onUpdateFoto?: (producto: Producto, rutaFoto: string | null) => void;
@@ -31,6 +37,7 @@ export function VentaRapidaModal({
 }: VentaRapidaModalProps) {
   const sinStock = producto.stockActual <= 0;
   const [cantidad, setCantidad] = useState<number>(sinStock ? 1 : 1);
+  const [metodoPago, setMetodoPago] = useState<MetodoPago>('Efectivo');
   const [efectivoInput, setEfectivoInput] = useState<string>('');
 
   const cantidadVentaValida = sinStock
@@ -44,7 +51,9 @@ export function VentaRapidaModal({
     const quedaraStockBajo = stockRestante <= producto.stockMinimo;
     const efectivo = parseFloat(efectivoInput);
     const tieneEfectivo = !Number.isNaN(efectivo) && efectivoInput.trim() !== '';
-    const cambio = tieneEfectivo ? efectivo - subtotal : 0;
+    const montoRecibido =
+      metodoPago === 'Tarjeta' ? subtotal : tieneEfectivo ? efectivo : subtotal;
+    const cambio = metodoPago === 'Tarjeta' ? 0 : tieneEfectivo ? efectivo - subtotal : 0;
 
     return {
       subtotal,
@@ -52,9 +61,10 @@ export function VentaRapidaModal({
       stockRestante,
       quedaraStockBajo,
       tieneEfectivo,
+      montoRecibido,
       cambio,
     };
-  }, [cantidadVentaValida, producto, efectivoInput]);
+  }, [cantidadVentaValida, producto, efectivoInput, metodoPago]);
 
   const formatMoney = (val: number) =>
     val.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -282,61 +292,115 @@ export function VentaRapidaModal({
             </div>
           </div>
 
-          {/* Calculadora de Cambio (MXN) */}
+          {/* Método de pago + Calculadora de Cambio (MXN) */}
           {!sinStock && (
-            <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="text-xs font-semibold text-slate-700">
-                  Efectivo recibido (MXN)
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setEfectivoInput(calculos.subtotal.toFixed(2))}
-                    className="px-2 py-1 text-[11px] font-medium bg-white border border-slate-200 rounded hover:bg-slate-100"
-                  >
-                    Exacto
-                  </button>
-                  {[50, 100, 200, 500].map((billete) => (
-                    <button
-                      key={billete}
-                      type="button"
-                      onClick={() => setEfectivoInput(String(billete))}
-                      className="px-2 py-1 text-[11px] font-medium bg-white border border-slate-200 rounded hover:bg-slate-100 tabular-nums"
-                    >
-                      ${billete}
-                    </button>
-                  ))}
-                </div>
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMetodoPago('Efectivo')}
+                  className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-bold rounded-md border transition-colors ${
+                    metodoPago === 'Efectivo'
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  <Banknote className="w-4 h-4" />
+                  Efectivo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMetodoPago('Tarjeta')}
+                  className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-bold rounded-md border transition-colors ${
+                    metodoPago === 'Tarjeta'
+                      ? 'bg-[#0F6CBD] text-white border-[#0F6CBD]'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  <CreditCard className="w-4 h-4" />
+                  Tarjeta
+                </button>
               </div>
 
-              <div className="flex items-center justify-between gap-4">
-                <input
-                  type="number"
-                  step="0.5"
-                  min="0"
-                  value={efectivoInput}
-                  onChange={(e) => setEfectivoInput(e.target.value)}
-                  placeholder="0.00"
-                  className="w-40 px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
-                />
-                <div className="text-right">
-                  <span className="text-[11px] text-slate-500 block">
-                    {calculos.tieneEfectivo && calculos.cambio < 0 ? 'Falta por cubrir' : 'Cambio a entregar'}
-                  </span>
-                  <span
-                    className={`text-lg font-bold tabular-nums ${
-                      !calculos.tieneEfectivo
-                        ? 'text-slate-400'
-                        : calculos.cambio < 0
-                          ? 'text-red-700'
-                          : 'text-emerald-700'
-                    }`}
-                  >
-                    ${formatMoney(Math.abs(calculos.cambio))} MXN
-                  </span>
+              {metodoPago === 'Efectivo' ? (
+                <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs font-semibold text-slate-700">
+                      ¿Con cuánto paga el cliente? (MXN)
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setEfectivoInput(calculos.subtotal.toFixed(2))}
+                        className="px-2 py-1 text-[11px] font-semibold bg-white border border-slate-300 rounded hover:bg-slate-100"
+                      >
+                        Exacto
+                      </button>
+                      {[50, 100, 200, 500, 1000].map((billete) => (
+                        <button
+                          key={billete}
+                          type="button"
+                          onClick={() => setEfectivoInput(String(billete))}
+                          className="px-2 py-1 text-[11px] font-semibold bg-white border border-slate-300 rounded hover:bg-slate-100 tabular-nums"
+                        >
+                          ${billete}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-bold text-slate-500">$</span>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="0"
+                        value={efectivoInput}
+                        onChange={(e) => setEfectivoInput(e.target.value)}
+                        placeholder={calculos.subtotal.toFixed(2)}
+                        className="w-40 px-3 py-2 text-base font-mono font-bold bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
+                      />
+                    </div>
+                    <div
+                      className={`flex-1 min-w-[200px] px-3 py-2 rounded-md border text-right ${
+                        !calculos.tieneEfectivo
+                          ? 'bg-white border-slate-200'
+                          : calculos.cambio < 0
+                            ? 'bg-red-50 border-red-200'
+                            : 'bg-emerald-50 border-emerald-300'
+                      }`}
+                    >
+                      <span className="text-[11px] font-semibold text-slate-600 block">
+                        {calculos.tieneEfectivo && calculos.cambio < 0
+                          ? 'Falta por cubrir'
+                          : 'Cambio a devolver al cliente'}
+                      </span>
+                      <span
+                        className={`text-xl font-extrabold tabular-nums ${
+                          !calculos.tieneEfectivo
+                            ? 'text-slate-400'
+                            : calculos.cambio < 0
+                              ? 'text-red-700'
+                              : 'text-emerald-700'
+                        }`}
+                      >
+                        ${formatMoney(Math.abs(calculos.cambio))} MXN
+                      </span>
+                      {calculos.tieneEfectivo && calculos.cambio >= 0 && (
+                        <span className="text-[11px] text-emerald-800 block tabular-nums">
+                          ${formatMoney(calculos.montoRecibido)} − ${formatMoney(calculos.subtotal)} = $
+                          {formatMoney(calculos.cambio)}
+                        </span>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="p-3 rounded-lg border border-blue-200 bg-blue-50 text-xs text-[#0F6CBD] font-medium">
+                  Pago con Tarjeta por ${formatMoney(calculos.subtotal)} MXN (importe exacto, sin cambio).
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -371,15 +435,18 @@ export function VentaRapidaModal({
 
             <button
               type="button"
-              disabled={sinStock}
+              disabled={sinStock || (metodoPago === 'Efectivo' && calculos.tieneEfectivo && calculos.cambio < -0.001)}
               onClick={() => {
-                onCobrarVentaDirecta(producto, cantidadVentaValida);
+                onCobrarVentaDirecta(producto, cantidadVentaValida, {
+                  metodoPago,
+                  montoRecibido: calculos.montoRecibido,
+                });
                 onClose();
               }}
               className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-white bg-[#0F6CBD] hover:bg-[#0c5aa1] rounded-md transition-colors disabled:opacity-50"
             >
               <CheckCircle2 className="w-4 h-4" />
-              Cobrar Venta (${formatMoney(calculos.subtotal)})
+              Cobrar en {metodoPago} (${formatMoney(calculos.subtotal)})
             </button>
           </div>
         </div>

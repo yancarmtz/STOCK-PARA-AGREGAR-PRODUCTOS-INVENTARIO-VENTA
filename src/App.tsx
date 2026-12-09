@@ -13,20 +13,41 @@ import {
   HelpCircle,
   Home,
   Package,
-  ScanBarcode,
+  Settings2,
+  ShieldCheck,
   Upload,
 } from 'lucide-react';
 import { INITIAL_MOVIMIENTOS, INITIAL_PRODUCTOS } from './data/seedData';
-import { CartItem, MovimientoVenta, Producto } from './types/inventory';
+import {
+  CartItem,
+  MetodoPago,
+  MovimientoVenta,
+  Producto,
+  SalePaymentDetails,
+} from './types/inventory';
 import { DashboardView } from './components/DashboardView';
 import { InventarioView } from './components/InventarioView';
 import { PosView } from './components/PosView';
 import { ReportesView } from './components/ReportesView';
+import { RespaldosView } from './components/RespaldosView';
 import { AyudaView } from './components/AyudaView';
 import { DotNetProjectView } from './components/DotNetProjectView';
+import { DispositivosEscaneoView } from './components/DispositivosEscaneoView';
+import { MobileScannerPage } from './components/MobileScannerPage';
 import { VentaRapidaModal } from './components/VentaRapidaModal';
 import { NuevoProductoModal } from './components/NuevoProductoModal';
 import { SplashScreen } from './components/SplashScreen';
+import {
+  DEFAULT_SCANNER_CONFIG,
+  normalizeBarcodePreserveZeros,
+  UniversalScannerHub,
+} from './services/universalScannerHub';
+import {
+  ScannerConfig,
+  ScannerDeviceInfo,
+  ScannerLogEntry,
+  ScanReading,
+} from './types/scanner';
 import {
   ExcelImportResult,
   exportInventoryToExcel,
@@ -34,11 +55,20 @@ import {
 } from './utils/excelExport';
 import { playScannerBeep } from './utils/barcode';
 
-type SectionKey = 'inicio' | 'inventario' | 'pos' | 'reportes' | 'ayuda' | 'dotnet';
+type SectionKey =
+  | 'inicio'
+  | 'inventario'
+  | 'pos'
+  | 'dispositivos'
+  | 'reportes'
+  | 'respaldos'
+  | 'ayuda'
+  | 'dotnet';
 
 const STORAGE_KEYS = {
   productos: 'stockpro_windows_productos_mxn_v3',
   movimientos: 'stockpro_windows_movimientos_mxn_v3',
+  scannerConfig: 'stockpro_scanner_config_v1',
 };
 
 const sortProductosByName = (list: Producto[]) =>
@@ -47,19 +77,75 @@ const sortProductosByName = (list: Producto[]) =>
   );
 
 export default function App() {
+  if (
+    typeof window !== 'undefined' &&
+    window.location.pathname.startsWith('/mobile-scanner')
+  ) {
+    return <MobileScannerPage />;
+  }
+
+  return <DesktopApp />;
+}
+
+function DesktopApp() {
   const [showSplash, setShowSplash] = useState(true);
   const [section, setSection] = useState<SectionKey>('inicio');
   const [abrirPantallaAlEscanear, setAbrirPantallaAlEscanear] = useState(true);
   const [carrito, setCarrito] = useState<CartItem[]>([]);
-  const [globalScanInput, setGlobalScanInput] = useState('');
   const [globalBanner, setGlobalBanner] = useState<{ text: string; isError: boolean } | null>(
     null
   );
   const [ventaRapidaProductoId, setVentaRapidaProductoId] = useState<number | null>(null);
   const [codigoModalDesconocido, setCodigoModalDesconocido] = useState<string | null>(null);
   const [inventoryScanEvent, setInventoryScanEvent] = useState<{ code: string; seq: number } | null>(null);
+  const [locatedProductEvent, setLocatedProductEvent] = useState<{ productId: number; seq: number } | null>(null);
   const [ahora, setAhora] = useState<Date>(() => new Date());
   const handleSplashFinish = useCallback(() => setShowSplash(false), []);
+
+  const scannerHubRef = useRef<UniversalScannerHub | null>(null);
+  if (!scannerHubRef.current) {
+    let initialCfg = DEFAULT_SCANNER_CONFIG;
+    try {
+      const savedCfg = localStorage.getItem(STORAGE_KEYS.scannerConfig);
+      if (savedCfg) {
+        initialCfg = { ...DEFAULT_SCANNER_CONFIG, ...(JSON.parse(savedCfg) as Partial<ScannerConfig>) };
+      }
+    } catch {
+      // fallback config
+    }
+    const hub = new UniversalScannerHub(initialCfg);
+    hub.upsertDevice({
+      id: 'HID-UNIVERSAL',
+      type: 'usb-hid',
+      name: 'Receptor Universal HID (USB / Bluetooth Teclado)',
+      connectionMethod: 'HID Plug & Play',
+      status: 'Conectado',
+      detail: 'Captura automática en cualquier pantalla sin enfocar buscador',
+      canToggleConnection: true,
+    });
+    scannerHubRef.current = hub;
+  }
+  const scannerHub = scannerHubRef.current;
+
+  const [scannerDevices, setScannerDevices] = useState<ScannerDeviceInfo[]>(() =>
+    scannerHub.getDevices()
+  );
+  const [scannerLogs, setScannerLogs] = useState<ScannerLogEntry[]>(() =>
+    scannerHub.getLogs()
+  );
+  const [scannerConfig, setScannerConfig] = useState<ScannerConfig>(() =>
+    scannerHub.getConfig()
+  );
+
+  useEffect(() => {
+    const sync = () => {
+      setScannerDevices(scannerHub.getDevices());
+      setScannerLogs(scannerHub.getLogs());
+      setScannerConfig(scannerHub.getConfig());
+    };
+    sync();
+    return scannerHub.subscribeState(sync);
+  }, [scannerHub]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -68,12 +154,8 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, []);
 
-  const hidBufferRef = useRef<string>('');
   const hidLastKeyTimeRef = useRef<number>(0);
   const hidFlushTimerRef = useRef<number | null>(null);
-  const scanInputLastKeyTimeRef = useRef<number>(0);
-  const scanInputBurstCountRef = useRef<number>(0);
-  const scanInputTimerRef = useRef<number | null>(null);
 
   const [productos, setProductos] = useState<Producto[]>(() => {
     try {
@@ -276,7 +358,10 @@ export default function App() {
   };
 
   const handleCompletarVenta = useCallback(
-    (items: CartItem[]): { ok: boolean; message: string } => {
+    (
+      items: CartItem[],
+      payment: SalePaymentDetails = { metodoPago: 'Efectivo' }
+    ): { ok: boolean; message: string } => {
       for (const item of items) {
         const prod = productos.find((p) => p.id === item.producto.id);
         if (!prod || item.cantidad > prod.stockActual) {
@@ -287,10 +372,32 @@ export default function App() {
         }
       }
 
+      const totalCobrado = items.reduce((acc, item) => {
+        const prod = productos.find((p) => p.id === item.producto.id)!;
+        return acc + prod.precioVenta * item.cantidad;
+      }, 0);
+
+      const metodoPago: MetodoPago = payment.metodoPago === 'Tarjeta' ? 'Tarjeta' : 'Efectivo';
+      const montoRecibido =
+        metodoPago === 'Tarjeta'
+          ? totalCobrado
+          : typeof payment.montoRecibido === 'number' && Number.isFinite(payment.montoRecibido)
+            ? payment.montoRecibido
+            : totalCobrado;
+
+      if (metodoPago === 'Efectivo' && montoRecibido + 0.001 < totalCobrado) {
+        return {
+          ok: false,
+          message: `El efectivo recibido ($${montoRecibido.toFixed(2)}) es menor al total a cobrar ($${totalCobrado.toFixed(2)}).`,
+        };
+      }
+
+      const cambioEntregado =
+        metodoPago === 'Tarjeta' ? 0 : Math.max(0, Number((montoRecibido - totalCobrado).toFixed(2)));
       const nowIso = new Date().toISOString();
       let nextMovId = movimientos.reduce((max, m) => Math.max(max, m.id), 0) + 1;
+      const folioVenta = `V-${String(nextMovId).padStart(5, '0')}`;
       const nuevosMovimientos: MovimientoVenta[] = [];
-      let totalCobrado = 0;
 
       setProductos((prev) =>
         prev.map((p) => {
@@ -307,7 +414,6 @@ export default function App() {
       for (const item of items) {
         const prod = productos.find((p) => p.id === item.producto.id)!;
         const ganancia = (prod.precioVenta - prod.precioCosto) * item.cantidad;
-        totalCobrado += prod.precioVenta * item.cantidad;
 
         nuevosMovimientos.push({
           id: nextMovId++,
@@ -316,16 +422,31 @@ export default function App() {
           precioUnitario: prod.precioVenta,
           ganancia,
           fechaHora: nowIso,
+          metodoPago,
+          folioVenta,
+          montoRecibido,
+          cambioEntregado,
         });
       }
 
       setMovimientos((prev) => [...prev, ...nuevosMovimientos]);
       setCarrito([]);
 
-      const msg = `Venta cobrada por $${totalCobrado.toLocaleString('es-MX', {
+      const detallePago =
+        metodoPago === 'Tarjeta'
+          ? 'Pago con Tarjeta'
+          : `Efectivo · Pagó con $${montoRecibido.toLocaleString('es-MX', {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })} · Cambio regresado: $${cambioEntregado.toLocaleString('es-MX', {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })} MXN`;
+
+      const msg = `Venta ${folioVenta} cobrada por $${totalCobrado.toLocaleString('es-MX', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
-      })} MXN. Inventario, ventas del día y del mes actualizados.`;
+      })} MXN (${detallePago}). Inventario, ventas del día y del mes actualizados.`;
 
       showBanner(msg);
       return { ok: true, message: msg };
@@ -334,7 +455,11 @@ export default function App() {
   );
 
   const handleDirectSale = useCallback(
-    (prod: Producto, cantidad: number) => {
+    (
+      prod: Producto,
+      cantidad: number,
+      payment: SalePaymentDetails = { metodoPago: 'Efectivo' }
+    ) => {
       if (cantidad <= 0 || cantidad > prod.stockActual) {
         showBanner(`Stock insuficiente para '${prod.nombre}'.`, true);
         return;
@@ -342,8 +467,26 @@ export default function App() {
 
       const nowIso = new Date().toISOString();
       const nextMovId = movimientos.reduce((max, m) => Math.max(max, m.id), 0) + 1;
+      const folioVenta = `V-${String(nextMovId).padStart(5, '0')}`;
       const totalCobrado = prod.precioVenta * cantidad;
       const ganancia = (prod.precioVenta - prod.precioCosto) * cantidad;
+      const metodoPago: MetodoPago = payment.metodoPago === 'Tarjeta' ? 'Tarjeta' : 'Efectivo';
+      const montoRecibido =
+        metodoPago === 'Tarjeta'
+          ? totalCobrado
+          : typeof payment.montoRecibido === 'number' && Number.isFinite(payment.montoRecibido)
+            ? payment.montoRecibido
+            : totalCobrado;
+      const cambioEntregado =
+        metodoPago === 'Tarjeta' ? 0 : Math.max(0, Number((montoRecibido - totalCobrado).toFixed(2)));
+
+      if (metodoPago === 'Efectivo' && montoRecibido + 0.001 < totalCobrado) {
+        showBanner(
+          `El efectivo recibido ($${montoRecibido.toFixed(2)}) es menor al total ($${totalCobrado.toFixed(2)}).`,
+          true
+        );
+        return;
+      }
 
       setProductos((prev) =>
         prev.map((p) =>
@@ -366,12 +509,26 @@ export default function App() {
           precioUnitario: prod.precioVenta,
           ganancia,
           fechaHora: nowIso,
+          metodoPago,
+          folioVenta,
+          montoRecibido,
+          cambioEntregado,
         },
       ]);
 
       playScannerBeep();
+      const detalleDirecto =
+        metodoPago === 'Tarjeta'
+          ? 'Tarjeta'
+          : `Efectivo · Pagó con $${montoRecibido.toLocaleString('es-MX', {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })} · Cambio regresado: $${cambioEntregado.toLocaleString('es-MX', {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })} MXN`;
       showBanner(
-        `Venta directa registrada: ${cantidad} × '${prod.nombre}' ($${totalCobrado.toLocaleString(
+        `Venta directa ${folioVenta} (${detalleDirecto}): ${cantidad} × '${prod.nombre}' ($${totalCobrado.toLocaleString(
           'es-MX',
           { minimumFractionDigits: 2, maximumFractionDigits: 2 }
         )} MXN).`
@@ -382,7 +539,7 @@ export default function App() {
 
   const handleScanCode = useCallback(
     (rawCode: string, modoReabastecer = false) => {
-      const code = rawCode.trim();
+      const code = normalizeBarcodePreserveZeros(rawCode);
       if (!code) return;
 
       const encontrado = productos.find((p) => p.codigoBarras === code);
@@ -397,7 +554,7 @@ export default function App() {
         }
       } else {
         showBanner(
-          `El producto con código "${code}" no existe en la base de datos. Elige agregarlo manualmente o buscar sus datos en internet.`,
+          `El producto con código "${code}" no existe en la base de datos. Completa los datos para registrarlo localmente.`,
           true
         );
         setCodigoModalDesconocido(code);
@@ -406,24 +563,286 @@ export default function App() {
     [productos, abrirPantallaAlEscanear, handleReabastecer, handleAddToCart, showBanner]
   );
 
+  // Enrutador centralizado FIFO de todas las lecturas (USB, Bluetooth, Android Wi-Fi)
+  useEffect(() => {
+    scannerHub.setScanHandler((reading: ScanReading) => {
+      if (section === 'inventario') {
+        setInventoryScanEvent((prev) => ({
+          code: reading.code,
+          seq: (prev?.seq ?? 0) + 1,
+        }));
+      } else {
+        handleScanCode(reading.code, false);
+      }
+    });
+    return () => scannerHub.setScanHandler(null);
+  }, [scannerHub, section, handleScanCode]);
+
+  // Sincronizar catálogo local al servidor LAN para feedback inmediato en teléfonos Android
+  useEffect(() => {
+    fetch('/api/scanner/catalog-sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        items: productos.map((p) => ({
+          codigoBarras: p.codigoBarras,
+          nombre: p.nombre,
+          precioVenta: p.precioVenta,
+          stockActual: p.stockActual,
+        })),
+      }),
+    }).catch(() => {
+      // Ignorar si está offline sin servidor Express
+    });
+  }, [productos]);
+
+  // Escucha SSE de teléfonos Android conectados por Wi-Fi
+  useEffect(() => {
+    if (!scannerConfig.wifiServerEnabled) return;
+    const evt = new EventSource('/api/scanner/events');
+
+    evt.addEventListener('devices', (e) => {
+      try {
+        const data = JSON.parse((e as MessageEvent).data) as {
+          devices?: Array<{
+            deviceId: string;
+            deviceName: string;
+            ip: string;
+            connected: boolean;
+            blocked: boolean;
+            lastCode: string | null;
+            lastScanAt: string | null;
+          }>;
+        };
+        (data.devices || []).forEach((d) => {
+          scannerHub.upsertDevice({
+            id: d.deviceId,
+            type: 'android-wifi',
+            name: d.deviceName,
+            connectionMethod: `Wi-Fi LAN (${d.ip})`,
+            status: d.blocked
+              ? 'Desconectado'
+              : d.connected
+                ? 'Conectado'
+                : 'Esperando conexión',
+            lastCode: d.lastCode,
+            lastScanAt: d.lastScanAt,
+            detail: `Android Wi-Fi · IP ${d.ip}`,
+            canToggleConnection: true,
+            isRemote: true,
+          });
+        });
+      } catch {
+        // Ignorar JSON malformado
+      }
+    });
+
+    evt.addEventListener('scan', (e) => {
+      try {
+        const data = JSON.parse((e as MessageEvent).data) as {
+          code: string;
+          deviceId: string;
+          deviceName: string;
+          connectionMethod: string;
+          format?: string;
+        };
+        const res = scannerHub.receiveExternalCode({
+          rawCode: data.code,
+          deviceId: data.deviceId,
+          deviceName: data.deviceName,
+          deviceType: 'android-wifi',
+          connectionMethod: data.connectionMethod || 'Wi-Fi LAN (Android)',
+          format: data.format || 'BARCODE',
+        });
+        if (!res.accepted && res.reason) {
+          showBanner(res.reason, true);
+        }
+      } catch {
+        // Ignorar
+      }
+    });
+
+    return () => evt.close();
+  }, [scannerHub, scannerConfig.wifiServerEnabled, showBanner]);
+
+  const refreshHardwareDevices = useCallback(async () => {
+    const nav = navigator as Navigator & {
+      hid?: {
+        getDevices: () => Promise<
+          Array<{ productName?: string; vendorId: number; productId: number }>
+        >;
+      };
+      serial?: {
+        getPorts: () => Promise<
+          Array<{ getInfo: () => { usbVendorId?: number; usbProductId?: number } }>
+        >;
+      };
+    };
+
+    try {
+      const presentIds = new Set<string>(['HID-UNIVERSAL']);
+
+      if (nav.hid) {
+        const hidList = await nav.hid.getDevices();
+        hidList.forEach((d, idx) => {
+          const id = `USB-HID-${d.vendorId}-${d.productId}-${idx}`;
+          presentIds.add(id);
+          scannerHub.upsertDevice({
+            id,
+            type: 'usb-hid',
+            name:
+              d.productName ||
+              `Escáner HID (${d.vendorId.toString(16).toUpperCase()}:${d.productId.toString(16).toUpperCase()})`,
+            connectionMethod: 'USB HID / WebHID',
+            status: 'Conectado',
+            detail: `VID:${d.vendorId.toString(16)} PID:${d.productId.toString(16)}`,
+            canToggleConnection: true,
+          });
+        });
+      }
+      if (nav.serial) {
+        const serialPorts = await nav.serial.getPorts();
+        serialPorts.forEach((p, idx) => {
+          const info = p.getInfo();
+          const id = `COM-PORT-${idx}`;
+          presentIds.add(id);
+          scannerHub.upsertDevice({
+            id,
+            type: 'usb-com',
+            name: info.usbVendorId
+              ? `Puerto Serie / Bluetooth SPP (${info.usbVendorId.toString(16).toUpperCase()})`
+              : `Puerto Serie COM #${idx + 1}`,
+            connectionMethod: 'Serial / Bluetooth SPP',
+            status: 'Esperando conexión',
+            canToggleConnection: true,
+          });
+        });
+      }
+
+      scannerHub.getDevices().forEach((dev) => {
+        if (!dev.isRemote && !presentIds.has(dev.id)) {
+          scannerHub.setDeviceStatus(dev.id, 'Desconectado');
+        }
+      });
+    } catch {
+      // Entorno sin permisos WebHID/WebSerial
+    }
+  }, [scannerHub]);
+
+  useEffect(() => {
+    refreshHardwareDevices();
+
+    const nav = navigator as Navigator & {
+      hid?: {
+        addEventListener?: (event: string, cb: () => void) => void;
+        removeEventListener?: (event: string, cb: () => void) => void;
+      };
+      serial?: {
+        addEventListener?: (event: string, cb: () => void) => void;
+        removeEventListener?: (event: string, cb: () => void) => void;
+      };
+    };
+
+    const onHardwareChange = () => {
+      refreshHardwareDevices();
+    };
+
+    nav.hid?.addEventListener?.('connect', onHardwareChange);
+    nav.hid?.addEventListener?.('disconnect', onHardwareChange);
+    nav.serial?.addEventListener?.('connect', onHardwareChange);
+    nav.serial?.addEventListener?.('disconnect', onHardwareChange);
+
+    return () => {
+      nav.hid?.removeEventListener?.('connect', onHardwareChange);
+      nav.hid?.removeEventListener?.('disconnect', onHardwareChange);
+      nav.serial?.removeEventListener?.('connect', onHardwareChange);
+      nav.serial?.removeEventListener?.('disconnect', onHardwareChange);
+    };
+  }, [refreshHardwareDevices]);
+
+  const linkSerialOrHid = useCallback(async () => {
+    const nav = navigator as Navigator & {
+      serial?: {
+        requestPort: () => Promise<{
+          getInfo: () => { usbVendorId?: number };
+          open: (opts: { baudRate: number }) => Promise<void>;
+          readable: ReadableStream<Uint8Array> | null;
+        }>;
+      };
+      hid?: {
+        requestDevice: (opts: {
+          filters: unknown[];
+        }) => Promise<Array<{ productName?: string; vendorId: number; productId: number }>>;
+      };
+    };
+
+    try {
+      if (nav.serial) {
+        const port = await nav.serial.requestPort();
+        await port.open({ baudRate: 9600 });
+        const devId = `COM-SERIAL-${Date.now()}`;
+        scannerHub.upsertDevice({
+          id: devId,
+          type: 'usb-com',
+          name: 'Lector Serial / Bluetooth SPP',
+          connectionMethod: 'Puerto Serie (9600 bps)',
+          status: 'Conectado',
+          canToggleConnection: true,
+        });
+        if (port.readable) {
+          const reader = port.readable.getReader();
+          const decoder = new TextDecoder();
+          (async () => {
+            try {
+              while (true) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                scannerHub.feedSerialChunk({
+                  deviceId: devId,
+                  deviceName: 'Lector Serial / Bluetooth SPP',
+                  isBluetooth: false,
+                  chunk: decoder.decode(value, { stream: true }),
+                });
+              }
+            } catch (err) {
+              scannerHub.addLog(
+                'Lector Serial',
+                'USB-COM / Bluetooth SPP',
+                err instanceof Error ? err.message : 'Puerto serie desconectado.'
+              );
+              scannerHub.setDeviceStatus(devId, 'Desconectado');
+            }
+          })();
+        }
+        return;
+      }
+
+      if (nav.hid) {
+        await nav.hid.requestDevice({ filters: [] });
+        await refreshHardwareDevices();
+      }
+    } catch (err) {
+      scannerHub.addLog(
+        'Hardware USB / Bluetooth',
+        'WebHID / WebSerial',
+        err instanceof Error ? err.message : 'Vinculación cancelada.',
+        'Info'
+      );
+    }
+  }, [scannerHub, refreshHardwareDevices]);
+
   // Escucha global HID (USB / Bluetooth) en cualquier pantalla cuando no hay modal abierto
   useEffect(() => {
-    const flushGlobalBuffer = () => {
+    const flushPause = () => {
       if (hidFlushTimerRef.current !== null) {
         window.clearTimeout(hidFlushTimerRef.current);
         hidFlushTimerRef.current = null;
       }
-      const code = hidBufferRef.current.trim();
-      hidBufferRef.current = '';
-      if (code.length >= 4) {
-        if (section === 'inventario') {
-          setInventoryScanEvent((prev) => ({ code, seq: (prev?.seq ?? 0) + 1 }));
-        } else {
-          handleScanCode(code, false);
-        }
-        return true;
-      }
-      return false;
+      scannerHub.flushHidPause({
+        deviceId: 'HID-UNIVERSAL',
+        deviceName: 'Receptor Universal HID (USB / Bluetooth Teclado)',
+        isBluetooth: false,
+      });
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -442,40 +861,29 @@ export default function App() {
       const delta = hidLastKeyTimeRef.current ? now - hidLastKeyTimeRef.current : Infinity;
       hidLastKeyTimeRef.current = now;
 
-      if (e.key === 'Enter' || e.key === 'Tab') {
-        if (hidBufferRef.current.length >= 4 && delta < 280) {
-          e.preventDefault();
-          flushGlobalBuffer();
-        } else {
-          if (hidFlushTimerRef.current !== null) {
-            window.clearTimeout(hidFlushTimerRef.current);
-            hidFlushTimerRef.current = null;
-          }
-          hidBufferRef.current = '';
+      const res = scannerHub.feedHidKey({
+        deviceId: 'HID-UNIVERSAL',
+        deviceName: 'Receptor Universal HID (USB / Bluetooth Teclado)',
+        isBluetooth: false,
+        key: e.key,
+        deltaMs: delta,
+      });
+
+      if (res.accepted) {
+        e.preventDefault();
+        if (hidFlushTimerRef.current !== null) {
+          window.clearTimeout(hidFlushTimerRef.current);
+          hidFlushTimerRef.current = null;
         }
         return;
       }
 
       if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
-        if (delta > 120 && hidBufferRef.current.length > 0) {
-          hidBufferRef.current = '';
-        }
-        hidBufferRef.current += e.key;
-
-        // Auto-disparo si el escáner no envía Enter ni Tab al final (modo sin sufijo)
         if (hidFlushTimerRef.current !== null) {
           window.clearTimeout(hidFlushTimerRef.current);
         }
-        if (hidBufferRef.current.length >= 6) {
-          hidFlushTimerRef.current = window.setTimeout(() => {
-            hidFlushTimerRef.current = null;
-            if (hidBufferRef.current.length >= 6) {
-              flushGlobalBuffer();
-            } else {
-              hidBufferRef.current = '';
-            }
-          }, 150);
-        }
+        const cfg = scannerHub.getConfig();
+        hidFlushTimerRef.current = window.setTimeout(flushPause, cfg.pauseTimeoutMs);
       }
     };
 
@@ -486,7 +894,7 @@ export default function App() {
         window.clearTimeout(hidFlushTimerRef.current);
       }
     };
-  }, [section, ventaRapidaProductoId, codigoModalDesconocido, handleScanCode]);
+  }, [scannerHub, ventaRapidaProductoId, codigoModalDesconocido]);
 
   const ventaRapidaProducto =
     ventaRapidaProductoId !== null
@@ -502,7 +910,9 @@ export default function App() {
       icon: Barcode,
       count: carrito.reduce((acc, c) => acc + c.cantidad, 0),
     },
+    { key: 'dispositivos', label: 'Dispositivos de Escaneo', icon: Settings2 },
     { key: 'reportes', label: 'Reportes Excel', icon: FileSpreadsheet },
+    { key: 'respaldos', label: 'Respaldos', icon: ShieldCheck },
     { key: 'ayuda', label: 'Ayuda', icon: HelpCircle },
     { key: 'dotnet', label: 'Código .NET 8 WPF', icon: Code2 },
   ];
@@ -558,7 +968,7 @@ export default function App() {
         />
       )}
       {/* Sidebar Fluent UI */}
-      <aside className="w-full lg:w-64 shrink-0 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col justify-between p-4">
+      <aside className="w-full lg:w-60 shrink-0 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col justify-between p-4">
         <div>
           <div className="px-2 pb-4 mb-4 border-b border-slate-200">
             <div className="text-lg font-bold tracking-tight text-slate-900 font-display">
@@ -643,102 +1053,7 @@ export default function App() {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 p-5 lg:p-8 max-w-[1440px] space-y-5">
-        {/* Barra Superior: Escáner Rápido */}
-        <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
-          <div>
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
-              <ScanBarcode className="w-4 h-4 text-[#0F6CBD] shrink-0" />
-              <span>Escáner Rápido de Venta y Alta</span>
-            </div>
-            <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-              Solo presiona el gatillo/botón de tu escáner USB o Bluetooth en cualquier pantalla (sin necesidad de dar clic en &quot;Escanear&quot;) o escribe un código + Enter: si existe abre el cobro rápido; si es nuevo lo busca en internet.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (scanInputTimerRef.current !== null) {
-                  window.clearTimeout(scanInputTimerRef.current);
-                  scanInputTimerRef.current = null;
-                }
-                scanInputBurstCountRef.current = 0;
-                handleScanCode(globalScanInput, false);
-                setGlobalScanInput('');
-              }}
-              className="flex items-center gap-2 flex-1 min-w-[240px]"
-            >
-              <input
-                type="text"
-                value={globalScanInput}
-                onChange={(e) => {
-                  const nextVal = e.target.value;
-                  setGlobalScanInput(nextVal);
-                  const now = performance.now();
-                  const delta = scanInputLastKeyTimeRef.current
-                    ? now - scanInputLastKeyTimeRef.current
-                    : Infinity;
-                  scanInputLastKeyTimeRef.current = now;
-
-                  if (delta <= 95) {
-                    scanInputBurstCountRef.current += 1;
-                  } else {
-                    scanInputBurstCountRef.current = 1;
-                  }
-
-                  if (scanInputTimerRef.current !== null) {
-                    window.clearTimeout(scanInputTimerRef.current);
-                    scanInputTimerRef.current = null;
-                  }
-
-                  if (scanInputBurstCountRef.current >= 6 && nextVal.trim().length >= 6) {
-                    const captured = nextVal.trim();
-                    scanInputTimerRef.current = window.setTimeout(() => {
-                      scanInputTimerRef.current = null;
-                      scanInputBurstCountRef.current = 0;
-                      setGlobalScanInput('');
-                      handleScanCode(captured, false);
-                    }, 150);
-                  }
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Tab' && globalScanInput.trim().length >= 4) {
-                    e.preventDefault();
-                    if (scanInputTimerRef.current !== null) {
-                      window.clearTimeout(scanInputTimerRef.current);
-                      scanInputTimerRef.current = null;
-                    }
-                    scanInputBurstCountRef.current = 0;
-                    const code = globalScanInput;
-                    setGlobalScanInput('');
-                    handleScanCode(code, false);
-                  }
-                }}
-                placeholder="Código exacto o pasa tu escáner directo..."
-                className="flex-1 text-xs font-mono px-3 py-2 bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
-              />
-              <button
-                type="submit"
-                className="px-3.5 py-2 text-xs font-semibold text-white bg-[#0F6CBD] hover:bg-[#0c5aa1] rounded-md transition-colors whitespace-nowrap shrink-0"
-              >
-                Escanear
-              </button>
-            </form>
-
-            {productos[0] && (
-              <button
-                type="button"
-                onClick={() => handleScanCode(productos[0].codigoBarras, false)}
-                className="px-2.5 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md whitespace-nowrap shrink-0"
-              >
-                Probar ({productos[0].codigoBarras})
-              </button>
-            )}
-          </div>
-        </div>
-
+      <main className="flex-1 min-w-0 w-full p-4 lg:p-5 space-y-4">
         {globalBanner && (
           <div
             className={`px-4 py-2.5 rounded-lg border text-xs font-medium flex items-center justify-between gap-3 ${
@@ -766,6 +1081,10 @@ export default function App() {
             productos={productos}
             movimientos={movimientos}
             onGoToInventory={() => setSection('inventario')}
+            onSelectProducto={(prod) => {
+              setLocatedProductEvent((prev) => ({ productId: prod.id, seq: (prev?.seq ?? 0) + 1 }));
+              setSection('inventario');
+            }}
           />
         )}
         {section === 'inventario' && (
@@ -776,15 +1095,30 @@ export default function App() {
             onUpdateFoto={handleUpdateProductoFoto}
             externalScanEvent={inventoryScanEvent}
             onConsumeExternalScan={() => setInventoryScanEvent(null)}
+            locatedProductEvent={locatedProductEvent}
+            onConsumeLocatedProduct={() => setLocatedProductEvent(null)}
           />
         )}
         {section === 'pos' && (
           <PosView
             productos={productos}
+            movimientos={movimientos}
             carrito={carrito}
             abrirPantallaAlEscanear={abrirPantallaAlEscanear}
             onToggleAbrirPantalla={() => setAbrirPantallaAlEscanear((prev) => !prev)}
-            onScanCode={handleScanCode}
+            onScanCode={(code, modoReabastecer) => {
+              if (modoReabastecer) {
+                handleScanCode(code, true);
+              } else {
+                scannerHub.receiveExternalCode({
+                  rawCode: code,
+                  deviceId: 'POS-SCANNER',
+                  deviceName: 'Campo Escáner POS',
+                  deviceType: 'usb-hid',
+                  connectionMethod: 'Teclado / Escáner POS',
+                });
+              }
+            }}
             onUpdateCartQuantity={handleUpdateCartQuantity}
             onRemoveFromCart={(id) =>
               setCarrito((prev) => prev.filter((c) => c.producto.id !== id))
@@ -793,11 +1127,83 @@ export default function App() {
             onCompletarVenta={handleCompletarVenta}
           />
         )}
+        {section === 'dispositivos' && (
+          <DispositivosEscaneoView
+            devices={scannerDevices}
+            logs={scannerLogs}
+            config={scannerConfig}
+            statusMessage={globalBanner?.text ?? null}
+            onRefreshHardware={refreshHardwareDevices}
+            onTestDevice={async (deviceId) => {
+              const dev = scannerDevices.find((d) => d.id === deviceId);
+              if (dev?.isRemote && dev.status !== 'Desconectado') {
+                await fetch('/api/scanner/ping', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ deviceId }),
+                }).catch(() => {});
+              }
+              return scannerHub.testDevice(deviceId);
+            }}
+            onToggleConnection={async (deviceId) => {
+              const dev = scannerDevices.find((d) => d.id === deviceId);
+              const updated = scannerHub.toggleDeviceConnection(deviceId);
+              if (dev?.isRemote && updated) {
+                const endpoint =
+                  updated.status === 'Desconectado'
+                    ? '/api/scanner/disconnect'
+                    : '/api/scanner/reconnect';
+                await fetch(endpoint, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ deviceId }),
+                }).catch(() => {});
+              }
+            }}
+            onUpdateConfig={(next) => {
+              scannerHub.updateConfig(next);
+              try {
+                localStorage.setItem(
+                  STORAGE_KEYS.scannerConfig,
+                  JSON.stringify(scannerHub.getConfig())
+                );
+              } catch {
+                // Ignorar
+              }
+            }}
+            onClearLogs={() => scannerHub.clearLogs()}
+            onLinkSerialOrHid={linkSerialOrHid}
+          />
+        )}
         {section === 'reportes' && (
           <ReportesView
             productos={productos}
             movimientos={movimientos}
             onImportExcel={handleApplyExcelImport}
+          />
+        )}
+        {section === 'respaldos' && (
+          <RespaldosView
+            productos={productos}
+            movimientos={movimientos}
+            scannerConfig={scannerConfig}
+            onRestoreBackup={({ productos: restoredProds, movimientos: restoredMovs, scannerConfig: restoredCfg, summaryMessage }) => {
+              setProductos(sortProductosByName(restoredProds));
+              setMovimientos(restoredMovs);
+              setCarrito([]);
+              if (restoredCfg) {
+                scannerHub.updateConfig(restoredCfg);
+                try {
+                  localStorage.setItem(
+                    STORAGE_KEYS.scannerConfig,
+                    JSON.stringify(scannerHub.getConfig())
+                  );
+                } catch {
+                  // Ignorar
+                }
+              }
+              showBanner(summaryMessage);
+            }}
           />
         )}
         {section === 'ayuda' && (

@@ -1,9 +1,12 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Win32;
 using StockProWindows.Data;
 using StockProWindows.Models;
 using StockProWindows.Services;
+using Wpf.Ui.Controls;
 
 namespace StockProWindows.ViewModels;
 
@@ -24,11 +27,64 @@ public partial class VentaRapidaModalViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(StockRestante))]
     [NotifyPropertyChangedFor(nameof(StockRestanteBajo))]
     [NotifyPropertyChangedFor(nameof(Cambio))]
+    [NotifyPropertyChangedFor(nameof(FaltaPorCubrir))]
+    [NotifyPropertyChangedFor(nameof(EfectivoInsuficiente))]
+    [NotifyPropertyChangedFor(nameof(MontoCambioMostrar))]
+    [NotifyPropertyChangedFor(nameof(EtiquetaCambio))]
+    [NotifyPropertyChangedFor(nameof(DetalleCambioTexto))]
     private int cantidad = 1;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Cambio))]
+    [NotifyPropertyChangedFor(nameof(FaltaPorCubrir))]
+    [NotifyPropertyChangedFor(nameof(EfectivoInsuficiente))]
+    [NotifyPropertyChangedFor(nameof(MontoCambioMostrar))]
+    [NotifyPropertyChangedFor(nameof(EtiquetaCambio))]
+    [NotifyPropertyChangedFor(nameof(DetalleCambioTexto))]
     private decimal pagoRecibido;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Cambio))]
+    [NotifyPropertyChangedFor(nameof(FaltaPorCubrir))]
+    [NotifyPropertyChangedFor(nameof(EfectivoInsuficiente))]
+    [NotifyPropertyChangedFor(nameof(MontoCambioMostrar))]
+    [NotifyPropertyChangedFor(nameof(EtiquetaCambio))]
+    [NotifyPropertyChangedFor(nameof(DetalleCambioTexto))]
+    private string pagoRecibidoTexto = string.Empty;
+
+    partial void OnPagoRecibidoTextoChanged(string value)
+    {
+        string limpio = value.Replace("$", "").Replace(",", "").Trim();
+        if (string.IsNullOrWhiteSpace(limpio))
+        {
+            PagoRecibido = 0m;
+            return;
+        }
+        if (decimal.TryParse(limpio, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal parsed) && parsed >= 0m)
+        {
+            PagoRecibido = parsed;
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EsPagoEfectivo))]
+    [NotifyPropertyChangedFor(nameof(EsPagoTarjeta))]
+    [NotifyPropertyChangedFor(nameof(BotonEfectivoAppearance))]
+    [NotifyPropertyChangedFor(nameof(BotonTarjetaAppearance))]
+    [NotifyPropertyChangedFor(nameof(TextoBotonCobrar))]
+    [NotifyPropertyChangedFor(nameof(Cambio))]
+    [NotifyPropertyChangedFor(nameof(FaltaPorCubrir))]
+    [NotifyPropertyChangedFor(nameof(EfectivoInsuficiente))]
+    [NotifyPropertyChangedFor(nameof(MontoCambioMostrar))]
+    [NotifyPropertyChangedFor(nameof(EtiquetaCambio))]
+    [NotifyPropertyChangedFor(nameof(DetalleCambioTexto))]
+    private string metodoPago = "Efectivo";
+
+    public bool EsPagoEfectivo => MetodoPago == "Efectivo";
+    public bool EsPagoTarjeta => MetodoPago == "Tarjeta";
+    public ControlAppearance BotonEfectivoAppearance => EsPagoEfectivo ? ControlAppearance.Primary : ControlAppearance.Secondary;
+    public ControlAppearance BotonTarjetaAppearance => EsPagoTarjeta ? ControlAppearance.Primary : ControlAppearance.Secondary;
+    public string TextoBotonCobrar => $"Cobrar en {MetodoPago}";
 
     [ObservableProperty]
     private string mensajeError = string.Empty;
@@ -37,7 +93,26 @@ public partial class VentaRapidaModalViewModel : ObservableObject
     public decimal GananciaEstimada => Cantidad * (Producto.PrecioVenta - Producto.PrecioCosto);
     public int StockRestante => Math.Max(0, Producto.StockActual - Cantidad);
     public bool StockRestanteBajo => StockRestante <= Producto.StockMinimo;
-    public decimal Cambio => PagoRecibido > Subtotal ? PagoRecibido - Subtotal : 0m;
+    public decimal Cambio => EsPagoTarjeta ? 0m : (PagoRecibido > Subtotal ? PagoRecibido - Subtotal : 0m);
+    public decimal FaltaPorCubrir =>
+        EsPagoEfectivo && !string.IsNullOrWhiteSpace(PagoRecibidoTexto) && PagoRecibido < Subtotal
+            ? Subtotal - PagoRecibido
+            : 0m;
+    public bool EfectivoInsuficiente => FaltaPorCubrir > 0.001m;
+    public decimal MontoCambioMostrar => EfectivoInsuficiente ? FaltaPorCubrir : Cambio;
+    public string EtiquetaCambio => EfectivoInsuficiente ? "Falta por cubrir (MXN)" : "Cambio a devolver (MXN)";
+    public string DetalleCambioTexto
+    {
+        get
+        {
+            if (EsPagoTarjeta) return "Importe exacto con tarjeta";
+            if (string.IsNullOrWhiteSpace(PagoRecibidoTexto))
+                return "Ingresa con cuánto paga el cliente";
+            if (EfectivoInsuficiente)
+                return $"Recibido: {PagoRecibido:C2} · Costo: {Subtotal:C2}";
+            return $"{PagoRecibido:C2} − {Subtotal:C2} = {Cambio:C2}";
+        }
+    }
 
     public bool VentaDirectaRealizada { get; private set; }
     public bool AgregarAlCarritoSolicitado { get; private set; }
@@ -57,10 +132,43 @@ public partial class VentaRapidaModalViewModel : ObservableObject
         Producto = prod;
         RutaFotoProducto = prod.RutaFoto;
         Cantidad = prod.StockActual > 0 ? 1 : 0;
-        PagoRecibido = prod.StockActual > 0 ? prod.PrecioVenta : 0m;
+        MetodoPago = "Efectivo";
+        PagoRecibido = 0m;
+        PagoRecibidoTexto = string.Empty;
         MensajeError = prod.StockActual <= 0
             ? "Sin existencias en inventario. Puedes reabastecer stock desde esta ventana."
             : string.Empty;
+    }
+
+    [RelayCommand]
+    public void SeleccionarMetodoPago(string metodo)
+    {
+        MetodoPago = string.Equals(metodo, "Tarjeta", StringComparison.OrdinalIgnoreCase)
+            ? "Tarjeta"
+            : "Efectivo";
+        if (EsPagoTarjeta)
+        {
+            PagoRecibido = Subtotal;
+            PagoRecibidoTexto = Subtotal.ToString("0.00", CultureInfo.InvariantCulture);
+        }
+        MensajeError = string.Empty;
+    }
+
+    [RelayCommand]
+    public void FijarEfectivo(string montoTexto)
+    {
+        MetodoPago = "Efectivo";
+        if (string.Equals(montoTexto, "Exacto", StringComparison.OrdinalIgnoreCase))
+        {
+            PagoRecibidoTexto = Subtotal.ToString("0.00", CultureInfo.InvariantCulture);
+            MensajeError = string.Empty;
+            return;
+        }
+        if (decimal.TryParse(montoTexto, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal valor) && valor >= 0m)
+        {
+            PagoRecibidoTexto = valor.ToString("0.##", CultureInfo.InvariantCulture);
+            MensajeError = string.Empty;
+        }
     }
 
     [RelayCommand]
@@ -106,7 +214,8 @@ public partial class VentaRapidaModalViewModel : ObservableObject
         }
         MensajeError = string.Empty;
         Cantidad = nueva;
-        PagoRecibido = Subtotal;
+        if (EsPagoTarjeta)
+            PagoRecibidoTexto = Subtotal.ToString("0.00", CultureInfo.InvariantCulture);
     }
 
     [RelayCommand]
@@ -115,7 +224,8 @@ public partial class VentaRapidaModalViewModel : ObservableObject
         if (Cantidad <= 1) return;
         MensajeError = string.Empty;
         Cantidad -= 1;
-        PagoRecibido = Subtotal;
+        if (EsPagoTarjeta)
+            PagoRecibidoTexto = Subtotal.ToString("0.00", CultureInfo.InvariantCulture);
     }
 
     [RelayCommand]
@@ -127,12 +237,25 @@ public partial class VentaRapidaModalViewModel : ObservableObject
             return;
         }
 
+        if (EsPagoEfectivo && !string.IsNullOrWhiteSpace(PagoRecibidoTexto) && PagoRecibido + 0.001m < Subtotal)
+        {
+            MensajeError = $"El efectivo recibido ({PagoRecibido:C2}) es menor al total ({Subtotal:C2}).";
+            return;
+        }
+
         var prodDb = await _db.Productos.FindAsync(Producto.Id);
         if (prodDb is null || Cantidad > prodDb.StockActual)
         {
             MensajeError = $"Stock insuficiente. Disponible real: {prodDb?.StockActual ?? 0}.";
             return;
         }
+
+        int maxId = await _db.MovimientosVenta.Select(m => (int?)m.Id).MaxAsync() ?? 0;
+        string folio = $"V-{maxId + 1:D5}";
+        bool hayEfectivoCapturado = !string.IsNullOrWhiteSpace(PagoRecibidoTexto);
+        decimal recibido = EsPagoTarjeta ? Subtotal : (hayEfectivoCapturado ? PagoRecibido : Subtotal);
+        decimal cambio = EsPagoTarjeta ? 0m : Math.Max(0m, recibido - Subtotal);
+        PagoRecibido = recibido;
 
         prodDb.StockActual -= Cantidad;
         prodDb.VendidosTotales += Cantidad;
@@ -144,7 +267,11 @@ public partial class VentaRapidaModalViewModel : ObservableObject
             CantidadVendida = Cantidad,
             PrecioUnitario = prodDb.PrecioVenta,
             Ganancia = ganancia,
-            FechaHora = DateTime.Now
+            FechaHora = DateTime.Now,
+            MetodoPago = MetodoPago,
+            FolioVenta = folio,
+            MontoRecibido = recibido,
+            CambioEntregado = cambio
         });
 
         await _db.SaveChangesAsync();

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using StockProWindows.Models;
 using StockProWindows.Services;
 using Wpf.Ui.Controls;
 
@@ -10,6 +11,7 @@ namespace StockProWindows.ViewModels;
 public partial class MainViewModel : ObservableObject
 {
     private readonly IBarcodeScannerService _scannerService;
+    private readonly SemaphoreSlim _procesamientoLock = new(1, 1);
 
     [ObservableProperty]
     private object vistaActual;
@@ -18,18 +20,19 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(InicioAppearance))]
     [NotifyPropertyChangedFor(nameof(InventarioAppearance))]
     [NotifyPropertyChangedFor(nameof(PosAppearance))]
+    [NotifyPropertyChangedFor(nameof(DispositivosAppearance))]
     [NotifyPropertyChangedFor(nameof(ReportesAppearance))]
+    [NotifyPropertyChangedFor(nameof(RespaldosAppearance))]
     [NotifyPropertyChangedFor(nameof(AyudaAppearance))]
     private string seccionActiva = "Inicio";
 
     public ControlAppearance InicioAppearance => SeccionActiva == "Inicio" ? ControlAppearance.Primary : ControlAppearance.Transparent;
     public ControlAppearance InventarioAppearance => SeccionActiva == "Inventario" ? ControlAppearance.Primary : ControlAppearance.Transparent;
     public ControlAppearance PosAppearance => SeccionActiva == "POS" ? ControlAppearance.Primary : ControlAppearance.Transparent;
+    public ControlAppearance DispositivosAppearance => SeccionActiva == "Dispositivos" ? ControlAppearance.Primary : ControlAppearance.Transparent;
     public ControlAppearance ReportesAppearance => SeccionActiva == "Reportes" ? ControlAppearance.Primary : ControlAppearance.Transparent;
+    public ControlAppearance RespaldosAppearance => SeccionActiva == "Respaldos" ? ControlAppearance.Primary : ControlAppearance.Transparent;
     public ControlAppearance AyudaAppearance => SeccionActiva == "Ayuda" ? ControlAppearance.Primary : ControlAppearance.Transparent;
-
-    [ObservableProperty]
-    private string codigoEscaneoRapido = string.Empty;
 
     private static readonly CultureInfo MxCulture = new("es-MX");
 
@@ -44,37 +47,41 @@ public partial class MainViewModel : ObservableObject
     public DashboardViewModel DashboardVM { get; }
     public InventarioViewModel InventarioVM { get; }
     public PosViewModel PosVM { get; }
+    public DispositivosViewModel DispositivosVM { get; }
     public ReportesViewModel ReportesVM { get; }
+    public RespaldosViewModel RespaldosVM { get; }
     public AyudaViewModel AyudaVM { get; }
 
     public MainViewModel(
         DashboardViewModel dashboardVM,
         InventarioViewModel inventarioVM,
         PosViewModel posVM,
+        DispositivosViewModel dispositivosVM,
         ReportesViewModel reportesVM,
+        RespaldosViewModel respaldosVM,
         AyudaViewModel ayudaVM,
         IBarcodeScannerService scannerService)
     {
         DashboardVM = dashboardVM;
         InventarioVM = inventarioVM;
         PosVM = posVM;
+        DispositivosVM = dispositivosVM;
         ReportesVM = reportesVM;
+        RespaldosVM = respaldosVM;
         AyudaVM = ayudaVM;
         _scannerService = scannerService;
 
         AyudaVM.SolicitarNavegacion += async destino => await NavegarAsync(destino);
-
-        _scannerService.CodigoEscaneado += async code =>
+        DashboardVM.ProductoSeleccionadoParaInventario += async prod =>
         {
-            if (SeccionActiva == "Inventario")
-            {
-                await InventarioVM.ProcesarCodigoEscaneadoInventarioAsync(code);
-            }
-            else
-            {
-                PosVM.CodigoEscaneado = code;
-                await PosVM.ProcesarCodigoEscaneadoAsync();
-            }
+            SeccionActiva = "Inventario";
+            VistaActual = InventarioVM;
+            await InventarioVM.MostrarProductoDesdeInicioAsync(prod);
+        };
+
+        _scannerService.LecturaUniversalRecibida += async lectura =>
+        {
+            await ProcesarLecturaUniversalAsync(lectura);
         };
 
         PosVM.VentaCompletada += async () =>
@@ -87,6 +94,15 @@ public partial class MainViewModel : ObservableObject
         {
             await DashboardVM.CargarDatosAsync();
             await InventarioVM.CargarProductosAsync();
+            await PosVM.CargarVentasRegistradasAsync();
+        };
+
+        RespaldosVM.RespaldoRestaurado += async () =>
+        {
+            await DashboardVM.CargarDatosAsync();
+            await InventarioVM.CargarProductosAsync();
+            await PosVM.CargarVentasRegistradasAsync();
+            await ReportesVM.CargarReportesAsync();
         };
 
         vistaActual = DashboardVM;
@@ -102,15 +118,31 @@ public partial class MainViewModel : ObservableObject
         _clockTimer.Start();
     }
 
-    [RelayCommand]
-    public async Task EjecutarEscaneoRapidoAsync()
+    private async Task ProcesarLecturaUniversalAsync(LecturaEscaneo lectura)
     {
-        string code = CodigoEscaneoRapido.Trim();
-        CodigoEscaneoRapido = string.Empty;
-        if (string.IsNullOrWhiteSpace(code)) return;
-
-        PosVM.CodigoEscaneado = code;
-        await PosVM.ProcesarCodigoEscaneadoAsync();
+        await _procesamientoLock.WaitAsync();
+        try
+        {
+            if (SeccionActiva == "Inventario")
+            {
+                await InventarioVM.ProcesarCodigoEscaneadoInventarioAsync(lectura.Codigo);
+            }
+            else
+            {
+                await PosVM.ProcesarLecturaUniversalAsync(lectura);
+            }
+        }
+        catch (Exception ex)
+        {
+            _scannerService.RegistrarLog(
+                lectura.NombreDispositivo,
+                lectura.MetodoConexion,
+                $"Error procesando código '{lectura.Codigo}': {ex.Message}");
+        }
+        finally
+        {
+            _procesamientoLock.Release();
+        }
     }
 
     [RelayCommand]
@@ -130,10 +162,19 @@ public partial class MainViewModel : ObservableObject
             case "POS":
                 VistaActual = PosVM;
                 PosVM.DetectarEscaneres();
+                await PosVM.CargarVentasRegistradasAsync();
+                break;
+            case "Dispositivos":
+                VistaActual = DispositivosVM;
+                DispositivosVM.Refrescar();
                 break;
             case "Reportes":
                 VistaActual = ReportesVM;
                 await ReportesVM.CargarReportesAsync();
+                break;
+            case "Respaldos":
+                VistaActual = RespaldosVM;
+                RespaldosVM.CargarEstado();
                 break;
             case "Ayuda":
                 VistaActual = AyudaVM;

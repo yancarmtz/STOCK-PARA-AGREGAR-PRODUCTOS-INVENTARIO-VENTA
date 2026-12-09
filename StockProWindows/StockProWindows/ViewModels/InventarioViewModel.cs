@@ -49,9 +49,6 @@ public partial class InventarioViewModel : ObservableObject
     private string? rutaFoto;
 
     [ObservableProperty]
-    private bool buscandoEnInternet;
-
-    [ObservableProperty]
     private string mensajeEstado = string.Empty;
 
     [ObservableProperty]
@@ -65,6 +62,9 @@ public partial class InventarioViewModel : ObservableObject
 
     [ObservableProperty]
     private int productoResaltadoId;
+
+    [ObservableProperty]
+    private bool mostrarBadgeDuplicado;
 
     public ObservableCollection<Producto> Productos { get; } = [];
 
@@ -85,6 +85,9 @@ public partial class InventarioViewModel : ObservableObject
             ResumenEscaneres = $"{list.Count} dispositivo(s) / receptor(es) detectado(s) en Windows";
         };
     }
+
+    public bool EsTerminadorValido(bool esEnter, bool esTab) =>
+        _scannerService.EsTerminadorConfigurado(esEnter, esTab);
 
     [RelayCommand]
     public void DetectarEscaneres()
@@ -113,6 +116,7 @@ public partial class InventarioViewModel : ObservableObject
             if (resaltado is null || !string.Equals(resaltado.CodigoBarras, value.Trim(), StringComparison.Ordinal))
             {
                 ProductoResaltadoId = 0;
+                MostrarBadgeDuplicado = false;
                 ProductoSeleccionado = null;
                 if (!EsErrorEstado && MensajeEstado.Contains("ya está registrado", StringComparison.OrdinalIgnoreCase))
                 {
@@ -122,18 +126,33 @@ public partial class InventarioViewModel : ObservableObject
         }
     }
 
+    public async Task MostrarProductoDesdeInicioAsync(Producto prod)
+    {
+        await CargarProductosAsync();
+        LimpiarCamposInterno();
+
+        var match = Productos.FirstOrDefault(p => p.Id == prod.Id);
+        if (match is not null)
+        {
+            MostrarBadgeDuplicado = false;
+            ProductoResaltadoId = match.Id;
+            ProductoSeleccionado = match;
+            MensajeEstado = string.Empty;
+            EsErrorEstado = false;
+            ProductoResaltadoSolicitado?.Invoke(match);
+        }
+    }
+
     [RelayCommand]
     public void GenerarCodigoInterno()
     {
         ProductoResaltadoId = 0;
+        MostrarBadgeDuplicado = false;
         ProductoSeleccionado = null;
         CodigoBarras = _lookupService.GenerarCodigoInterno();
         MensajeEstado = $"Código interno EAN-13 generado: {CodigoBarras}";
         EsErrorEstado = false;
     }
-
-    [RelayCommand]
-    public async Task BuscarEnInternetAsync() => await ProcesarCodigoEscaneadoInventarioAsync(CodigoBarras);
 
     public async Task ProcesarCodigoEscaneadoInventarioAsync(string? codigo = null)
     {
@@ -162,6 +181,7 @@ public partial class InventarioViewModel : ObservableObject
                     matchEnLista = Productos.FirstOrDefault(p => p.Id == existente.Id);
                 }
 
+                MostrarBadgeDuplicado = true;
                 ProductoResaltadoId = existente.Id;
                 ProductoSeleccionado = matchEnLista;
                 MensajeEstado =
@@ -175,6 +195,7 @@ public partial class InventarioViewModel : ObservableObject
 
             if (existente.Id != ProductoIdEditando)
             {
+                MostrarBadgeDuplicado = false;
                 ProductoResaltadoId = 0;
                 MensajeEstado = $"Otro producto ('{existente.Nombre}') ya utiliza el código {code}.";
                 EsErrorEstado = true;
@@ -182,34 +203,11 @@ public partial class InventarioViewModel : ObservableObject
             }
         }
 
+        MostrarBadgeDuplicado = false;
         ProductoResaltadoId = 0;
-        BuscandoEnInternet = true;
         EsErrorEstado = false;
-        MensajeEstado = "Código nuevo. Consultando UPCitemdb y OpenFoodFacts...";
-
-        try
-        {
-            var res = await _lookupService.BuscarProductoAsync(code);
-            if (res.Encontrado)
-            {
-                Nombre = res.Nombre;
-                Categoria = CatalogoCategorias.MapearDesdeInternet(res.Categoria);
-                if (!string.IsNullOrWhiteSpace(res.RutaImagenLocal))
-                    RutaFoto = res.RutaImagenLocal;
-
-                MensajeEstado = $"Encontrado en {res.Fuente}. Completa precios en MXN y stock.";
-                EsErrorEstado = false;
-            }
-            else
-            {
-                MensajeEstado = "Producto nuevo no encontrado en internet, ingrésalo manualmente.";
-                EsErrorEstado = true;
-            }
-        }
-        finally
-        {
-            BuscandoEnInternet = false;
-        }
+        MensajeEstado = $"Código nuevo '{code}' listo. Completa nombre, precios en MXN y guarda.";
+        EdicionSolicitada?.Invoke();
     }
 
     [RelayCommand]
@@ -357,6 +355,7 @@ public partial class InventarioViewModel : ObservableObject
         if (producto is null) return;
 
         ProductoResaltadoId = 0;
+        MostrarBadgeDuplicado = false;
         ProductoIdEditando = producto.Id;
         CodigoBarras = producto.CodigoBarras;
         Nombre = producto.Nombre;
@@ -412,6 +411,7 @@ public partial class InventarioViewModel : ObservableObject
     {
         ProductoIdEditando = 0;
         ProductoResaltadoId = 0;
+        MostrarBadgeDuplicado = false;
         CodigoBarras = string.Empty;
         Nombre = string.Empty;
         Categoria = CatalogoCategorias.Todas[0];

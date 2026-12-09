@@ -300,6 +300,7 @@ export function ReportesView({ productos, movimientos, onImportExcel }: Reportes
                 <thead>
                   <tr className="bg-slate-900 text-white text-xs font-semibold">
                     <th className="py-2.5 px-4">Fecha / Hora</th>
+                    <th className="py-2.5 px-4">Método de pago</th>
                     <th className="py-2.5 px-4 text-right">Cantidad vendida</th>
                     <th className="py-2.5 px-4 text-right">Precio unitario (MXN)</th>
                     <th className="py-2.5 px-4 text-right">Subtotal (MXN)</th>
@@ -308,7 +309,7 @@ export function ReportesView({ productos, movimientos, onImportExcel }: Reportes
                 <tbody className="divide-y divide-slate-200 text-sm">
                   {selectedProductEntry.movs.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="py-8 text-center text-xs text-slate-500">
+                      <td colSpan={5} className="py-8 text-center text-xs text-slate-500">
                         Sin ventas registradas aún para este producto.
                       </td>
                     </tr>
@@ -317,6 +318,17 @@ export function ReportesView({ productos, movimientos, onImportExcel }: Reportes
                       <tr key={m.id}>
                         <td className="py-2.5 px-4 text-slate-700 tabular-nums">
                           {new Date(m.fechaHora).toLocaleString('es-MX')}
+                        </td>
+                        <td className="py-2.5 px-4">
+                          <span
+                            className={`inline-block px-2 py-0.5 text-[11px] font-bold rounded ${
+                              m.metodoPago === 'Tarjeta'
+                                ? 'bg-blue-50 text-[#0F6CBD] border border-blue-200'
+                                : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                            }`}
+                          >
+                            {m.metodoPago === 'Tarjeta' ? 'Tarjeta' : 'Efectivo'}
+                          </span>
                         </td>
                         <td className="py-2.5 px-4 text-right tabular-nums">
                           {m.cantidadVendida}

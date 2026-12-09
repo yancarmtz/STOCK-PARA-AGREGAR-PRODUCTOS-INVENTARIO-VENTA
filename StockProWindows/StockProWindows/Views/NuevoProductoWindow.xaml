@@ -43,79 +43,29 @@
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <!-- Alerta explícita + botones Manual vs Internet -->
-                <Border Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,10">
+                <!-- Alerta explícita de captura offline manual -->
+                <Border Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,12">
                     <StackPanel>
                         <TextBlock Text="{Binding MensajeNoExiste}"
                                    FontSize="13"
                                    FontWeight="Bold"
                                    Foreground="#991B1B"
                                    TextWrapping="Wrap" />
-                        <TextBlock Text="Elige agregarlo de forma manual o búscalo en internet para confirmar si es el producto correcto."
+                        <TextBlock Text="Completa los datos manualmente abajo para registrarlo de forma 100% local."
                                    FontSize="11"
                                    Foreground="#B91C1C"
                                    TextWrapping="Wrap"
-                                   Margin="0,3,0,10" />
-                        <StackPanel Orientation="Horizontal">
-                            <ui:Button Content="Agregar de forma manual"
-                                       Appearance="Secondary"
-                                       Margin="0,0,8,0"
-                                       Command="{Binding ElegirModoManualCommand}" />
-                            <ui:Button Content="Buscar en internet"
-                                       Appearance="Primary"
-                                       Command="{Binding BuscarEnInternetCommand}" />
-                        </StackPanel>
+                                   Margin="0,3,0,0" />
                     </StackPanel>
                 </Border>
 
-                <!-- Estado de búsqueda / instrucciones -->
-                <Border Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,10">
+                <!-- Estado / instrucciones -->
+                <Border Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,10"
+                        Visibility="{Binding MensajeBusqueda, Converter={StaticResource NullToVisibilityConverter}}">
                     <TextBlock Text="{Binding MensajeBusqueda}"
                                FontSize="12"
                                Foreground="#0F6CBD"
                                TextWrapping="Wrap" />
-                </Border>
-
-                <!-- Tarjeta de confirmación de coincidencia encontrada en internet -->
-                <Border Background="#ECFDF5"
-                        BorderBrush="#A7F3D0"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="12"
-                        Margin="0,0,0,12"
-                        Visibility="{Binding HayResultadoInternetPendiente, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <StackPanel>
-                        <TextBlock FontSize="11" FontWeight="Bold" Foreground="#047857" Margin="0,0,0,4">
-                            <Run Text="ENCONTRADO EN " />
-                            <Run Text="{Binding ResultadoInternetFuente}" />
-                            <Run Text=" — ¿ES EL PRODUCTO CORRECTO?" />
-                        </TextBlock>
-                        <Grid Margin="0,4,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Width="54" Height="54" CornerRadius="6" BorderBrush="#A7F3D0" BorderThickness="1" Background="#FFFFFF" Margin="0,0,10,0" Padding="2" ClipToBounds="True">
-                                <Image Source="{Binding ResultadoInternetFoto, Converter={StaticResource PathToImageConverter}}" Stretch="Uniform" />
-                            </Border>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding ResultadoInternetNombre}" FontSize="14" FontWeight="Bold" Foreground="#0F172A" TextWrapping="Wrap" />
-                                <TextBlock FontSize="12" Foreground="#475569" Margin="0,2,0,0">
-                                    <Run Text="Categoría sugerida: " />
-                                    <Run Text="{Binding ResultadoInternetCategoria}" FontWeight="SemiBold" />
-                                </TextBlock>
-                            </StackPanel>
-                        </Grid>
-                        <StackPanel Orientation="Horizontal">
-                            <ui:Button Content="Sí es correcto — Cargar datos (editables)"
-                                       Appearance="Success"
-                                       Margin="0,0,8,0"
-                                       Command="{Binding ConfirmarDatosInternetCommand}" />
-                            <ui:Button Content="No es este — Manual"
-                                       Appearance="Secondary"
-                                       Command="{Binding DescartarDatosInternetCommand}" />
-                        </StackPanel>
-                    </StackPanel>
                 </Border>
 
                 <TextBlock Text="Código de barras (editable)" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,4" />
@@ -191,12 +141,13 @@
                             <Image Source="{Binding RutaFoto, Converter={StaticResource PathToImageConverter}}"
                                    Stretch="Uniform"
                                    Visibility="{Binding RutaFoto, Converter={StaticResource NullToVisibilityConverter}}" />
-                            <StackPanel VerticalAlignment="Center"
-                                        HorizontalAlignment="Center"
-                                        Visibility="{Binding RutaFoto, Converter={StaticResource NullToVisibilityConverter}, ConverterParameter=Invert}">
-                                <TextBlock Text="+" FontSize="20" FontWeight="Bold" Foreground="#0F6CBD" HorizontalAlignment="Center" />
-                                <TextBlock Text="Agregar imagen" FontSize="10" FontWeight="SemiBold" Foreground="#475569" TextWrapping="Wrap" TextAlignment="Center" />
-                            </StackPanel>
+                            <TextBlock Text="+"
+                                       FontSize="24"
+                                       FontWeight="Bold"
+                                       Foreground="#0F6CBD"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       Visibility="{Binding RutaFoto, Converter={StaticResource NullToVisibilityConverter}, ConverterParameter=Invert}" />
                         </Grid>
                     </Button>
                     <ui:Button Content="Cargar / Cambiar Foto"

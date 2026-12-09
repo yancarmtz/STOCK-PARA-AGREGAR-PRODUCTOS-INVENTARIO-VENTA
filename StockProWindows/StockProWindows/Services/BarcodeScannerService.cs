@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Ports;
@@ -6,8 +7,10 @@ using System.Media;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Threading.Channels;
 using System.Windows;
 using Microsoft.Win32;
+using StockProWindows.Models;
 
 namespace StockProWindows.Services;
 
@@ -27,14 +30,23 @@ public record EscannerAprendido(
 public interface IBarcodeScannerService : IDisposable
 {
     IReadOnlyList<EscanerDetectado> EscaneresDetectados { get; }
+    IReadOnlyList<DispositivoEscaneoInfo> DispositivosUniversales { get; }
+    IReadOnlyList<RegistroErrorEscaneo> RegistroErrores { get; }
+    ConfiguracionEscaneo Configuracion { get; }
+
     string? PuertoComActivo { get; }
     bool EscuchaComActiva { get; }
     bool EsperandoCalibracion { get; }
     string? DispositivoHidCalibrado { get; }
+    bool UltimaTeclaFueDeEscanerReconocido { get; }
 
     event Action<string>? CodigoEscaneado;
+    event Action<LecturaEscaneo>? LecturaUniversalRecibida;
     event Action<IReadOnlyList<EscanerDetectado>>? DispositivosActualizados;
+    event Action? DispositivosUniversalesActualizados;
+    event Action? ErroresActualizados;
     event Action<string>? EstadoCambiado;
+    event Func<string, Task>? PingDispositivoRemotoSolicitado;
 
     List<EscanerDetectado> DetectarEscaneresWindows();
     bool ConectarPuertoCom(string puertoCom, int baudRate = 9600);
@@ -43,27 +55,70 @@ public interface IBarcodeScannerService : IDisposable
     void RegistrarRawInput(IntPtr hwnd);
     bool ProcesarMensajeVentana(int msg, IntPtr wParam, IntPtr lParam);
     bool ProcesarTeclaHidGlobal(string? textoTecla, bool esTerminador);
+
+    void ActualizarConfiguracion(ConfiguracionEscaneo nuevaConfig);
+    bool EsTerminadorConfigurado(bool esEnter, bool esTab);
+    bool RecibirCodigoExterno(
+        string codigoRaw,
+        string dispositivoId,
+        string nombreDispositivo,
+        TipoDispositivoEscaneo tipo,
+        string metodoConexion,
+        string formato = "BARCODE",
+        bool reproducirBeep = true);
+    void RegistrarOActualizarDispositivoRemoto(DispositivoEscaneoInfo info);
+    void MarcarEstadoDispositivo(string dispositivoId, EstadoDispositivoEscaneo estado, string? motivo = null);
+    bool EsDispositivoBloqueado(string dispositivoId);
+    void ConectarODesconectarDispositivo(string dispositivoId);
+    Task<string> ProbarDispositivoAsync(string dispositivoId);
+    void RegistrarLog(string dispositivo, string origen, string mensaje, string nivel = "Error");
+    void LimpiarRegistroErrores();
 }
 
 public class BarcodeScannerService : IBarcodeScannerService
 {
+    private sealed class HidBufferState
+    {
+        public StringBuilder Buffer { get; } = new();
+        public Stopwatch Stopwatch { get; } = new();
+        public string DevicePath { get; set; } = string.Empty;
+        public string DeviceName { get; set; } = "Escáner HID";
+        public TipoDispositivoEscaneo Tipo { get; set; } = TipoDispositivoEscaneo.UsbHid;
+        public DateTime LastActivityUtc { get; set; } = DateTime.UtcNow;
+    }
+
     private SerialPort? _serialPort;
+    private readonly StringBuilder _serialLineBuffer = new();
+    private readonly object _serialLock = new();
+    private readonly System.Timers.Timer _serialQuietTimer;
+
     private ManagementEventWatcher? _plugInWatcher;
     private ManagementEventWatcher? _unplugWatcher;
 
-    private readonly StringBuilder _hidBuffer = new();
-    private readonly Stopwatch _hidStopwatch = new();
-    private readonly System.Timers.Timer _hidQuietTimer;
     private readonly object _hidLock = new();
-    private const long MaxMsEntreTeclasScanner = 120;
+    private readonly Dictionary<IntPtr, HidBufferState> _hidBuffers = new();
+    private readonly System.Timers.Timer _hidQuietTimer;
 
     private IntPtr _lastRawKeyboardHandle = IntPtr.Zero;
     private string _lastRawKeyboardPath = string.Empty;
+    private DateTime _lastRawKeyboardEventUtc = DateTime.MinValue;
     private IntPtr _calibratedRawHandle = IntPtr.Zero;
+
     private readonly List<EscannerAprendido> _aprendidos = [];
+    private readonly ConcurrentDictionary<string, DispositivoEscaneoInfo> _dispositivosMapa = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, DateTime> _ultimoEscaneoPorClave = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, bool> _dispositivosBloqueados = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<RegistroErrorEscaneo> _registroErrores = [];
+    private readonly object _erroresLock = new();
+
+    private readonly Channel<LecturaEscaneo> _scanChannel = Channel.CreateUnbounded<LecturaEscaneo>(
+        new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
+    private readonly CancellationTokenSource _disposeCts = new();
 
     private static readonly string LearnedScannersFilePath =
-        Path.Combine(AppContext.BaseDirectory, "scanners_aprendidos.json");
+        StockProWindows.Data.AppStoragePaths.LearnedScannersFilePath;
+    private static readonly string ScannerConfigFilePath =
+        StockProWindows.Data.AppStoragePaths.ScannerConfigFilePath;
 
     // Vendor IDs (VID) reales de fabricantes POS y chipsets OEM usados por escáneres USB/Bluetooth
     private static readonly Dictionary<string, string> KnownScannerVendors = new(StringComparer.OrdinalIgnoreCase)
@@ -100,45 +155,472 @@ public class BarcodeScannerService : IBarcodeScannerService
         "motorola", "datalogic", "newland", "opticon", "intermec", "unitech", "metrologic",
         "eyoyo", "netum", "munbyn", "tera", "steren", "epcom", "ec line", "ecline", "3nstar",
         "ghia", "symcode", "inateck", "nadamoo", "alacrity", "wonenice", "yanzeo", "sunmi",
-        "posiflex", "wasp", "cipherlab", "cino", "corescanner", "opos", "hid pos"
+        "posiflex", "wasp", "cipherlab", "cino", "corescanner", "opos", "hid pos", "spp"
     ];
 
     public IReadOnlyList<EscanerDetectado> EscaneresDetectados { get; private set; } = [];
+
+    public IReadOnlyList<DispositivoEscaneoInfo> DispositivosUniversales =>
+        _dispositivosMapa.Values
+            .OrderBy(d => d.TipoDispositivo)
+            .ThenBy(d => d.Nombre, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+
+    public IReadOnlyList<RegistroErrorEscaneo> RegistroErrores
+    {
+        get
+        {
+            lock (_erroresLock)
+                return _registroErrores.ToList();
+        }
+    }
+
+    public ConfiguracionEscaneo Configuracion { get; private set; } = new();
+
     public string? PuertoComActivo => _serialPort?.IsOpen == true ? _serialPort.PortName : null;
     public bool EscuchaComActiva => _serialPort?.IsOpen == true;
     public bool EsperandoCalibracion { get; private set; }
     public string? DispositivoHidCalibrado { get; private set; }
 
+    public bool UltimaTeclaFueDeEscanerReconocido
+    {
+        get
+        {
+            if ((DateTime.UtcNow - _lastRawKeyboardEventUtc).TotalMilliseconds > 250)
+                return false;
+
+            if (_lastRawKeyboardHandle == IntPtr.Zero)
+                return false;
+
+            if (_calibratedRawHandle != IntPtr.Zero && _calibratedRawHandle == _lastRawKeyboardHandle)
+                return true;
+
+            if (string.IsNullOrWhiteSpace(_lastRawKeyboardPath))
+                return false;
+
+            if (EsRutaBluetooth(_lastRawKeyboardPath))
+                return true;
+
+            string vid = ExtraerTokenHex(_lastRawKeyboardPath, "VID_");
+            if (KnownScannerVendors.ContainsKey(vid))
+                return true;
+
+            string sig = ExtraerFirmaVidPid(_lastRawKeyboardPath);
+            return !string.IsNullOrEmpty(sig) &&
+                   _aprendidos.Any(a => a.SignatureVidPid.Equals(sig, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
     public event Action<string>? CodigoEscaneado;
+    public event Action<LecturaEscaneo>? LecturaUniversalRecibida;
     public event Action<IReadOnlyList<EscanerDetectado>>? DispositivosActualizados;
+    public event Action? DispositivosUniversalesActualizados;
+    public event Action? ErroresActualizados;
     public event Action<string>? EstadoCambiado;
+    public event Func<string, Task>? PingDispositivoRemotoSolicitado;
 
     public BarcodeScannerService()
     {
+        CargarConfiguracion();
         CargarEscanneresAprendidos();
 
-        _hidQuietTimer = new System.Timers.Timer(150) { AutoReset = false };
-        _hidQuietTimer.Elapsed += (_, _) =>
+        _hidQuietTimer = new System.Timers.Timer(Math.Clamp(Configuracion.TiempoPausaSinTerminadorMs, 60, 500))
         {
-            string? codigo = null;
-            lock (_hidLock)
-            {
-                if (_hidBuffer.Length >= 6)
-                {
-                    codigo = _hidBuffer.ToString().Trim();
-                }
-                _hidBuffer.Clear();
-            }
-
-            if (!string.IsNullOrEmpty(codigo) && codigo.Length >= 6)
-            {
-                RegistrarAprendizajeAutomaticoSiAplica();
-                ReproducirBeepConfirmacion();
-                Application.Current?.Dispatcher.BeginInvoke(() => CodigoEscaneado?.Invoke(codigo));
-            }
+            AutoReset = false
         };
+        _hidQuietTimer.Elapsed += (_, _) => FlushHidQuietBuffers();
+
+        _serialQuietTimer = new System.Timers.Timer(120) { AutoReset = false };
+        _serialQuietTimer.Elapsed += (_, _) => FlushSerialQuietBuffer();
+
+        _ = Task.Run(() => ProcesarColaLecturasAsync(_disposeCts.Token));
 
         IniciarMonitorHotPlug();
+    }
+
+    private async Task ProcesarColaLecturasAsync(CancellationToken ct)
+    {
+        try
+        {
+            await foreach (var lectura in _scanChannel.Reader.ReadAllAsync(ct))
+            {
+                try
+                {
+                    var dispatcher = Application.Current?.Dispatcher;
+                    if (dispatcher is not null)
+                    {
+                        await dispatcher.InvokeAsync(() =>
+                        {
+                            LecturaUniversalRecibida?.Invoke(lectura);
+                            CodigoEscaneado?.Invoke(lectura.Codigo);
+                        });
+                    }
+                    else
+                    {
+                        LecturaUniversalRecibida?.Invoke(lectura);
+                        CodigoEscaneado?.Invoke(lectura.Codigo);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    RegistrarLog(lectura.NombreDispositivo, "ProcesadorUniversal",
+                        $"Error procesando lectura '{lectura.Codigo}': {ex.Message}");
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Cierre normal de la aplicación
+        }
+    }
+
+    private void CargarConfiguracion()
+    {
+        try
+        {
+            if (File.Exists(ScannerConfigFilePath))
+            {
+                string json = File.ReadAllText(ScannerConfigFilePath);
+                var cfg = JsonSerializer.Deserialize<ConfiguracionEscaneo>(json);
+                if (cfg is not null)
+                    Configuracion = cfg;
+            }
+        }
+        catch (Exception ex)
+        {
+            RegistrarLog("Sistema", "Configuración", $"No se pudo leer scanner_config.json: {ex.Message}", "Advertencia");
+        }
+    }
+
+    public void ActualizarConfiguracion(ConfiguracionEscaneo nuevaConfig)
+    {
+        Configuracion = new ConfiguracionEscaneo
+        {
+            Terminador = nuevaConfig.Terminador,
+            TiempoEsperaDuplicadosMs = Math.Clamp(nuevaConfig.TiempoEsperaDuplicadosMs, 0, 5000),
+            TiempoPausaSinTerminadorMs = Math.Clamp(nuevaConfig.TiempoPausaSinTerminadorMs, 60, 500),
+            TiempoMaxEntreTeclasHidMs = Math.Clamp(nuevaConfig.TiempoMaxEntreTeclasHidMs, 40, 250),
+            ServidorWifiHabilitado = nuevaConfig.ServidorWifiHabilitado,
+            PuertoHttpWifi = nuevaConfig.PuertoHttpWifi is > 1024 and < 65535 ? nuevaConfig.PuertoHttpWifi : 5842,
+            PuertoHttpsWifi = nuevaConfig.PuertoHttpsWifi is > 1024 and < 65535 ? nuevaConfig.PuertoHttpsWifi : 5843
+        };
+
+        _hidQuietTimer.Interval = Configuracion.TiempoPausaSinTerminadorMs;
+
+        try
+        {
+            string json = JsonSerializer.Serialize(Configuracion, new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(ScannerConfigFilePath, json);
+        }
+        catch (Exception ex)
+        {
+            RegistrarLog("Sistema", "Configuración", $"Error al guardar scanner_config.json: {ex.Message}");
+        }
+
+        EstadoCambiado?.Invoke("Configuración de escáneres guardada correctamente.");
+    }
+
+    public bool EsTerminadorConfigurado(bool esEnter, bool esTab) => Configuracion.Terminador switch
+    {
+        TerminadorEscaneo.Enter => esEnter,
+        TerminadorEscaneo.Tab => esTab,
+        TerminadorEscaneo.EnterOTab => esEnter || esTab,
+        TerminadorEscaneo.SinTerminadorPausa => esEnter || esTab,
+        _ => esEnter || esTab
+    };
+
+    public bool RecibirCodigoExterno(
+        string codigoRaw,
+        string dispositivoId,
+        string nombreDispositivo,
+        TipoDispositivoEscaneo tipo,
+        string metodoConexion,
+        string formato = "BARCODE",
+        bool reproducirBeep = true)
+    {
+        if (EsDispositivoBloqueado(dispositivoId))
+        {
+            RegistrarLog(nombreDispositivo, metodoConexion,
+                $"Lectura rechazada: el dispositivo '{nombreDispositivo}' está desconectado manualmente.", "Advertencia");
+            return false;
+        }
+
+        string codigoLimpio = LimpiarCodigoConservandoCeros(codigoRaw);
+        if (string.IsNullOrEmpty(codigoLimpio))
+        {
+            RegistrarLog(nombreDispositivo, metodoConexion, "Se recibió un código vacío o inválido.", "Advertencia");
+            return false;
+        }
+
+        var ahora = DateTime.Now;
+        int debounceMs = Math.Max(0, Configuracion.TiempoEsperaDuplicadosMs);
+        if (debounceMs > 0)
+        {
+            string clave = $"{dispositivoId}||{codigoLimpio}";
+            if (_ultimoEscaneoPorClave.TryGetValue(clave, out var previo))
+            {
+                double diff = (ahora - previo).TotalMilliseconds;
+                if (diff < debounceMs)
+                {
+                    RegistrarLog(nombreDispositivo, metodoConexion,
+                        $"Lectura duplicada bloqueada ({codigoLimpio}) en {diff:F0} ms < {debounceMs} ms.", "Info");
+                    return false;
+                }
+            }
+            _ultimoEscaneoPorClave[clave] = ahora;
+        }
+
+        ActualizarDispositivoAlLeer(dispositivoId, nombreDispositivo, tipo, metodoConexion, codigoLimpio, ahora);
+
+        if (reproducirBeep)
+            ReproducirBeepConfirmacion();
+
+        var lectura = new LecturaEscaneo(
+            codigoLimpio,
+            dispositivoId,
+            nombreDispositivo,
+            tipo,
+            metodoConexion,
+            ahora,
+            string.IsNullOrWhiteSpace(formato) ? "BARCODE" : formato.Trim().ToUpperInvariant());
+
+        if (!_scanChannel.Writer.TryWrite(lectura))
+        {
+            RegistrarLog(nombreDispositivo, metodoConexion, $"No se pudo encolar la lectura '{codigoLimpio}'.");
+            return false;
+        }
+
+        return true;
+    }
+
+    public static string LimpiarCodigoConservandoCeros(string? raw)
+    {
+        if (string.IsNullOrEmpty(raw))
+            return string.Empty;
+
+        var sb = new StringBuilder(raw.Length);
+        foreach (char c in raw)
+        {
+            if (c == '\r' || c == '\n' || c == '\t' || c == '\0')
+                continue;
+            if (!char.IsControl(c))
+                sb.Append(c);
+        }
+        return sb.ToString().Trim();
+    }
+
+    private void ActualizarDispositivoAlLeer(
+        string id,
+        string nombre,
+        TipoDispositivoEscaneo tipo,
+        string metodo,
+        string codigo,
+        DateTime fechaHora)
+    {
+        var dev = _dispositivosMapa.GetOrAdd(id, _ => new DispositivoEscaneoInfo
+        {
+            Id = id,
+            TipoDispositivo = tipo,
+            PuertoOId = id,
+            Nombre = nombre,
+            MetodoConexion = metodo,
+            PuedeConectarDesconectar = tipo is TipoDispositivoEscaneo.UsbCom or TipoDispositivoEscaneo.BluetoothSpp or TipoDispositivoEscaneo.AndroidWifi
+        });
+
+        void Apply()
+        {
+            dev.Nombre = nombre;
+            dev.MetodoConexion = metodo;
+            dev.Estado = EstadoDispositivoEscaneo.Conectado;
+            dev.UltimoCodigo = codigo;
+            dev.UltimaLecturaFechaHora = fechaHora;
+            dev.LecturasTotales += 1;
+            DispositivosUniversalesActualizados?.Invoke();
+        }
+
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+            dispatcher.BeginInvoke(Apply);
+        else
+            Apply();
+    }
+
+    public void RegistrarOActualizarDispositivoRemoto(DispositivoEscaneoInfo info)
+    {
+        var dev = _dispositivosMapa.AddOrUpdate(
+            info.Id,
+            _ => info,
+            (_, existing) =>
+            {
+                existing.Nombre = info.Nombre;
+                existing.MetodoConexion = info.MetodoConexion;
+                if (!EsDispositivoBloqueado(info.Id))
+                    existing.Estado = info.Estado;
+                existing.DetalleDriver = info.DetalleDriver;
+                return existing;
+            });
+
+        NotificarDispositivosUniversales();
+    }
+
+    public void MarcarEstadoDispositivo(string dispositivoId, EstadoDispositivoEscaneo estado, string? motivo = null)
+    {
+        if (_dispositivosMapa.TryGetValue(dispositivoId, out var dev))
+        {
+            void Apply()
+            {
+                dev.Estado = estado;
+                if (!string.IsNullOrWhiteSpace(motivo))
+                    dev.DetalleDriver = motivo;
+                DispositivosUniversalesActualizados?.Invoke();
+            }
+
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher is not null && !dispatcher.CheckAccess())
+                dispatcher.BeginInvoke(Apply);
+            else
+                Apply();
+        }
+    }
+
+    public bool EsDispositivoBloqueado(string dispositivoId) =>
+        _dispositivosBloqueados.TryGetValue(dispositivoId, out bool blocked) && blocked;
+
+    public void ConectarODesconectarDispositivo(string dispositivoId)
+    {
+        if (!_dispositivosMapa.TryGetValue(dispositivoId, out var dev))
+        {
+            RegistrarLog(dispositivoId, "Dispositivos", "Dispositivo no encontrado para cambiar estado.");
+            return;
+        }
+
+        if (dev.TipoDispositivo is TipoDispositivoEscaneo.UsbCom or TipoDispositivoEscaneo.BluetoothSpp)
+        {
+            if (dev.Estado == EstadoDispositivoEscaneo.Conectado &&
+                string.Equals(PuertoComActivo, dev.PuertoOId, StringComparison.OrdinalIgnoreCase))
+            {
+                DesconectarPuertoCom();
+                dev.Estado = EstadoDispositivoEscaneo.Desconectado;
+                _dispositivosBloqueados[dev.Id] = true;
+                EstadoCambiado?.Invoke($"Puerto {dev.PuertoOId} desconectado.");
+            }
+            else
+            {
+                _dispositivosBloqueados.TryRemove(dev.Id, out _);
+                bool ok = ConectarPuertoCom(dev.PuertoOId);
+                dev.Estado = ok ? EstadoDispositivoEscaneo.Conectado : EstadoDispositivoEscaneo.Desconectado;
+            }
+            NotificarDispositivosUniversales();
+            return;
+        }
+
+        if (dev.TipoDispositivo == TipoDispositivoEscaneo.AndroidWifi)
+        {
+            if (dev.Estado == EstadoDispositivoEscaneo.Conectado)
+            {
+                _dispositivosBloqueados[dev.Id] = true;
+                dev.Estado = EstadoDispositivoEscaneo.Desconectado;
+                EstadoCambiado?.Invoke($"Teléfono '{dev.Nombre}' desconectado manualmente.");
+            }
+            else
+            {
+                _dispositivosBloqueados.TryRemove(dev.Id, out _);
+                dev.Estado = EstadoDispositivoEscaneo.EsperandoConexion;
+                EstadoCambiado?.Invoke($"Teléfono '{dev.Nombre}' habilitado. Esperando siguiente lectura o ping.");
+            }
+            NotificarDispositivosUniversales();
+            return;
+        }
+
+        if (dev.TipoDispositivo is TipoDispositivoEscaneo.UsbHid or TipoDispositivoEscaneo.BluetoothHid)
+        {
+            if (dev.Estado == EstadoDispositivoEscaneo.Conectado)
+            {
+                _dispositivosBloqueados[dev.Id] = true;
+                dev.Estado = EstadoDispositivoEscaneo.Desconectado;
+                EstadoCambiado?.Invoke($"Escáner HID '{dev.Nombre}' deshabilitado temporalmente.");
+            }
+            else
+            {
+                _dispositivosBloqueados.TryRemove(dev.Id, out _);
+                dev.Estado = EstadoDispositivoEscaneo.Conectado;
+                EstadoCambiado?.Invoke($"Escáner HID '{dev.Nombre}' reconectado y activo.");
+            }
+            NotificarDispositivosUniversales();
+        }
+    }
+
+    public async Task<string> ProbarDispositivoAsync(string dispositivoId)
+    {
+        if (!_dispositivosMapa.TryGetValue(dispositivoId, out var dev))
+            return "Dispositivo no encontrado.";
+
+        if (EsDispositivoBloqueado(dev.Id) || dev.Estado == EstadoDispositivoEscaneo.Desconectado)
+        {
+            string msgErr = $"El dispositivo '{dev.Nombre}' está desconectado. Presiona 'Conectar' primero.";
+            RegistrarLog(dev.Nombre, dev.MetodoConexion, msgErr, "Advertencia");
+            return msgErr;
+        }
+
+        if (dev.TipoDispositivo is TipoDispositivoEscaneo.UsbCom or TipoDispositivoEscaneo.BluetoothSpp)
+        {
+            if (_serialPort is not null && _serialPort.IsOpen &&
+                string.Equals(_serialPort.PortName, dev.PuertoOId, StringComparison.OrdinalIgnoreCase))
+            {
+                ReproducirBeepConfirmacion();
+                return $"Puerto {dev.PuertoOId} abierto a {_serialPort.BaudRate} bps ({_serialPort.BytesToRead} bytes en espera). Escanea un código ahora para comprobar.";
+            }
+
+            bool ok = ConectarPuertoCom(dev.PuertoOId);
+            return ok
+                ? $"Conexión verificada correctamente en {dev.PuertoOId}."
+                : $"No se pudo abrir {dev.PuertoOId}. Verifica que esté emparejado y libre.";
+        }
+
+        if (dev.TipoDispositivo == TipoDispositivoEscaneo.AndroidWifi)
+        {
+            if (PingDispositivoRemotoSolicitado is not null)
+            {
+                await PingDispositivoRemotoSolicitado.Invoke(dev.Id);
+            }
+            return $"Ping de prueba enviado al teléfono '{dev.Nombre}'. Revisa la confirmación visual/sonora en el celular o escanea un código.";
+        }
+
+        IniciarCalibracionHid();
+        ReproducirBeepConfirmacion();
+        return $"Receptor HID listo para '{dev.Nombre}'. Apunta el lector a cualquier código de barras para comprobar recepción inmediata.";
+    }
+
+    public void RegistrarLog(string dispositivo, string origen, string mensaje, string nivel = "Error")
+    {
+        lock (_erroresLock)
+        {
+            _registroErrores.Insert(0, new RegistroErrorEscaneo(DateTime.Now, dispositivo, origen, mensaje, nivel));
+            if (_registroErrores.Count > 150)
+                _registroErrores.RemoveRange(150, _registroErrores.Count - 150);
+        }
+
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+            dispatcher.BeginInvoke(() => ErroresActualizados?.Invoke());
+        else
+            ErroresActualizados?.Invoke();
+    }
+
+    public void LimpiarRegistroErrores()
+    {
+        lock (_erroresLock)
+            _registroErrores.Clear();
+        ErroresActualizados?.Invoke();
+    }
+
+    private void NotificarDispositivosUniversales()
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+            dispatcher.BeginInvoke(() => DispositivosUniversalesActualizados?.Invoke());
+        else
+            DispositivosUniversalesActualizados?.Invoke();
     }
 
     private void CargarEscanneresAprendidos()
@@ -154,9 +636,9 @@ public class BarcodeScannerService : IBarcodeScannerService
                 _aprendidos.AddRange(list);
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Ignorar si no existe o está dañado
+            RegistrarLog("Sistema", "Aprendizaje HID", $"No se pudo leer scanners_aprendidos.json: {ex.Message}", "Advertencia");
         }
     }
 
@@ -167,9 +649,9 @@ public class BarcodeScannerService : IBarcodeScannerService
             string json = JsonSerializer.Serialize(_aprendidos, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(LearnedScannersFilePath, json);
         }
-        catch
+        catch (Exception ex)
         {
-            // Ignorar error de escritura
+            RegistrarLog("Sistema", "Aprendizaje HID", $"No se pudo guardar scanners_aprendidos.json: {ex.Message}", "Advertencia");
         }
     }
 
@@ -186,7 +668,7 @@ public class BarcodeScannerService : IBarcodeScannerService
 
         if (!yaExiste)
         {
-            bool esBt = _lastRawKeyboardPath.Contains("BTH", StringComparison.OrdinalIgnoreCase);
+            bool esBt = EsRutaBluetooth(_lastRawKeyboardPath);
             string vid = ExtraerTokenHex(_lastRawKeyboardPath, "VID_");
             KnownScannerVendors.TryGetValue(vid, out string? marca);
 
@@ -232,9 +714,9 @@ public class BarcodeScannerService : IBarcodeScannerService
             };
             _unplugWatcher.Start();
         }
-        catch
+        catch (Exception ex)
         {
-            // Continuar sin hot-plug automático si WMI está restringido
+            RegistrarLog("Windows PnP", "HotPlug WMI", $"Monitor Plug & Play limitado: {ex.Message}", "Info");
         }
     }
 
@@ -243,19 +725,11 @@ public class BarcodeScannerService : IBarcodeScannerService
         var lista = new List<EscanerDetectado>();
         var wmiCache = ObtenerMapaHardwareWmi();
 
-        // 1. Puertos Serie / Virtual COM (USB-CDC y Bluetooth SPP)
         DetectarPuertosCom(lista, wmiCache);
-
-        // 2. Windows Raw Input API (Teclados HID USB/BT + HID POS 0x8C + Aprendidos automáticamente)
         DetectarDispositivosRawInput(lista, wmiCache);
-
-        // 3. WMI Win32_PnPEntity (Descriptores reales de fabricante/producto USB y Bluetooth)
         DetectarDispositivosWmi(lista, wmiCache);
-
-        // 4. Software / Drivers de Fabricante instalados en Windows (Zebra CoreScanner, Honeywell, OPOS)
         DetectarSoftwareDriversFabricante(lista);
 
-        // Siempre incluir el receptor universal de ráfagas rápidas para cualquier marca/modelo futuro
         lista.Add(new EscanerDetectado(
             "Receptor Universal Plug & Play (Cualquier Marca/Modelo)",
             "Teclado HID USB / Bluetooth",
@@ -264,13 +738,16 @@ public class BarcodeScannerService : IBarcodeScannerService
             "Auto-aprende cualquier escáner nuevo al primer disparo"));
 
         EscaneresDetectados = lista;
-        DispositivosActualizados?.Invoke(EscaneresDetectados);
+        SincronizarMapaUniversalConHardware(lista);
 
-        // Auto-conectar si se detecta un puerto COM de escáner / Bluetooth SPP y aún no hay puerto abierto
+        DispositivosActualizados?.Invoke(EscaneresDetectados);
+        NotificarDispositivosUniversales();
+
         if (_serialPort is null || !_serialPort.IsOpen)
         {
             var comAuto = lista.FirstOrDefault(d =>
                 d.TipoConexion.Contains("COM", StringComparison.OrdinalIgnoreCase) &&
+                !EsDispositivoBloqueado(d.PuertoOId) &&
                 (PalabrasClaveEscaner.Any(k => d.Nombre.Contains(k, StringComparison.OrdinalIgnoreCase)) ||
                  d.TipoConexion.Contains("Bluetooth SPP", StringComparison.OrdinalIgnoreCase) ||
                  d.DetalleDriver.Contains("CH340", StringComparison.OrdinalIgnoreCase) ||
@@ -280,12 +757,75 @@ public class BarcodeScannerService : IBarcodeScannerService
                  d.DetalleDriver.Contains("STMicro", StringComparison.OrdinalIgnoreCase)));
 
             if (comAuto is not null)
-            {
                 ConectarPuertoComInterno(comAuto.PuertoOId, 9600, refrescarLista: false);
-            }
         }
 
         return lista;
+    }
+
+    private void SincronizarMapaUniversalConHardware(List<EscanerDetectado> hardwareLista)
+    {
+        var idsHardwarePresentes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var item in hardwareLista)
+        {
+            if (item.PuertoOId == "HID-UNIVERSAL" ||
+                item.PuertoOId.StartsWith("SRV:", StringComparison.OrdinalIgnoreCase) ||
+                item.PuertoOId.StartsWith("OPOS:", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            string id = item.PuertoOId;
+            idsHardwarePresentes.Add(id);
+
+            TipoDispositivoEscaneo tipo = item.TipoConexion switch
+            {
+                var t when t.Contains("Bluetooth SPP", StringComparison.OrdinalIgnoreCase) => TipoDispositivoEscaneo.BluetoothSpp,
+                var t when t.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase) => TipoDispositivoEscaneo.BluetoothHid,
+                var t when t.Contains("COM", StringComparison.OrdinalIgnoreCase) || t.Contains("Serial", StringComparison.OrdinalIgnoreCase) => TipoDispositivoEscaneo.UsbCom,
+                _ => TipoDispositivoEscaneo.UsbHid
+            };
+
+            bool bloqueado = EsDispositivoBloqueado(id);
+            EstadoDispositivoEscaneo estado = bloqueado
+                ? EstadoDispositivoEscaneo.Desconectado
+                : tipo is TipoDispositivoEscaneo.UsbCom or TipoDispositivoEscaneo.BluetoothSpp
+                    ? (string.Equals(PuertoComActivo, id, StringComparison.OrdinalIgnoreCase)
+                        ? EstadoDispositivoEscaneo.Conectado
+                        : EstadoDispositivoEscaneo.EsperandoConexion)
+                    : EstadoDispositivoEscaneo.Conectado;
+
+            _dispositivosMapa.AddOrUpdate(
+                id,
+                _ => new DispositivoEscaneoInfo
+                {
+                    Id = id,
+                    TipoDispositivo = tipo,
+                    PuertoOId = id,
+                    Nombre = item.Nombre,
+                    MetodoConexion = item.TipoConexion,
+                    Estado = estado,
+                    DetalleDriver = item.DetalleDriver,
+                    PuedeConectarDesconectar = true
+                },
+                (_, existing) =>
+                {
+                    existing.Nombre = item.Nombre;
+                    existing.MetodoConexion = item.TipoConexion;
+                    existing.Estado = estado;
+                    existing.DetalleDriver = item.DetalleDriver;
+                    return existing;
+                });
+        }
+
+        // Marcar hardware físico USB/COM/BT ausente como Desconectado (sin borrar el historial de última lectura)
+        foreach (var kv in _dispositivosMapa)
+        {
+            if (kv.Value.TipoDispositivo != TipoDispositivoEscaneo.AndroidWifi &&
+                !idsHardwarePresentes.Contains(kv.Key))
+            {
+                kv.Value.Estado = EstadoDispositivoEscaneo.Desconectado;
+            }
+        }
     }
 
     private sealed record InfoWmiHardware(
@@ -341,7 +881,7 @@ public class BarcodeScannerService : IBarcodeScannerService
                     string.IsNullOrWhiteSpace(desc) ? $"Puerto Serie ({port})" : desc,
                     esBluetooth ? "Bluetooth SPP (COM)" : "USB-COM / Serial",
                     port,
-                    port == PuertoComActivo ? "Conectado" : "Disponible",
+                    string.Equals(port, PuertoComActivo, StringComparison.OrdinalIgnoreCase) ? "Conectado" : "Disponible",
                     $"Puerto {port} · {(!string.IsNullOrWhiteSpace(match?.Manufacturer) ? match.Manufacturer : "9600 bps")}"));
             }
         }
@@ -391,14 +931,13 @@ public class BarcodeScannerService : IBarcodeScannerService
                 string pid = ExtraerTokenHex(devicePath, "PID_");
                 string sig = ExtraerFirmaVidPid(devicePath);
 
-                bool esBluetooth = devicePath.Contains("BTH", StringComparison.OrdinalIgnoreCase);
+                bool esBluetooth = EsRutaBluetooth(devicePath);
                 bool esCalibrado = _calibratedRawHandle != IntPtr.Zero && _calibratedRawHandle == dev.hDevice;
                 var aprendidoMatch = _aprendidos.FirstOrDefault(a =>
                     !string.IsNullOrEmpty(sig) && a.SignatureVidPid.Equals(sig, StringComparison.OrdinalIgnoreCase));
 
                 KnownScannerVendors.TryGetValue(vid, out string? marca);
 
-                // Buscar nombre real reportado por el descriptor USB/Bluetooth en Windows
                 var wmiMatch = wmiCache.FirstOrDefault(w =>
                     !string.IsNullOrEmpty(sig) &&
                     w.DeviceId.Contains(sig, StringComparison.OrdinalIgnoreCase));
@@ -466,7 +1005,8 @@ public class BarcodeScannerService : IBarcodeScannerService
 
             bool esBluetoothScanner =
                 (obj.PnpClass.Equals("Bluetooth", StringComparison.OrdinalIgnoreCase) ||
-                 obj.DeviceId.StartsWith("BTHENUM\\", StringComparison.OrdinalIgnoreCase)) &&
+                 obj.DeviceId.StartsWith("BTHENUM\\", StringComparison.OrdinalIgnoreCase) ||
+                 obj.DeviceId.StartsWith("BTHLE", StringComparison.OrdinalIgnoreCase)) &&
                 coincidePalabra;
 
             if (coincidePalabra || esClasePosOImagen || esBluetoothScanner)
@@ -478,8 +1018,8 @@ public class BarcodeScannerService : IBarcodeScannerService
 
                 if (!yaListada)
                 {
-                    string tipo = obj.DeviceId.Contains("BTH", StringComparison.OrdinalIgnoreCase)
-                        ? "Bluetooth"
+                    string tipo = EsRutaBluetooth(obj.DeviceId)
+                        ? "Bluetooth HID / Emparejado"
                         : "USB / Plug & Play";
 
                     string detalle = !string.IsNullOrWhiteSpace(obj.Manufacturer)
@@ -555,13 +1095,18 @@ public class BarcodeScannerService : IBarcodeScannerService
         {
             _serialPort = new SerialPort(puertoCom, baudRate, Parity.None, 8, StopBits.One)
             {
-                NewLine = "\r",
+                Encoding = Encoding.UTF8,
                 ReadTimeout = 500,
                 DtrEnable = true,
                 RtsEnable = true
             };
 
             _serialPort.DataReceived += SerialPort_DataReceived;
+            _serialPort.ErrorReceived += (_, errArgs) =>
+            {
+                RegistrarLog($"Puerto {puertoCom}", "Serial / Bluetooth SPP",
+                    $"Error de trama serie ({errArgs.EventType}).");
+            };
             _serialPort.Open();
 
             EstadoCambiado?.Invoke($"Escáner COM conectado automáticamente en {puertoCom} ({baudRate} bps).");
@@ -573,13 +1118,19 @@ public class BarcodeScannerService : IBarcodeScannerService
         {
             _serialPort?.Dispose();
             _serialPort = null;
-            EstadoCambiado?.Invoke($"No se pudo abrir {puertoCom}: {ex.Message}");
+            string msg = $"No se pudo abrir {puertoCom}: {ex.Message}";
+            EstadoCambiado?.Invoke(msg);
+            RegistrarLog($"Puerto {puertoCom}", "Serial / Bluetooth SPP", msg);
             return false;
         }
     }
 
     public void DesconectarPuertoCom()
     {
+        _serialQuietTimer.Stop();
+        lock (_serialLock)
+            _serialLineBuffer.Clear();
+
         if (_serialPort is not null)
         {
             try
@@ -605,22 +1156,81 @@ public class BarcodeScannerService : IBarcodeScannerService
         if (_serialPort is null || !_serialPort.IsOpen)
             return;
 
+        string portName = _serialPort.PortName;
+        var codigosCompletos = new List<string>();
+
         try
         {
-            string raw = _serialPort.ReadExisting();
-            string[] lines = raw.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            foreach (string code in lines)
+            string chunk = _serialPort.ReadExisting();
+            if (string.IsNullOrEmpty(chunk))
+                return;
+
+            lock (_serialLock)
             {
-                if (code.Length >= 3)
+                _serialQuietTimer.Stop();
+
+                foreach (char ch in chunk)
                 {
-                    ReproducirBeepConfirmacion();
-                    Application.Current?.Dispatcher.Invoke(() => CodigoEscaneado?.Invoke(code));
+                    if (ch == '\r' || ch == '\n' || ch == '\t')
+                    {
+                        if (_serialLineBuffer.Length > 0)
+                        {
+                            codigosCompletos.Add(_serialLineBuffer.ToString());
+                            _serialLineBuffer.Clear();
+                        }
+                    }
+                    else if (!char.IsControl(ch))
+                    {
+                        _serialLineBuffer.Append(ch);
+                    }
                 }
+
+                if (_serialLineBuffer.Length > 0)
+                    _serialQuietTimer.Start();
+            }
+
+            bool esBt = _dispositivosMapa.TryGetValue(portName, out var info) &&
+                        info.TipoDispositivo == TipoDispositivoEscaneo.BluetoothSpp;
+
+            foreach (string rawCode in codigosCompletos)
+            {
+                RecibirCodigoExterno(
+                    rawCode,
+                    portName,
+                    info?.Nombre ?? $"Puerto {portName}",
+                    esBt ? TipoDispositivoEscaneo.BluetoothSpp : TipoDispositivoEscaneo.UsbCom,
+                    esBt ? $"Bluetooth SPP ({portName})" : $"Puerto Serie ({portName})");
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Ignorar trama incompleta
+            RegistrarLog($"Puerto {portName}", "Serial / Bluetooth SPP", $"Error leyendo datos serie: {ex.Message}");
+        }
+    }
+
+    private void FlushSerialQuietBuffer()
+    {
+        string? pendiente = null;
+        string? portName = _serialPort?.PortName;
+
+        lock (_serialLock)
+        {
+            if (_serialLineBuffer.Length >= 3)
+                pendiente = _serialLineBuffer.ToString();
+            _serialLineBuffer.Clear();
+        }
+
+        if (!string.IsNullOrWhiteSpace(pendiente) && !string.IsNullOrWhiteSpace(portName))
+        {
+            bool esBt = _dispositivosMapa.TryGetValue(portName, out var info) &&
+                        info.TipoDispositivo == TipoDispositivoEscaneo.BluetoothSpp;
+
+            RecibirCodigoExterno(
+                pendiente,
+                portName,
+                info?.Nombre ?? $"Puerto {portName}",
+                esBt ? TipoDispositivoEscaneo.BluetoothSpp : TipoDispositivoEscaneo.UsbCom,
+                esBt ? $"Bluetooth SPP ({portName})" : $"Puerto Serie ({portName})");
         }
     }
 
@@ -650,7 +1260,11 @@ public class BarcodeScannerService : IBarcodeScannerService
             }
         };
 
-        RegisterRawInputDevices(devices, (uint)devices.Length, (uint)Marshal.SizeOf<RAWINPUTDEVICE>());
+        if (!RegisterRawInputDevices(devices, (uint)devices.Length, (uint)Marshal.SizeOf<RAWINPUTDEVICE>()))
+        {
+            RegistrarLog("Windows Raw Input", "USB/BT HID",
+                $"Advertencia al registrar Raw Input (código Win32: {Marshal.GetLastWin32Error()}).", "Advertencia");
+        }
     }
 
     public bool ProcesarMensajeVentana(int msg, IntPtr wParam, IntPtr lParam)
@@ -676,6 +1290,7 @@ public class BarcodeScannerService : IBarcodeScannerService
             {
                 _lastRawKeyboardHandle = header.hDevice;
                 _lastRawKeyboardPath = ObtenerNombreDispositivoRaw(header.hDevice);
+                _lastRawKeyboardEventUtc = DateTime.UtcNow;
 
                 if (EsperandoCalibracion)
                 {
@@ -689,6 +1304,8 @@ public class BarcodeScannerService : IBarcodeScannerService
             }
             else if (header.dwType == RIM_TYPEHID)
             {
+                string path = header.hDevice != IntPtr.Zero ? ObtenerNombreDispositivoRaw(header.hDevice) : "HID-POS-0x8C";
+                bool esBt = EsRutaBluetooth(path);
                 int offset = (int)headerSize;
                 if (dwSize > offset + 8)
                 {
@@ -712,8 +1329,12 @@ public class BarcodeScannerService : IBarcodeScannerService
                         string hidPosCode = sbCode.ToString().Trim();
                         if (hidPosCode.Length >= 4)
                         {
-                            ReproducirBeepConfirmacion();
-                            Application.Current?.Dispatcher.BeginInvoke(() => CodigoEscaneado?.Invoke(hidPosCode));
+                            RecibirCodigoExterno(
+                                hidPosCode,
+                                path,
+                                esBt ? "Escáner Bluetooth HID POS" : "Escáner USB HID POS (0x8C)",
+                                esBt ? TipoDispositivoEscaneo.BluetoothHid : TipoDispositivoEscaneo.UsbHid,
+                                esBt ? "Bluetooth HID POS" : "USB HID POS (0x8C)");
                             return true;
                         }
                     }
@@ -748,43 +1369,130 @@ public class BarcodeScannerService : IBarcodeScannerService
 
     public bool ProcesarTeclaHidGlobal(string? textoTecla, bool esTerminador)
     {
+        IntPtr handle = (DateTime.UtcNow - _lastRawKeyboardEventUtc).TotalMilliseconds <= 250
+            ? _lastRawKeyboardHandle
+            : IntPtr.Zero;
+        string rawPath = handle != IntPtr.Zero ? _lastRawKeyboardPath : "HID-UNIVERSAL";
+        bool esBt = EsRutaBluetooth(rawPath);
+
         lock (_hidLock)
         {
-            long elapsed = _hidStopwatch.IsRunning ? _hidStopwatch.ElapsedMilliseconds : long.MaxValue;
-            _hidStopwatch.Restart();
+            if (!_hidBuffers.TryGetValue(handle, out var state))
+            {
+                state = new HidBufferState
+                {
+                    DevicePath = rawPath,
+                    Tipo = esBt ? TipoDispositivoEscaneo.BluetoothHid : TipoDispositivoEscaneo.UsbHid,
+                    DeviceName = ObtenerNombreAmigablePorRuta(rawPath, esBt)
+                };
+                _hidBuffers[handle] = state;
+            }
+            else if (!string.IsNullOrWhiteSpace(rawPath) && state.DevicePath != rawPath)
+            {
+                state.DevicePath = rawPath;
+                state.Tipo = esBt ? TipoDispositivoEscaneo.BluetoothHid : TipoDispositivoEscaneo.UsbHid;
+                state.DeviceName = ObtenerNombreAmigablePorRuta(rawPath, esBt);
+            }
+
+            state.LastActivityUtc = DateTime.UtcNow;
+            long elapsed = state.Stopwatch.IsRunning ? state.Stopwatch.ElapsedMilliseconds : long.MaxValue;
+            state.Stopwatch.Restart();
 
             if (esTerminador)
             {
                 _hidQuietTimer.Stop();
-                if (_hidBuffer.Length >= 4 && elapsed <= 280)
+                if (state.Buffer.Length >= 3 && elapsed <= 300)
                 {
-                    string codigo = _hidBuffer.ToString().Trim();
-                    _hidBuffer.Clear();
+                    string codigo = state.Buffer.ToString();
+                    state.Buffer.Clear();
                     RegistrarAprendizajeAutomaticoSiAplica();
-                    ReproducirBeepConfirmacion();
-                    CodigoEscaneado?.Invoke(codigo);
+
+                    string devId = string.IsNullOrWhiteSpace(state.DevicePath) ? "HID-UNIVERSAL" : state.DevicePath;
+                    RecibirCodigoExterno(
+                        codigo,
+                        devId,
+                        state.DeviceName,
+                        state.Tipo,
+                        state.Tipo == TipoDispositivoEscaneo.BluetoothHid ? "Bluetooth HID (Teclado)" : "USB HID (Teclado)");
                     return true;
                 }
 
-                _hidBuffer.Clear();
+                state.Buffer.Clear();
+                return false;
+            }
+
+            if (textoTecla is null)
+            {
+                state.Buffer.Clear();
                 return false;
             }
 
             if (string.IsNullOrEmpty(textoTecla) || char.IsControl(textoTecla[0]))
                 return false;
 
-            if (elapsed > MaxMsEntreTeclasScanner && _hidBuffer.Length > 0)
-                _hidBuffer.Clear();
+            if (elapsed > Configuracion.TiempoMaxEntreTeclasHidMs && state.Buffer.Length > 0)
+                state.Buffer.Clear();
 
-            _hidBuffer.Append(textoTecla);
+            state.Buffer.Append(textoTecla);
 
             _hidQuietTimer.Stop();
-            if (_hidBuffer.Length >= 6)
+            if (state.Buffer.Length >= 4)
                 _hidQuietTimer.Start();
 
             return false;
         }
     }
+
+    private void FlushHidQuietBuffers()
+    {
+        var listos = new List<(string Codigo, string DevId, string Nombre, TipoDispositivoEscaneo Tipo)>();
+        int pauseMs = Math.Clamp(Configuracion.TiempoPausaSinTerminadorMs, 60, 500);
+
+        lock (_hidLock)
+        {
+            foreach (var kv in _hidBuffers)
+            {
+                var st = kv.Value;
+                if (st.Buffer.Length >= 6 &&
+                    (DateTime.UtcNow - st.LastActivityUtc).TotalMilliseconds >= pauseMs - 10)
+                {
+                    string devId = string.IsNullOrWhiteSpace(st.DevicePath) ? "HID-UNIVERSAL" : st.DevicePath;
+                    listos.Add((st.Buffer.ToString(), devId, st.DeviceName, st.Tipo));
+                    st.Buffer.Clear();
+                }
+            }
+        }
+
+        foreach (var item in listos)
+        {
+            RegistrarAprendizajeAutomaticoSiAplica();
+            RecibirCodigoExterno(
+                item.Codigo,
+                item.DevId,
+                item.Nombre,
+                item.Tipo,
+                item.Tipo == TipoDispositivoEscaneo.BluetoothHid ? "Bluetooth HID (Sin sufijo)" : "USB HID (Sin sufijo)");
+        }
+    }
+
+    private string ObtenerNombreAmigablePorRuta(string rawPath, bool esBt)
+    {
+        if (string.IsNullOrWhiteSpace(rawPath) || rawPath == "HID-UNIVERSAL")
+            return esBt ? "Escáner Bluetooth HID" : "Escáner USB HID";
+
+        if (_dispositivosMapa.TryGetValue(rawPath, out var dev))
+            return dev.Nombre;
+
+        string vid = ExtraerTokenHex(rawPath, "VID_");
+        if (KnownScannerVendors.TryGetValue(vid, out string? marca))
+            return $"Escáner {marca}";
+
+        return esBt ? "Escáner Bluetooth HID" : "Escáner USB HID";
+    }
+
+    private static bool EsRutaBluetooth(string path) =>
+        path.Contains("BTH", StringComparison.OrdinalIgnoreCase) ||
+        path.Contains("00001812", StringComparison.OrdinalIgnoreCase);
 
     public static void ReproducirBeepConfirmacion()
     {
@@ -820,13 +1528,18 @@ public class BarcodeScannerService : IBarcodeScannerService
 
     public void Dispose()
     {
+        _disposeCts.Cancel();
+        _scanChannel.Writer.TryComplete();
         _hidQuietTimer.Stop();
         _hidQuietTimer.Dispose();
+        _serialQuietTimer.Stop();
+        _serialQuietTimer.Dispose();
         DesconectarPuertoCom();
         _plugInWatcher?.Stop();
         _plugInWatcher?.Dispose();
         _unplugWatcher?.Stop();
         _unplugWatcher?.Dispose();
+        _disposeCts.Dispose();
     }
 
     #region Win32 Raw Input Interop

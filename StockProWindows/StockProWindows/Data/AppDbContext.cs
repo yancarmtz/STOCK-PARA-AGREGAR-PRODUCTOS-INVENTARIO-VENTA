@@ -9,8 +9,8 @@ public class AppDbContext : DbContext
     public DbSet<Producto> Productos => Set<Producto>();
     public DbSet<MovimientoVenta> MovimientosVenta => Set<MovimientoVenta>();
 
-    public static string DatabasePath => Path.Combine(AppContext.BaseDirectory, "inventario.db");
-    public static string ImagesFolderPath => Path.Combine(AppContext.BaseDirectory, "ImagenesProductos");
+    public static string DatabasePath => AppStoragePaths.DatabasePath;
+    public static string ImagesFolderPath => AppStoragePaths.ImagesFolderPath;
 
     public AppDbContext()
     {
@@ -24,7 +24,8 @@ public class AppDbContext : DbContext
     {
         if (!optionsBuilder.IsConfigured)
         {
-            optionsBuilder.UseSqlite($"Data Source={DatabasePath}");
+            AppStoragePaths.AsegurarEstructuraDirectorios();
+            optionsBuilder.UseSqlite($"Data Source={DatabasePath};Pooling=True;");
         }
     }
 
@@ -43,6 +44,8 @@ public class AppDbContext : DbContext
         {
             entity.Property(m => m.PrecioUnitario).HasPrecision(18, 2);
             entity.Property(m => m.Ganancia).HasPrecision(18, 2);
+            entity.Property(m => m.MontoRecibido).HasPrecision(18, 2);
+            entity.Property(m => m.CambioEntregado).HasPrecision(18, 2);
 
             entity.HasOne(m => m.Producto)
                   .WithMany(p => p.Movimientos)

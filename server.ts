@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import JSZip from 'jszip';
+import { createScannerRouter } from './scannerServer';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -19,7 +20,7 @@ interface WpfFileEntry {
   size: number;
 }
 
-const BINARY_EXTENSIONS = new Set(['.ico', '.png', '.jpg', '.jpeg', '.bmp', '.exe', '.dll', '.pdb']);
+const BINARY_EXTENSIONS = new Set(['.ico', '.png', '.jpg', '.jpeg', '.bmp', '.exe', '.dll', '.pdb', '.js']);
 
 function collectWpfFiles(dir: string, baseDir: string): WpfFileEntry[] {
   if (!fs.existsSync(dir)) return [];
@@ -192,6 +193,7 @@ async function lookupBarcodeCascade(code: string) {
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '10mb' }));
+  app.use('/api/scanner', createScannerRouter());
 
   // Endpoint cascada UPCitemdb -> OpenFoodFacts + descarga local de imagen
   app.get('/api/barcode-lookup/:code', async (req, res) => {

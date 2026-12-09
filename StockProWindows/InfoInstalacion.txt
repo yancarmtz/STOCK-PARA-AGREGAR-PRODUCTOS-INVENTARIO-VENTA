@@ -1,22 +1,21 @@
 =====================================================================
-          STOCKPRO WINDOWS - GESTIÓN DE INVENTARIO Y PUNTO DE VENTA
+          STOCKPRO WINDOWS v1.1.0 - INVENTARIO Y PUNTO DE VENTA
 =====================================================================
 
 Gracias por instalar StockPro Windows.
 
 ¿Qué incluye esta instalación?
-- Aplicación de escritorio nativa para Windows.
-- Base de datos local SQLite (inventario.db) para trabajar offline.
-- Carpeta ImagenesProductos para guardar fotos de tus productos.
-- Detección automática de escáneres de códigos de barras por USB
-  (HID teclado y HID POS), Bluetooth (HID / SPP) y Puerto Serie (COM).
-- Precios en Pesos Mexicanos (MXN), corte de ventas por día y mes,
-  y respaldo editable en Excel (.xlsx).
-
-Instalación limpia en una sola carpeta:
-- Todos los archivos del programa, tu base de datos inventario.db,
-  las imágenes y el desinstalador se guardan ÚNICAMENTE dentro de la
-  carpeta que indiques en el siguiente paso.
-- No se crean carpetas adicionales ni archivos en otras ubicaciones.
-- Haz clic en "Siguiente" para elegir o confirmar la carpeta exacta
-  donde deseas instalar StockPro Windows.
+- Aplicación de escritorio autocontenida para Windows 10 y Windows 11 (64 bits).
+  No requiere instalar .NET Desktop Runtime adicional.
+- Base de datos local SQLite (inventario.db) en modo WAL para trabajar 100% offline.
+- Carpeta separada para datos comerciales (%LocalAppData%\StockProWindows\Datos):
+  • inventario.db (productos, existencias y ventas)
+  • ImagenesProductos (fotografías locales de productos)
+  • Respaldos (respaldos .zip verificados con SHA-256 y puntos PreActualizacion)
+  • Configuracion (escáneres aprendidos y programación de respaldos)
+  • Logs (errores.log para diagnóstico)
+- Accesos directos en Escritorio y Menú Inicio, más registro completo
+  en Panel de control / Aplicaciones instaladas de Windows.
+- Desinstalador seguro que elimina el programa y accesos directos
+  conservando automáticamente toda tu información comercial.
+=====================================================================

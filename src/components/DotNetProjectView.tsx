@@ -37,7 +37,7 @@ export function DotNetProjectView() {
             Solución .NET 8 WPF (C# / Fluent UI)
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Código fuente completo MVVM, SQLite, detección de escáneres Windows (HID/COM), precios en MXN y ClosedXML.
+            Código fuente completo v1.1.0 MVVM, SQLite (WAL + FK), respaldos .zip verificados, detección de escáneres Windows (HID/COM), precios en MXN, ClosedXML e instalador nativo Win32.
           </p>
         </div>
 
@@ -55,11 +55,11 @@ export function DotNetProjectView() {
       <div className="bg-slate-900 text-slate-100 rounded-lg p-4 border border-slate-800 space-y-2.5">
         <div className="flex items-center gap-2 text-xs font-semibold text-slate-300">
           <Terminal className="w-4 h-4 text-blue-400" />
-          <span>Generar StockProWindows.exe e Instalador Setup.exe</span>
+          <span>Generar StockProWindows.exe y StockProWindows_Instalador.exe</span>
         </div>
         <p className="text-xs text-slate-300">
-          Opción 1 (Local en Windows): Descomprime el .zip y ejecuta <span className="font-mono text-emerald-300">Compilar.bat</span> (requiere .NET 8 SDK e Inno Setup 6).
-          Opción 2 (En la nube con GitHub, sin instalar nada): Sube el proyecto a GitHub y entra a la pestaña <span className="font-mono text-emerald-300">Actions</span> → <span className="font-mono text-emerald-300">Compilar StockPro Windows (.exe e Instalador)</span> para descargar el <span className="font-mono">.zip</span> con ambos <span className="font-mono">.exe</span> listos.
+          Opción 1 (Local en Windows 10/11): Descomprime el .zip y ejecuta <span className="font-mono text-emerald-300">Compilar.bat</span> (requiere .NET 8 SDK y Visual Studio Build Tools C++).
+          Opción 2 (En la nube con GitHub Actions): Sube el proyecto a GitHub y ejecuta el flujo <span className="font-mono text-emerald-300">.github/workflows/build-windows-exe.yml</span> para descargar ambos <span className="font-mono">.exe</span> listos.
         </p>
         <pre className="text-xs font-mono text-emerald-300 overflow-x-auto leading-relaxed">
 {`dotnet restore

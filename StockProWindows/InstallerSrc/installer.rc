@@ -8,8 +8,8 @@ IDI_APPICON ICON "..\\StockProWindows\\Assets\\StockProScanner.ico"
 IDR_PAYLOAD RCDATA "payload.pak"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,0,5,0
- PRODUCTVERSION 1,0,5,0
+ FILEVERSION 1,1,0,0
+ PRODUCTVERSION 1,1,0,0
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS 0x40004L
@@ -22,12 +22,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "StockPro"
             VALUE "FileDescription", "Instalador oficial de StockPro Windows"
-            VALUE "FileVersion", "1.0.5.0"
+            VALUE "FileVersion", "1.1.0.0"
             VALUE "InternalName", "StockProWindows_Instalador.exe"
             VALUE "LegalCopyright", "Copyright StockPro"
             VALUE "OriginalFilename", "StockProWindows_Instalador.exe"
             VALUE "ProductName", "StockPro Windows"
-            VALUE "ProductVersion", "1.0.5.0"
+            VALUE "ProductVersion", "1.1.0.0"
         END
     END
     BLOCK "VarFileInfo"

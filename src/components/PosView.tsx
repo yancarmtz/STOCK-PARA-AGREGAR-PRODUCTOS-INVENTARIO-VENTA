@@ -1,20 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Banknote,
   Barcode,
   CheckCircle2,
+  CreditCard,
   Minus,
   Plus,
-  ShoppingCart,
+  Receipt,
   Trash2,
 } from 'lucide-react';
-import { CartItem, Producto } from '../types/inventory';
+import {
+  CartItem,
+  MetodoPago,
+  MovimientoVenta,
+  Producto,
+  SalePaymentDetails,
+} from '../types/inventory';
 import { playScannerBeep } from '../utils/barcode';
 import { ProductThumbnail } from './ProductThumbnail';
 import { WindowsScannerDetector } from './WindowsScannerDetector';
 
 interface PosViewProps {
   productos: Producto[];
+  movimientos: MovimientoVenta[];
   carrito: CartItem[];
   abrirPantallaAlEscanear: boolean;
   onToggleAbrirPantalla: () => void;
@@ -22,11 +31,15 @@ interface PosViewProps {
   onUpdateCartQuantity: (productId: number, delta: number) => string | null;
   onRemoveFromCart: (productId: number) => void;
   onClearCart: () => void;
-  onCompletarVenta: (items: CartItem[]) => { ok: boolean; message: string };
+  onCompletarVenta: (
+    items: CartItem[],
+    payment: SalePaymentDetails
+  ) => { ok: boolean; message: string };
 }
 
 export function PosView({
   productos,
+  movimientos,
   carrito,
   abrirPantallaAlEscanear,
   onToggleAbrirPantalla,
@@ -42,8 +55,15 @@ export function PosView({
   const posFlushTimerRef = useRef<number | null>(null);
   const [codigoInput, setCodigoInput] = useState('');
   const [modoReabastecer, setModoReabastecer] = useState(false);
+  const [metodoPago, setMetodoPago] = useState<MetodoPago>('Efectivo');
   const [efectivoRecibido, setEfectivoRecibido] = useState('');
   const [alerta, setAlerta] = useState<{ text: string; isError: boolean } | null>(null);
+  const [ultimoCobro, setUltimoCobro] = useState<{
+    metodoPago: MetodoPago;
+    total: number;
+    montoRecibido: number;
+    cambio: number;
+  } | null>(null);
 
   useEffect(() => {
     scannerInputRef.current?.focus();
@@ -87,13 +107,96 @@ export function PosView({
   );
 
   const calculoCambio = useMemo(() => {
+    if (metodoPago === 'Tarjeta') {
+      return {
+        hasValue: totalPagar > 0,
+        montoRecibido: totalPagar,
+        cambio: 0,
+      };
+    }
     const efectivo = parseFloat(efectivoRecibido);
     const hasValue = !Number.isNaN(efectivo) && efectivoRecibido.trim() !== '';
     return {
       hasValue,
+      montoRecibido: hasValue ? efectivo : totalPagar,
       cambio: hasValue ? efectivo - totalPagar : 0,
     };
-  }, [efectivoRecibido, totalPagar]);
+  }, [efectivoRecibido, totalPagar, metodoPago]);
+
+  const ventasRegistradas = useMemo(() => {
+    const prodMap = new Map(productos.map((p) => [p.id, p]));
+    type VentaTicket = {
+      key: string;
+      folio: string;
+      fechaHora: string;
+      metodoPago: MetodoPago;
+      total: number;
+      ganancia: number;
+      unidades: number;
+      montoRecibido: number;
+      cambioEntregado: number;
+      items: Array<{
+        id: number;
+        codigoBarras: string;
+        nombre: string;
+        cantidad: number;
+        precioUnitario: number;
+        subtotal: number;
+      }>;
+    };
+
+    const grupos = new Map<string, VentaTicket>();
+    const ordenados = [...movimientos].sort(
+      (a, b) => new Date(b.fechaHora).getTime() - new Date(a.fechaHora).getTime()
+    );
+
+    for (const mov of ordenados) {
+      const prod = prodMap.get(mov.productoId);
+      const folio = mov.folioVenta || `V-${String(mov.id).padStart(5, '0')}`;
+      const key = mov.folioVenta ? `${mov.folioVenta}-${mov.fechaHora}` : `M-${mov.id}`;
+      const metodo: MetodoPago = mov.metodoPago === 'Tarjeta' ? 'Tarjeta' : 'Efectivo';
+      const subtotal = mov.cantidadVendida * mov.precioUnitario;
+
+      const existing = grupos.get(key);
+      if (existing) {
+        existing.total += subtotal;
+        existing.ganancia += mov.ganancia;
+        existing.unidades += mov.cantidadVendida;
+        existing.items.push({
+          id: mov.id,
+          codigoBarras: prod?.codigoBarras ?? '—',
+          nombre: prod?.nombre ?? `Producto #${mov.productoId}`,
+          cantidad: mov.cantidadVendida,
+          precioUnitario: mov.precioUnitario,
+          subtotal,
+        });
+      } else {
+        grupos.set(key, {
+          key,
+          folio,
+          fechaHora: mov.fechaHora,
+          metodoPago: metodo,
+          total: subtotal,
+          ganancia: mov.ganancia,
+          unidades: mov.cantidadVendida,
+          montoRecibido: mov.montoRecibido ?? subtotal,
+          cambioEntregado: mov.cambioEntregado ?? 0,
+          items: [
+            {
+              id: mov.id,
+              codigoBarras: prod?.codigoBarras ?? '—',
+              nombre: prod?.nombre ?? `Producto #${mov.productoId}`,
+              cantidad: mov.cantidadVendida,
+              precioUnitario: mov.precioUnitario,
+              subtotal,
+            },
+          ],
+        });
+      }
+    }
+
+    return Array.from(grupos.values()).slice(0, 25);
+  }, [movimientos, productos]);
 
   const handleCobrar = () => {
     if (carrito.length === 0) {
@@ -101,9 +204,30 @@ export function PosView({
       return;
     }
 
-    const res = onCompletarVenta(carrito);
+    if (metodoPago === 'Efectivo' && calculoCambio.hasValue && calculoCambio.cambio < -0.001) {
+      setAlerta({
+        text: `El efectivo recibido ($${calculoCambio.montoRecibido.toFixed(2)}) es menor al total ($${totalPagar.toFixed(2)}).`,
+        isError: true,
+      });
+      return;
+    }
+
+    const montoCobrado = metodoPago === 'Tarjeta' ? totalPagar : calculoCambio.montoRecibido;
+    const cambioCalculado =
+      metodoPago === 'Tarjeta' ? 0 : Math.max(0, Number((montoCobrado - totalPagar).toFixed(2)));
+
+    const res = onCompletarVenta(carrito, {
+      metodoPago,
+      montoRecibido: montoCobrado,
+    });
     setAlerta({ text: res.message, isError: !res.ok });
     if (res.ok) {
+      setUltimoCobro({
+        metodoPago,
+        total: totalPagar,
+        montoRecibido: montoCobrado,
+        cambio: cambioCalculado,
+      });
       setEfectivoRecibido('');
       playScannerBeep();
       scannerInputRef.current?.focus();
@@ -119,7 +243,7 @@ export function PosView({
       <div className="lg:col-span-8 bg-white border border-slate-200 rounded-lg p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-xl font-bold text-slate-900">Punto de Venta Rápido (MXN)</h1>
+            <h1 className="text-xl font-bold text-slate-900">Punto de Venta (MXN)</h1>
             <p className="text-xs text-slate-500 mt-0.5">
               Compatible con lectores láser USB HID, Bluetooth y puerto serie COM en Windows.
             </p>
@@ -240,9 +364,9 @@ export function PosView({
             type="button"
             onClick={() => procesarCodigo('3017620422003')}
             className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-[#0F6CBD] rounded border border-blue-200 font-mono transition-colors"
-            title="Simula escanear un producto nuevo no registrado localmente"
+            title="Probar lectura de producto nuevo no registrado localmente"
           >
-            3017620422003 (Nuevo Internet)
+            3017620422003 (Nuevo Producto)
           </button>
         </div>
 
@@ -263,17 +387,32 @@ export function PosView({
           </div>
         )}
 
-        {/* Carrito de Venta */}
-        <div className="border border-slate-200 rounded-lg overflow-hidden">
-          {carrito.length === 0 ? (
-            <div className="py-12 px-4 text-center">
-              <ShoppingCart className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-              <p className="text-sm font-medium text-slate-700">Carrito de venta vacío</p>
-              <p className="text-xs text-slate-500 mt-1">
-                Escanea cualquier producto para abrir la pantalla rápida o agregarlo al cobro.
-              </p>
+        {ultimoCobro && ultimoCobro.metodoPago === 'Efectivo' && (
+          <div className="px-4 py-3 rounded-lg border border-emerald-300 bg-emerald-50 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-xs text-emerald-900">
+              <Banknote className="w-5 h-5 text-emerald-700 shrink-0" />
+              <div>
+                <div className="font-bold">Último cobro en efectivo registrado</div>
+                <div className="text-emerald-800 tabular-nums">
+                  Costo total: <strong>${formatMoney(ultimoCobro.total)}</strong> · Pagó con:{' '}
+                  <strong>${formatMoney(ultimoCobro.montoRecibido)}</strong>
+                </div>
+              </div>
             </div>
-          ) : (
+            <div className="text-right">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700 block">
+                Cambio regresado al cliente
+              </span>
+              <span className="text-xl font-extrabold text-emerald-800 tabular-nums">
+                ${formatMoney(ultimoCobro.cambio)} MXN
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Carrito de Venta (solo visible cuando hay productos en cobro) */}
+        {carrito.length > 0 && (
+          <div className="border border-slate-200 rounded-lg overflow-hidden">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
@@ -347,6 +486,152 @@ export function PosView({
                 ))}
               </tbody>
             </table>
+
+            <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                  Pago:
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-bold ${
+                      metodoPago === 'Tarjeta'
+                        ? 'bg-blue-100 text-[#0F6CBD]'
+                        : 'bg-emerald-100 text-emerald-800'
+                    }`}
+                  >
+                    {metodoPago === 'Tarjeta' ? (
+                      <CreditCard className="w-3.5 h-3.5" />
+                    ) : (
+                      <Banknote className="w-3.5 h-3.5" />
+                    )}
+                    {metodoPago}
+                  </span>
+                </span>
+                <span className="text-slate-600 tabular-nums">
+                  Unidades: <strong className="text-slate-900">{totalUnidades}</strong>
+                </span>
+                <span className="text-slate-600 tabular-nums">
+                  Recibido:{' '}
+                  <strong className="text-slate-900">
+                    ${formatMoney(calculoCambio.montoRecibido)} MXN
+                  </strong>
+                </span>
+                {metodoPago === 'Efectivo' && (
+                  <span className="text-slate-600 tabular-nums">
+                    Cambio a devolver:{' '}
+                    <strong
+                      className={
+                        calculoCambio.cambio < 0 ? 'text-red-700' : 'text-emerald-700'
+                      }
+                    >
+                      ${formatMoney(Math.max(0, calculoCambio.cambio))} MXN
+                    </strong>
+                  </span>
+                )}
+              </div>
+              <div className="font-bold text-[#0F6CBD] tabular-nums text-sm">
+                Total: ${formatMoney(totalPagar)} MXN
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Registro completo de ventas cobradas dentro del módulo POS */}
+        <div className="border border-slate-200 rounded-lg overflow-hidden">
+          <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Receipt className="w-4 h-4 text-[#0F6CBD]" />
+              <h2 className="text-sm font-bold text-slate-900">
+                Ventas Registradas en Punto de Venta
+              </h2>
+            </div>
+            <span className="text-xs text-slate-500 tabular-nums">
+              {ventasRegistradas.length} venta(s) recientes
+            </span>
+          </div>
+
+          {ventasRegistradas.length === 0 ? (
+            <div className="p-6 text-center text-xs text-slate-500">
+              Aún no hay ventas cobradas. Al confirmar un cobro en efectivo o tarjeta quedará registrado aquí con su folio y detalle completo.
+            </div>
+          ) : (
+            <div className="overflow-x-auto max-h-80 overflow-y-auto">
+              <table className="w-full text-left border-collapse">
+                <thead className="sticky top-0 z-10">
+                  <tr className="border-b border-slate-200 bg-slate-100 text-[11px] font-semibold text-slate-600">
+                    <th className="py-2 px-3">Folio / Fecha</th>
+                    <th className="py-2 px-3">Productos</th>
+                    <th className="py-2 px-3 whitespace-nowrap">Método</th>
+                    <th className="py-2 px-3 text-right whitespace-nowrap">Total (MXN)</th>
+                    <th className="py-2 px-3 text-right whitespace-nowrap">Recibido / Cambio</th>
+                    <th className="py-2 px-3 text-right whitespace-nowrap">Ganancia</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 text-xs">
+                  {ventasRegistradas.map((venta) => (
+                    <tr key={venta.key} className="hover:bg-slate-50 align-top">
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <div className="font-mono font-bold text-slate-900">{venta.folio}</div>
+                        <div className="text-[11px] text-slate-500 tabular-nums">
+                          {new Date(venta.fechaHora).toLocaleString('es-MX', {
+                            day: '2-digit',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="space-y-0.5">
+                          {venta.items.map((it) => (
+                            <div key={it.id} className="text-slate-800">
+                              <span className="font-semibold tabular-nums">{it.cantidad}×</span>{' '}
+                              <span>{it.nombre}</span>{' '}
+                              <span className="text-[11px] font-mono text-slate-500">
+                                ({it.codigoBarras} · ${it.precioUnitario.toFixed(2)})
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold ${
+                            venta.metodoPago === 'Tarjeta'
+                              ? 'bg-blue-50 text-[#0F6CBD] border border-blue-200'
+                              : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                          }`}
+                        >
+                          {venta.metodoPago === 'Tarjeta' ? (
+                            <CreditCard className="w-3 h-3" />
+                          ) : (
+                            <Banknote className="w-3 h-3" />
+                          )}
+                          {venta.metodoPago}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                        ${formatMoney(venta.total)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap text-slate-600">
+                        {venta.metodoPago === 'Tarjeta' ? (
+                          <span className="text-[#0F6CBD] font-medium">Pago exacto</span>
+                        ) : (
+                          <div>
+                            <div>Pagó con: ${formatMoney(venta.montoRecibido)}</div>
+                            <div className="text-[11px] text-emerald-700 font-bold">
+                              Cambio regresado: ${formatMoney(venta.cambioEntregado)}
+                            </div>
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-semibold text-emerald-700 tabular-nums whitespace-nowrap">
+                        +${formatMoney(venta.ganancia)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       </div>
@@ -421,68 +706,146 @@ export function PosView({
             </div>
           </div>
 
-          {/* Calculadora de Efectivo y Cambio (MXN) */}
-          <div className="space-y-2.5 p-3 rounded-lg bg-slate-50 border border-slate-200">
-            <div className="flex items-center justify-between gap-2">
-              <label className="text-xs font-semibold text-slate-700">
-                Efectivo recibido (MXN)
-              </label>
-              <div className="flex gap-1">
-                <button
-                  type="button"
-                  onClick={() => setEfectivoRecibido(totalPagar > 0 ? totalPagar.toFixed(2) : '')}
-                  className="px-2 py-0.5 text-[11px] font-medium bg-white border border-slate-200 rounded hover:bg-slate-100"
-                >
-                  Exacto
-                </button>
-                {[100, 200, 500].map((b) => (
-                  <button
-                    key={b}
-                    type="button"
-                    onClick={() => setEfectivoRecibido(String(b))}
-                    className="px-2 py-0.5 text-[11px] font-medium bg-white border border-slate-200 rounded hover:bg-slate-100 tabular-nums"
-                  >
-                    ${b}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-3">
-              <input
-                type="number"
-                step="0.5"
-                min="0"
-                value={efectivoRecibido}
-                onChange={(e) => setEfectivoRecibido(e.target.value)}
-                placeholder="0.00"
-                className="w-32 px-2.5 py-1.5 text-sm font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
-              />
-              <div className="text-right">
-                <span className="text-[11px] text-slate-500 block">
-                  {calculoCambio.hasValue && calculoCambio.cambio < 0 ? 'Falta' : 'Cambio'}
-                </span>
-                <span
-                  className={`text-base font-bold tabular-nums ${
-                    !calculoCambio.hasValue
-                      ? 'text-slate-400'
-                      : calculoCambio.cambio < 0
-                        ? 'text-red-700'
-                        : 'text-emerald-700'
-                  }`}
-                >
-                  ${formatMoney(Math.abs(calculoCambio.cambio))} MXN
-                </span>
-              </div>
+          {/* Selector de Método de Pago: Efectivo o Tarjeta */}
+          <div className="space-y-2">
+            <label className="text-xs font-semibold text-slate-700 block">
+              Método de pago al cobrar
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setMetodoPago('Efectivo')}
+                className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-3 text-xs font-bold rounded-md border transition-colors ${
+                  metodoPago === 'Efectivo'
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                <Banknote className="w-4 h-4" />
+                Efectivo
+              </button>
+              <button
+                type="button"
+                onClick={() => setMetodoPago('Tarjeta')}
+                className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-3 text-xs font-bold rounded-md border transition-colors ${
+                  metodoPago === 'Tarjeta'
+                    ? 'bg-[#0F6CBD] text-white border-[#0F6CBD] shadow-xs'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                <CreditCard className="w-4 h-4" />
+                Tarjeta
+              </button>
             </div>
           </div>
+
+          {metodoPago === 'Efectivo' ? (
+            <div className="space-y-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-700 block">
+                  ¿Con cuánto paga el cliente? (MXN)
+                </label>
+                <div className="flex flex-wrap gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setEfectivoRecibido(totalPagar > 0 ? totalPagar.toFixed(2) : '')}
+                    className="px-2 py-1 text-[11px] font-semibold bg-white border border-slate-300 rounded hover:bg-slate-100"
+                  >
+                    Exacto
+                  </button>
+                  {[50, 100, 200, 500, 1000].map((b) => (
+                    <button
+                      key={b}
+                      type="button"
+                      onClick={() => setEfectivoRecibido(String(b))}
+                      className="px-2 py-1 text-[11px] font-semibold bg-white border border-slate-300 rounded hover:bg-slate-100 tabular-nums"
+                    >
+                      ${b}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-bold text-slate-500">$</span>
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  value={efectivoRecibido}
+                  onChange={(e) => setEfectivoRecibido(e.target.value)}
+                  placeholder={totalPagar > 0 ? totalPagar.toFixed(2) : '0.00'}
+                  className="flex-1 px-3 py-2 text-base font-mono font-bold bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
+                />
+                <span className="text-xs font-semibold text-slate-500">MXN</span>
+              </div>
+
+              {/* Resultado claro del cambio a devolver según costo vs pago */}
+              <div
+                className={`p-3 rounded-md border ${
+                  !calculoCambio.hasValue
+                    ? 'bg-white border-slate-200'
+                    : calculoCambio.cambio < 0
+                      ? 'bg-red-50 border-red-200'
+                      : 'bg-emerald-50 border-emerald-300'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`text-xs font-bold ${
+                      !calculoCambio.hasValue
+                        ? 'text-slate-600'
+                        : calculoCambio.cambio < 0
+                          ? 'text-red-800'
+                          : 'text-emerald-900'
+                    }`}
+                  >
+                    {calculoCambio.hasValue && calculoCambio.cambio < 0
+                      ? 'Falta por pagar'
+                      : 'Cambio a devolver'}
+                  </span>
+                  <span
+                    className={`text-xl font-extrabold tabular-nums ${
+                      !calculoCambio.hasValue
+                        ? 'text-slate-400'
+                        : calculoCambio.cambio < 0
+                          ? 'text-red-700'
+                          : 'text-emerald-700'
+                    }`}
+                  >
+                    ${formatMoney(Math.abs(calculoCambio.cambio))} MXN
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-600 mt-1 tabular-nums">
+                  {calculoCambio.hasValue
+                    ? calculoCambio.cambio < 0
+                      ? `Recibido: $${formatMoney(calculoCambio.montoRecibido)} · Costo total: $${formatMoney(totalPagar)}`
+                      : `$${formatMoney(calculoCambio.montoRecibido)} recibido − $${formatMoney(totalPagar)} costo = $${formatMoney(calculoCambio.cambio)} de cambio`
+                    : totalPagar > 0
+                      ? `Ingresa el billete o monto del cliente para calcular cuánto cambio devolver de $${formatMoney(totalPagar)}.`
+                      : 'Agrega productos al carrito para calcular el cambio.'}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-xs text-[#0F6CBD] space-y-1">
+              <div className="font-bold flex items-center gap-1.5">
+                <CreditCard className="w-4 h-4 shrink-0" />
+                <span>Cobro con Tarjeta</span>
+              </div>
+              <p className="text-slate-700">
+                Se cobrará el importe exacto de{' '}
+                <strong className="tabular-nums">${formatMoney(totalPagar)} MXN</strong> (sin cambio).
+              </p>
+            </div>
+          )}
 
           <button
             type="button"
             onClick={handleCobrar}
             className="w-full py-3 px-4 text-sm font-semibold text-white bg-[#0F6CBD] hover:bg-[#0c5aa1] rounded-md transition-colors"
           >
-            Cobrar y Registrar Venta
+            Cobrar en {metodoPago} y Registrar Venta
           </button>
 
           {carrito.length > 0 && (

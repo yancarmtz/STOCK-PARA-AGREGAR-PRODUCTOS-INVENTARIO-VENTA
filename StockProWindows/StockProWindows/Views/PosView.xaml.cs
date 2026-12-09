@@ -38,8 +38,9 @@ public partial class PosView : UserControl
     {
         if (DataContext is not PosViewModel vm) return;
 
-        if (e.Key == Key.Enter || e.Key == Key.Return ||
-            (e.Key == Key.Tab && vm.CodigoEscaneado.Trim().Length >= 4))
+        bool esEnter = e.Key == Key.Enter || e.Key == Key.Return;
+        bool esTab = e.Key == Key.Tab && vm.CodigoEscaneado.Trim().Length >= 4;
+        if (vm.EsTerminadorValido(esEnter, esTab))
         {
             e.Handled = true;
             _quietFlushTimer.Stop();
@@ -54,6 +55,7 @@ public partial class PosView : UserControl
 
         _rapidKeyCount = elapsed <= 95 ? _rapidKeyCount + 1 : 1;
 
+        _quietFlushTimer.Interval = TimeSpan.FromMilliseconds(vm.TiempoPausaSinTerminadorMs);
         _quietFlushTimer.Stop();
         if (_rapidKeyCount >= 6)
             _quietFlushTimer.Start();

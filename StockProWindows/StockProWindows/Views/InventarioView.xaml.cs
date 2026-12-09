@@ -29,6 +29,13 @@ public partial class InventarioView : UserControl
             _vmSuscrito = vm;
             vm.ProductoResaltadoSolicitado += OnProductoResaltadoSolicitado;
             vm.EdicionSolicitada += OnEdicionSolicitada;
+
+            if (vm.ProductoResaltadoId != 0)
+            {
+                var prod = vm.Productos.FirstOrDefault(p => p.Id == vm.ProductoResaltadoId);
+                if (prod is not null)
+                    OnProductoResaltadoSolicitado(prod);
+            }
         }
         else
         {
@@ -56,14 +63,18 @@ public partial class InventarioView : UserControl
 
     private async void CodigoBox_KeyDown(object sender, KeyEventArgs e)
     {
-        if ((e.Key == Key.Enter || e.Key == Key.Return || e.Key == Key.Tab) &&
-            DataContext is InventarioViewModel vm)
-        {
-            if (e.Key == Key.Tab && string.IsNullOrWhiteSpace(vm.CodigoBarras))
-                return;
+        if (DataContext is not InventarioViewModel vm)
+            return;
 
-            e.Handled = true;
-            await vm.ProcesarCodigoEscaneadoInventarioAsync();
-        }
+        bool esEnter = e.Key == Key.Enter || e.Key == Key.Return;
+        bool esTab = e.Key == Key.Tab;
+        if (!vm.EsTerminadorValido(esEnter, esTab))
+            return;
+
+        if (esTab && string.IsNullOrWhiteSpace(vm.CodigoBarras))
+            return;
+
+        e.Handled = true;
+        await vm.ProcesarCodigoEscaneadoInventarioAsync();
     }
 }

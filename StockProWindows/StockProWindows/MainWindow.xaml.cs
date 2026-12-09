@@ -44,22 +44,59 @@ public partial class MainWindow : FluentWindow
         return IntPtr.Zero;
     }
 
+    private static bool EsCajaDeTextoDedicadaAEscaneo()
+    {
+        if (Keyboard.FocusedElement is not System.Windows.Controls.TextBox tb)
+            return false;
+
+        return tb.Name is "ScannerInputBox" or "CodigoBox";
+    }
+
     private void MainWindow_PreviewTextInput(object sender, TextCompositionEventArgs e)
     {
-        // Escucha global en toda la app cuando no se escribe manualmente en un TextBox
-        if (Keyboard.FocusedElement is not System.Windows.Controls.TextBox)
+        bool hayTextBoxEnfocado = Keyboard.FocusedElement is System.Windows.Controls.TextBox;
+
+        // Si el foco está en un TextBox NO destinado a escaneo (ej. buscador o efectivo recibido),
+        // interceptamos únicamente si el dispositivo físico reconocido/calibrado es un escáner.
+        if (hayTextBoxEnfocado)
         {
-            _scannerService.ProcesarTeclaHidGlobal(e.Text, esTerminador: false);
+            if (!EsCajaDeTextoDedicadaAEscaneo() && _scannerService.UltimaTeclaFueDeEscanerReconocido)
+            {
+                _scannerService.ProcesarTeclaHidGlobal(e.Text, esTerminador: false);
+                e.Handled = true;
+            }
+            return;
         }
+
+        _scannerService.ProcesarTeclaHidGlobal(e.Text, esTerminador: false);
     }
 
     private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (Keyboard.FocusedElement is not System.Windows.Controls.TextBox &&
-            (e.Key == Key.Return || e.Key == Key.Enter || e.Key == Key.Tab))
+        bool esEnter = e.Key == Key.Return || e.Key == Key.Enter;
+        bool esTab = e.Key == Key.Tab;
+
+        if (!esEnter && !esTab)
+            return;
+
+        if (!_scannerService.EsTerminadorConfigurado(esEnter, esTab))
         {
-            if (_scannerService.ProcesarTeclaHidGlobal(null, esTerminador: true))
-                e.Handled = true;
+            _scannerService.ProcesarTeclaHidGlobal(null, esTerminador: false);
+            return;
         }
+
+        bool hayTextBoxEnfocado = Keyboard.FocusedElement is System.Windows.Controls.TextBox;
+        if (hayTextBoxEnfocado)
+        {
+            if (!EsCajaDeTextoDedicadaAEscaneo() && _scannerService.UltimaTeclaFueDeEscanerReconocido)
+            {
+                if (_scannerService.ProcesarTeclaHidGlobal(null, esTerminador: true))
+                    e.Handled = true;
+            }
+            return;
+        }
+
+        if (_scannerService.ProcesarTeclaHidGlobal(null, esTerminador: true))
+            e.Handled = true;
     }
 }

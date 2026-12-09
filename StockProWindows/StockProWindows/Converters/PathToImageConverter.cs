@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Windows.Data;
 using System.Windows.Media.Imaging;
+using StockProWindows.Data;
 
 namespace StockProWindows.Converters;
 
@@ -14,11 +15,9 @@ public class PathToImageConverter : IValueConverter
 
         try
         {
-            var resolved = Path.IsPathRooted(path)
-                ? path
-                : Path.Combine(AppContext.BaseDirectory, path);
+            var resolved = AppStoragePaths.ResolverRutaImagen(path);
 
-            if (!File.Exists(resolved))
+            if (string.IsNullOrWhiteSpace(resolved) || !File.Exists(resolved))
                 return null;
 
             var bitmap = new BitmapImage();

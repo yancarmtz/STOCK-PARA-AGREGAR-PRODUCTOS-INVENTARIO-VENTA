@@ -24,6 +24,18 @@ public class MovimientoVenta
 
     public DateTime FechaHora { get; set; } = DateTime.Now;
 
+    [MaxLength(30)]
+    public string MetodoPago { get; set; } = "Efectivo";
+
+    [MaxLength(30)]
+    public string FolioVenta { get; set; } = string.Empty;
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal MontoRecibido { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal CambioEntregado { get; set; }
+
     [NotMapped]
     public decimal Subtotal => CantidadVendida * PrecioUnitario;
 }

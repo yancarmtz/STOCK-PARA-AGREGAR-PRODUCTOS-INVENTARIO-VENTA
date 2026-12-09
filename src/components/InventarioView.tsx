@@ -2,17 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ImagePlus,
-  Loader2,
   Pencil,
-  Search,
   Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
-import { BarcodeLookupResponse, Producto } from '../types/inventory';
-import { GRUPOS_CATEGORIAS, TODAS_LAS_CATEGORIAS, mapInternetCategory } from '../data/categories';
-import { generateInternalEan13 } from '../utils/barcode';
-import { playScannerBeep } from '../utils/barcode';
+import { Producto } from '../types/inventory';
+import { GRUPOS_CATEGORIAS, TODAS_LAS_CATEGORIAS } from '../data/categories';
+import { generateInternalEan13, playScannerBeep } from '../utils/barcode';
 import { ProductThumbnail } from './ProductThumbnail';
 import { WindowsScannerDetector } from './WindowsScannerDetector';
 
@@ -23,6 +20,8 @@ interface InventarioViewProps {
   onUpdateFoto?: (productId: number, rutaFoto: string | null) => void;
   externalScanEvent?: { code: string; seq: number } | null;
   onConsumeExternalScan?: () => void;
+  locatedProductEvent?: { productId: number; seq: number } | null;
+  onConsumeLocatedProduct?: () => void;
 }
 
 export function InventarioView({
@@ -32,9 +31,12 @@ export function InventarioView({
   onUpdateFoto,
   externalScanEvent,
   onConsumeExternalScan,
+  locatedProductEvent,
+  onConsumeLocatedProduct,
 }: InventarioViewProps) {
   const [editingId, setEditingId] = useState<number | undefined>(undefined);
   const [highlightedProductId, setHighlightedProductId] = useState<number | null>(null);
+  const [highlightMode, setHighlightMode] = useState<'duplicate' | 'locate' | null>(null);
   const [codigoBarras, setCodigoBarras] = useState('');
   const [nombre, setNombre] = useState('');
   const [categoria, setCategoria] = useState(TODAS_LAS_CATEGORIAS[0]);
@@ -47,7 +49,6 @@ export function InventarioView({
   const [stockMaximo, setStockMaximo] = useState('50');
   const [rutaFoto, setRutaFoto] = useState<string | null>(null);
 
-  const [buscandoInternet, setBuscandoInternet] = useState(false);
   const [estadoMsg, setEstadoMsg] = useState<string | null>(null);
   const [esError, setEsError] = useState(false);
 
@@ -58,9 +59,10 @@ export function InventarioView({
   const inputBurstCountRef = useRef<number>(0);
   const inputFlushTimerRef = useRef<number | null>(null);
 
-  const limpiarFormulario = (clearStatus = true) => {
+  const limpiarFormulario = useCallback((clearStatus = true) => {
     setEditingId(undefined);
     setHighlightedProductId(null);
+    setHighlightMode(null);
     setCodigoBarras('');
     setNombre('');
     setCategoria(TODAS_LAS_CATEGORIAS[0]);
@@ -76,11 +78,12 @@ export function InventarioView({
       setEstadoMsg(null);
       setEsError(false);
     }
-  };
+  }, []);
 
   const cargarParaEditar = (prod: Producto) => {
     setEditingId(prod.id);
     setHighlightedProductId(null);
+    setHighlightMode(null);
     setCodigoBarras(prod.codigoBarras);
     setNombre(prod.nombre);
     if (TODAS_LAS_CATEGORIAS.includes(prod.categoria)) {
@@ -105,8 +108,8 @@ export function InventarioView({
     }, 30);
   };
 
-  const buscarEnInternet = useCallback(
-    async (codeOverride?: string) => {
+  const verificarCodigoLocal = useCallback(
+    (codeOverride?: string) => {
       const code = (codeOverride ?? codigoBarras).trim();
       if (!code) {
         setEstadoMsg('Ingresa o escanea un código de barras primero.');
@@ -120,6 +123,7 @@ export function InventarioView({
           playScannerBeep();
           setCodigoBarras(existente.codigoBarras);
           setHighlightedProductId(existente.id);
+          setHighlightMode('duplicate');
           setEstadoMsg(
             `El producto "${existente.nombre}" (código ${existente.codigoBarras}) ya está registrado. Se marcó con un recuadro en el Catálogo Local.`
           );
@@ -134,6 +138,7 @@ export function InventarioView({
         }
         if (existente.id !== editingId) {
           setHighlightedProductId(null);
+          setHighlightMode(null);
           setEstadoMsg(`Otro producto ("${existente.nombre}") ya utiliza el código ${code}.`);
           setEsError(true);
           return;
@@ -141,48 +146,32 @@ export function InventarioView({
       }
 
       setHighlightedProductId(null);
+      setHighlightMode(null);
       setCodigoBarras(code);
-      setBuscandoInternet(true);
       setEsError(false);
-      setEstadoMsg('Código nuevo. Consultando UPCitemdb y OpenFoodFacts...');
-
-      try {
-        const res = await fetch(`/api/barcode-lookup/${encodeURIComponent(code)}`);
-        const data = (await res.json()) as BarcodeLookupResponse;
-        if (data.found) {
-          setNombre(data.nombre);
-          setCategoria(mapInternetCategory(data.categoria));
-          setUsarCategoriaPersonalizada(false);
-          if (data.imageDataUrl) {
-            setRutaFoto(data.imageDataUrl);
-          }
-          setEstadoMsg(`Encontrado en ${data.source}. Completa precios en MXN y guarda.`);
-          setEsError(false);
-        } else {
-          setEstadoMsg('Producto nuevo no encontrado en internet, ingrésalo manualmente.');
-          setEsError(true);
-        }
-      } catch {
-        setEstadoMsg('Producto nuevo no encontrado en internet, ingrésalo manualmente.');
-        setEsError(true);
-      } finally {
-        setBuscandoInternet(false);
-      }
+      setEstadoMsg(`Código nuevo '${code}' listo. Completa nombre, precios en MXN y guarda.`);
+      window.setTimeout(() => nombreInputRef.current?.focus({ preventScroll: true }), 20);
     },
     [codigoBarras, productos, editingId]
   );
 
-  const buscarEnInternetRef = useRef(buscarEnInternet);
+  const verificarCodigoLocalRef = useRef(verificarCodigoLocal);
   useEffect(() => {
-    buscarEnInternetRef.current = buscarEnInternet;
-  }, [buscarEnInternet]);
+    verificarCodigoLocalRef.current = verificarCodigoLocal;
+  }, [verificarCodigoLocal]);
 
   const onConsumeExternalScanRef = useRef(onConsumeExternalScan);
   useEffect(() => {
     onConsumeExternalScanRef.current = onConsumeExternalScan;
   }, [onConsumeExternalScan]);
 
+  const onConsumeLocatedProductRef = useRef(onConsumeLocatedProduct);
+  useEffect(() => {
+    onConsumeLocatedProductRef.current = onConsumeLocatedProduct;
+  }, [onConsumeLocatedProduct]);
+
   const lastHandledScanSeqRef = useRef<number>(0);
+  const lastHandledLocateSeqRef = useRef<number>(0);
 
   useEffect(() => {
     if (!externalScanEvent?.code) return;
@@ -190,8 +179,25 @@ export function InventarioView({
     lastHandledScanSeqRef.current = externalScanEvent.seq;
     const code = externalScanEvent.code;
     onConsumeExternalScanRef.current?.();
-    buscarEnInternetRef.current(code);
+    verificarCodigoLocalRef.current(code);
   }, [externalScanEvent]);
+
+  useEffect(() => {
+    if (!locatedProductEvent) return;
+    if (locatedProductEvent.seq === lastHandledLocateSeqRef.current) return;
+    lastHandledLocateSeqRef.current = locatedProductEvent.seq;
+    const targetId = locatedProductEvent.productId;
+    onConsumeLocatedProductRef.current?.();
+    limpiarFormulario(true);
+    setHighlightedProductId(targetId);
+    setHighlightMode('locate');
+    window.setTimeout(() => {
+      rowRefs.current.get(targetId)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    }, 60);
+  }, [locatedProductEvent, limpiarFormulario]);
 
   useEffect(() => {
     return () => {
@@ -204,6 +210,7 @@ export function InventarioView({
   const handleGenerarCodigoInterno = () => {
     const code = generateInternalEan13();
     setHighlightedProductId(null);
+    setHighlightMode(null);
     setCodigoBarras(code);
     setEstadoMsg(`Código interno EAN-13 generado: ${code}`);
     setEsError(false);
@@ -292,11 +299,11 @@ export function InventarioView({
   }, [productos]);
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+    <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)] gap-3 items-start">
       {/* Formulario de Registro / Edición + Autocompletado */}
       <div
         ref={formCardRef}
-        className={`xl:col-span-5 scroll-mt-4 bg-white rounded-lg p-6 transition-shadow ${
+        className={`scroll-mt-4 bg-white rounded-lg p-5 transition-shadow ${
           editingId !== undefined
             ? 'border border-[#0F6CBD] ring-2 ring-[#0F6CBD]/20'
             : 'border border-slate-200'
@@ -330,6 +337,7 @@ export function InventarioView({
                 setCodigoBarras(nextVal);
                 if (highlightedProductId !== null) {
                   setHighlightedProductId(null);
+                  setHighlightMode(null);
                   if (!esError && estadoMsg?.includes('ya está registrado')) {
                     setEstadoMsg(null);
                   }
@@ -356,7 +364,7 @@ export function InventarioView({
                   inputFlushTimerRef.current = window.setTimeout(() => {
                     inputFlushTimerRef.current = null;
                     inputBurstCountRef.current = 0;
-                    buscarEnInternet(captured);
+                    verificarCodigoLocal(captured);
                   }, 150);
                 }
               }}
@@ -368,35 +376,20 @@ export function InventarioView({
                     inputFlushTimerRef.current = null;
                   }
                   inputBurstCountRef.current = 0;
-                  buscarEnInternet();
+                  verificarCodigoLocal();
                 }
               }}
               placeholder="Escanea con tu lector o escribe el código (ej. 3017620422003)"
               className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
             />
-            <div className="grid grid-cols-2 gap-2 mt-2">
-              <button
-                type="button"
-                onClick={() => buscarEnInternet()}
-                disabled={buscandoInternet}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-[#0F6CBD] hover:bg-[#0c5aa1] rounded-md transition-colors disabled:opacity-60"
-              >
-                {buscandoInternet ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Search className="w-3.5 h-3.5" />
-                )}
-                Buscar en Internet
-              </button>
-              <button
-                type="button"
-                onClick={handleGenerarCodigoInterno}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md transition-colors"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                Generar código interno
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={handleGenerarCodigoInterno}
+              className="mt-2 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md transition-colors"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              Generar código interno
+            </button>
           </div>
 
           <div className="space-y-3">
@@ -452,7 +445,7 @@ export function InventarioView({
           </div>
 
           <div className="space-y-2.5">
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div className="grid grid-cols-2 gap-2.5">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">Costo (MXN)</label>
                 <input
@@ -475,6 +468,8 @@ export function InventarioView({
                   className="w-full px-3 py-2 text-sm tabular-nums border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
                 />
               </div>
+            </div>
+            <div className="grid grid-cols-3 gap-2.5">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">Stock Inicial</label>
                 <input
@@ -559,7 +554,7 @@ export function InventarioView({
                 listenGlobalHid={false}
                 onBarcodeDetected={(code) => {
                   setCodigoBarras(code);
-                  buscarEnInternet(code);
+                  verificarCodigoLocal(code);
                 }}
               />
             </div>
@@ -598,15 +593,15 @@ export function InventarioView({
       </div>
 
       {/* Catálogo Local */}
-      <div className="xl:col-span-7 bg-white border border-slate-200 rounded-lg overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0 bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <div className="px-4 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-bold text-slate-900">Catálogo Local (MXN)</h2>
             <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
               {productos.length} productos registrados
             </p>
           </div>
-          <div className="flex items-center gap-4 text-xs">
+          <div className="flex items-center gap-3 text-xs">
             <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
               <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block" />
               En existencia
@@ -622,12 +617,12 @@ export function InventarioView({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
-                <th className="py-3 px-4 w-14">Foto</th>
-                <th className="py-3 px-4">Código / Producto</th>
-                <th className="py-3 px-4 text-right">Costo (MXN)</th>
-                <th className="py-3 px-4 text-right">Venta (MXN)</th>
-                <th className="py-3 px-4 text-right">Stock</th>
-                <th className="py-3 px-4 text-right">Acciones</th>
+                <th className="py-2.5 px-2.5 w-12">Foto</th>
+                <th className="py-2.5 px-2.5">Código / Producto</th>
+                <th className="py-2.5 px-2.5 text-right whitespace-nowrap">Costo (MXN)</th>
+                <th className="py-2.5 px-2.5 text-right whitespace-nowrap">Venta (MXN)</th>
+                <th className="py-2.5 px-2.5 text-right whitespace-nowrap">Stock</th>
+                <th className="py-2.5 px-2.5 text-right whitespace-nowrap">Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 text-sm">
@@ -650,7 +645,7 @@ export function InventarioView({
                           : 'bg-emerald-50/55 hover:bg-emerald-100/60 border-l-4 border-l-emerald-500 transition-colors'
                     }
                   >
-                    <td className="py-2.5 px-4 align-middle">
+                    <td className="py-2.5 px-2.5 align-middle">
                       <label
                         className="group relative inline-flex cursor-pointer"
                         title="Haz clic para agregar o cambiar la imagen de este producto"
@@ -667,10 +662,10 @@ export function InventarioView({
                         />
                       </label>
                     </td>
-                    <td className="py-2.5 px-4 align-middle">
+                    <td className="py-2.5 px-2.5 align-middle">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-[15px] text-slate-900">{prod.nombre}</span>
-                        {isHighlighted && (
+                        {isHighlighted && highlightMode === 'duplicate' && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold bg-[#0F6CBD] text-white rounded">
                             <CheckCircle2 className="w-3 h-3" />
                             Ya registrado
@@ -693,23 +688,23 @@ export function InventarioView({
                         </span>
                       </div>
                     </td>
-                    <td className="py-2.5 px-4 align-middle text-right tabular-nums text-slate-600">
+                    <td className="py-2.5 px-2.5 align-middle text-right tabular-nums text-slate-600 whitespace-nowrap">
                       ${prod.precioCosto.toFixed(2)}
                     </td>
-                    <td className="py-2.5 px-4 align-middle text-right tabular-nums font-medium text-slate-900">
+                    <td className="py-2.5 px-2.5 align-middle text-right tabular-nums font-medium text-slate-900 whitespace-nowrap">
                       ${prod.precioVenta.toFixed(2)}
                     </td>
                     <td
-                      className={`py-2.5 px-4 align-middle text-right tabular-nums font-bold ${
+                      className={`py-2.5 px-2.5 align-middle text-right tabular-nums font-bold whitespace-nowrap ${
                         isLow ? 'text-red-700' : 'text-emerald-700'
                       }`}
                     >
                       <div className="text-base leading-tight">{prod.stockActual}</div>
-                      <div className="text-xs font-normal text-slate-500">
+                      <div className="text-xs font-normal text-slate-500 whitespace-nowrap">
                         Mín {prod.stockMinimo} · Máx {prod.stockMaximo}
                       </div>
                     </td>
-                    <td className="py-2.5 px-4 align-middle text-right">
+                    <td className="py-2.5 px-2.5 align-middle text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1">
                         <button
                           type="button"

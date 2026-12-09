@@ -179,7 +179,7 @@ public class ExcelExportService : IExcelExportService
                 var wsProd = workbook.Worksheets.Add(nombrePestana);
 
                 wsProd.Cell(1, 1).Value = "FICHA DE PRODUCTO E HISTORIAL DE VENTAS (MXN)";
-                wsProd.Range(1, 1, 1, 4).Merge().Style
+                wsProd.Range(1, 1, 1, 5).Merge().Style
                     .Font.SetBold(true)
                     .Font.SetFontSize(12)
                     .Font.SetFontColor(XLColor.White)
@@ -199,7 +199,7 @@ public class ExcelExportService : IExcelExportService
                 wsProd.Range(2, 1, 5, 2).Style.Border.SetOutsideBorder(XLBorderStyleValues.Thin);
 
                 int headerRow = 7;
-                string[] histHeaders = ["Fecha / Hora", "Cantidad Vendida", "Precio Unitario (MXN)", "Subtotal (MXN)"];
+                string[] histHeaders = ["Fecha / Hora", "Cantidad Vendida", "Precio Unitario (MXN)", "Subtotal (MXN)", "Método de Pago"];
                 for (int c = 0; c < histHeaders.Length; c++)
                 {
                     var cell = wsProd.Cell(headerRow, c + 1);
@@ -207,7 +207,7 @@ public class ExcelExportService : IExcelExportService
                     cell.Style.Font.SetBold(true)
                         .Font.SetFontColor(XLColor.White)
                         .Fill.SetBackgroundColor(XLColor.FromHtml("#1E293B"))
-                        .Alignment.SetHorizontal(c >= 1 ? XLAlignmentHorizontalValues.Right : XLAlignmentHorizontalValues.Left);
+                        .Alignment.SetHorizontal(c >= 1 && c <= 3 ? XLAlignmentHorizontalValues.Right : XLAlignmentHorizontalValues.Left);
                 }
 
                 var movimientos = prod.Movimientos.OrderBy(m => m.FechaHora).ToList();
@@ -216,7 +216,7 @@ public class ExcelExportService : IExcelExportService
                 if (movimientos.Count == 0)
                 {
                     wsProd.Cell(mRow, 1).Value = "Sin ventas registradas aún";
-                    wsProd.Range(mRow, 1, mRow, 4).Merge().Style.Font.SetItalic(true).Font.SetFontColor(XLColor.Gray);
+                    wsProd.Range(mRow, 1, mRow, 5).Merge().Style.Font.SetItalic(true).Font.SetFontColor(XLColor.Gray);
                 }
                 else
                 {
@@ -226,11 +226,14 @@ public class ExcelExportService : IExcelExportService
                         wsProd.Cell(mRow, 2).Value = mov.CantidadVendida;
                         wsProd.Cell(mRow, 3).Value = mov.PrecioUnitario;
                         wsProd.Cell(mRow, 4).FormulaA1 = $"=B{mRow}*C{mRow}";
+                        wsProd.Cell(mRow, 5).Value = string.Equals(mov.MetodoPago, "Tarjeta", StringComparison.OrdinalIgnoreCase)
+                            ? "Tarjeta"
+                            : "Efectivo";
 
                         wsProd.Cell(mRow, 2).Style.NumberFormat.Format = "#,##0";
                         wsProd.Cell(mRow, 3).Style.NumberFormat.Format = "$#,##0.00 \"MXN\"";
                         wsProd.Cell(mRow, 4).Style.NumberFormat.Format = "$#,##0.00 \"MXN\"";
-                        wsProd.Range(mRow, 1, mRow, 4).Style.Border.SetBottomBorder(XLBorderStyleValues.Hair);
+                        wsProd.Range(mRow, 1, mRow, 5).Style.Border.SetBottomBorder(XLBorderStyleValues.Hair);
                         mRow++;
                     }
 
@@ -240,7 +243,7 @@ public class ExcelExportService : IExcelExportService
                     wsProd.Cell(mRow, 4).FormulaA1 = $"=SUM(D{headerRow + 1}:D{lastMovRow})";
                     wsProd.Cell(mRow, 2).Style.NumberFormat.Format = "#,##0";
                     wsProd.Cell(mRow, 4).Style.NumberFormat.Format = "$#,##0.00 \"MXN\"";
-                    wsProd.Range(mRow, 1, mRow, 4).Style
+                    wsProd.Range(mRow, 1, mRow, 5).Style
                         .Font.SetBold(true)
                         .Fill.SetBackgroundColor(XLColor.FromHtml("#E2E8F0"));
                 }
@@ -260,7 +263,11 @@ public class ExcelExportService : IExcelExportService
                 "Cantidad Vendida",
                 "Precio Unitario (MXN)",
                 "Ganancia (MXN)",
-                "Fecha ISO"
+                "Fecha ISO",
+                "Método de Pago",
+                "Folio Venta",
+                "Recibido (MXN)",
+                "Cambio (MXN)"
             ];
             for (int c = 0; c < movHeaders.Length; c++)
             {
@@ -274,6 +281,7 @@ public class ExcelExportService : IExcelExportService
             int rMov = 2;
             foreach (var mov in todosMovimientos)
             {
+                decimal subtotal = mov.CantidadVendida * mov.PrecioUnitario;
                 wsMovs.Cell(rMov, 1).Value = mov.Id;
                 wsMovs.Cell(rMov, 2).Value = mov.Producto?.CodigoBarras ?? string.Empty;
                 wsMovs.Cell(rMov, 2).Style.NumberFormat.Format = "@";
@@ -282,8 +290,14 @@ public class ExcelExportService : IExcelExportService
                 wsMovs.Cell(rMov, 5).Value = mov.PrecioUnitario;
                 wsMovs.Cell(rMov, 6).Value = mov.Ganancia;
                 wsMovs.Cell(rMov, 7).Value = mov.FechaHora.ToString("o");
+                wsMovs.Cell(rMov, 8).Value = string.IsNullOrWhiteSpace(mov.MetodoPago) ? "Efectivo" : mov.MetodoPago;
+                wsMovs.Cell(rMov, 9).Value = string.IsNullOrWhiteSpace(mov.FolioVenta) ? $"V-{mov.Id:D5}" : mov.FolioVenta;
+                wsMovs.Cell(rMov, 10).Value = mov.MontoRecibido > 0m ? mov.MontoRecibido : subtotal;
+                wsMovs.Cell(rMov, 11).Value = mov.CambioEntregado;
                 wsMovs.Cell(rMov, 5).Style.NumberFormat.Format = "$#,##0.00 \"MXN\"";
                 wsMovs.Cell(rMov, 6).Style.NumberFormat.Format = "$#,##0.00 \"MXN\"";
+                wsMovs.Cell(rMov, 10).Style.NumberFormat.Format = "$#,##0.00 \"MXN\"";
+                wsMovs.Cell(rMov, 11).Style.NumberFormat.Format = "$#,##0.00 \"MXN\"";
                 rMov++;
             }
             wsMovs.Columns().AdjustToContents();
@@ -445,6 +459,10 @@ public class ExcelExportService : IExcelExportService
                 decimal? precioUnit = LeerDecimalCelda(wsMovs.Cell(r, 5));
                 decimal? ganancia = LeerDecimalCelda(wsMovs.Cell(r, 6));
                 string fechaRaw = wsMovs.Cell(r, 7).GetString().Trim();
+                string metodoRaw = Normalizar(wsMovs.Cell(r, 8).GetString());
+                string folioRaw = wsMovs.Cell(r, 9).GetString().Trim();
+                decimal? recibidoCell = LeerDecimalCelda(wsMovs.Cell(r, 10));
+                decimal? cambioCell = LeerDecimalCelda(wsMovs.Cell(r, 11));
 
                 if (string.IsNullOrEmpty(codigo) || !cant.HasValue || cant.Value <= 0 || !precioUnit.HasValue)
                     continue;
@@ -463,13 +481,28 @@ public class ExcelExportService : IExcelExportService
 
                 if (!yaExiste)
                 {
+                    decimal subtotal = cantInt * precioUnit.Value;
+                    string metodoFinal = metodoRaw.Contains("tarjeta") ? "Tarjeta" : "Efectivo";
+                    decimal montoRecibidoFinal = metodoFinal == "Tarjeta"
+                        ? subtotal
+                        : (recibidoCell.HasValue && recibidoCell.Value >= subtotal ? recibidoCell.Value : subtotal);
+                    decimal cambioFinal = metodoFinal == "Tarjeta"
+                        ? 0m
+                        : (cambioCell.HasValue && cambioCell.Value >= 0m
+                            ? cambioCell.Value
+                            : Math.Max(0m, montoRecibidoFinal - subtotal));
+
                     _db.MovimientosVenta.Add(new MovimientoVenta
                     {
                         ProductoId = prod.Id,
                         CantidadVendida = cantInt,
                         PrecioUnitario = precioUnit.Value,
                         Ganancia = ganancia ?? (precioUnit.Value - prod.PrecioCosto) * cantInt,
-                        FechaHora = fecha
+                        FechaHora = fecha,
+                        MetodoPago = metodoFinal,
+                        FolioVenta = string.IsNullOrWhiteSpace(folioRaw) ? string.Empty : folioRaw,
+                        MontoRecibido = montoRecibidoFinal,
+                        CambioEntregado = cambioFinal
                     });
                     movimientosImportados++;
                 }

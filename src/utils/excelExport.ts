@@ -211,12 +211,12 @@ export async function exportInventoryToExcel(
 
     const histHeaderRowIdx = 7;
     const histHeader = wsProd.getRow(histHeaderRowIdx);
-    ['Fecha / Hora', 'Cantidad Vendida', 'Precio Unitario (MXN)', 'Subtotal (MXN)'].forEach((h, idx) => {
+    ['Fecha / Hora', 'Cantidad Vendida', 'Precio Unitario (MXN)', 'Subtotal (MXN)', 'Método de Pago'].forEach((h, idx) => {
       const cell = histHeader.getCell(idx + 1);
       cell.value = h;
       cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
       cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
-      cell.alignment = { horizontal: idx >= 1 ? 'right' : 'left' };
+      cell.alignment = { horizontal: idx >= 1 && idx <= 3 ? 'right' : 'left' };
     });
 
     const prodMovs = movimientos
@@ -225,7 +225,7 @@ export async function exportInventoryToExcel(
 
     let mRow = histHeaderRowIdx + 1;
     if (prodMovs.length === 0) {
-      wsProd.mergeCells(mRow, 1, mRow, 4);
+      wsProd.mergeCells(mRow, 1, mRow, 5);
       const emptyCell = wsProd.getCell(mRow, 1);
       emptyCell.value = 'Sin ventas registradas aún';
       emptyCell.font = { italic: true, color: { argb: 'FF64748B' } };
@@ -236,6 +236,7 @@ export async function exportInventoryToExcel(
         row.getCell(2).value = mov.cantidadVendida;
         row.getCell(3).value = mov.precioUnitario;
         row.getCell(4).value = { formula: `B${mRow}*C${mRow}` };
+        row.getCell(5).value = mov.metodoPago === 'Tarjeta' ? 'Tarjeta' : 'Efectivo';
 
         row.getCell(2).numFmt = '#,##0';
         row.getCell(3).numFmt = '$#,##0.00 "MXN"';
@@ -251,7 +252,7 @@ export async function exportInventoryToExcel(
       totRow.getCell(2).numFmt = '#,##0';
       totRow.getCell(4).numFmt = '$#,##0.00 "MXN"';
 
-      for (let c = 1; c <= 4; c++) {
+      for (let c = 1; c <= 5; c++) {
         totRow.getCell(c).font = { bold: true };
         totRow.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
       }
@@ -262,6 +263,7 @@ export async function exportInventoryToExcel(
       { width: 28 },
       { width: 18 },
       { width: 18 },
+      { width: 16 },
     ];
   }
 
@@ -279,6 +281,10 @@ export async function exportInventoryToExcel(
     'Precio Unitario (MXN)',
     'Ganancia (MXN)',
     'Fecha ISO',
+    'Método de Pago',
+    'Folio Venta',
+    'Recibido (MXN)',
+    'Cambio (MXN)',
   ];
   const movHeaderRow = wsMovs.getRow(1);
   movHeaders.forEach((h, idx) => {
@@ -293,6 +299,7 @@ export async function exportInventoryToExcel(
   );
   sortedMovs.forEach((m, idx) => {
     const prod = prodById.get(m.productoId);
+    const subtotal = m.cantidadVendida * m.precioUnitario;
     const r = wsMovs.getRow(idx + 2);
     r.values = [
       m.id,
@@ -302,10 +309,16 @@ export async function exportInventoryToExcel(
       m.precioUnitario,
       m.ganancia,
       m.fechaHora,
+      m.metodoPago === 'Tarjeta' ? 'Tarjeta' : 'Efectivo',
+      m.folioVenta ?? `V-${String(m.id).padStart(5, '0')}`,
+      m.montoRecibido ?? subtotal,
+      m.cambioEntregado ?? 0,
     ];
     r.getCell(2).numFmt = '@';
     r.getCell(5).numFmt = '$#,##0.00 "MXN"';
     r.getCell(6).numFmt = '$#,##0.00 "MXN"';
+    r.getCell(10).numFmt = '$#,##0.00 "MXN"';
+    r.getCell(11).numFmt = '$#,##0.00 "MXN"';
   });
   wsMovs.columns = [
     { width: 14 },
@@ -315,6 +328,10 @@ export async function exportInventoryToExcel(
     { width: 20 },
     { width: 18 },
     { width: 28 },
+    { width: 16 },
+    { width: 14 },
+    { width: 18 },
+    { width: 16 },
   ];
 
   const buffer = await workbook.xlsx.writeBuffer();
@@ -548,6 +565,10 @@ export async function importInventoryFromExcel(
       const precioUnit = extractCellNumber(row.getCell(5));
       const ganancia = extractCellNumber(row.getCell(6));
       const fechaIsoRaw = extractCellText(row.getCell(7));
+      const metodoRaw = normalizeText(extractCellText(row.getCell(8)));
+      const folioRaw = extractCellText(row.getCell(9));
+      const recibidoNum = extractCellNumber(row.getCell(10));
+      const cambioNum = extractCellNumber(row.getCell(11));
 
       if (!codigo || cantidad === null || cantidad <= 0 || precioUnit === null) continue;
       const prod = prodByCode.get(codigo);
@@ -566,13 +587,19 @@ export async function importInventoryFromExcel(
       );
 
       if (!yaExiste) {
+        const metodoPago = metodoRaw.includes('tarjeta') ? 'Tarjeta' : 'Efectivo';
+        const movId = nextMovId++;
         nextMovimientos.push({
-          id: nextMovId++,
+          id: movId,
           productoId: prod.id,
           cantidadVendida: Math.round(cantidad),
           precioUnitario: precioUnit,
           ganancia: ganancia ?? (precioUnit - prod.precioCosto) * Math.round(cantidad),
           fechaHora: fechaIso,
+          metodoPago,
+          folioVenta: folioRaw || `V-${String(movId).padStart(5, '0')}`,
+          montoRecibido: recibidoNum ?? precioUnit * Math.round(cantidad),
+          cambioEntregado: cambioNum ?? 0,
         });
         movimientosImportados++;
       }

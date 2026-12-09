@@ -8,7 +8,6 @@ import {
   HelpCircle,
   Home,
   Package,
-  ScanBarcode,
   Search,
   ShieldCheck,
 } from 'lucide-react';
@@ -21,7 +20,6 @@ interface AyudaViewProps {
 
 type TopicId =
   | 'todas'
-  | 'escaner'
   | 'inicio'
   | 'inventario'
   | 'pos'
@@ -48,44 +46,8 @@ interface GuiaSeccion {
 
 const SECCIONES_GUIA: GuiaSeccion[] = [
   {
-    id: 'escaner',
-    numero: '01',
-    titulo: 'Escáner Rápido (Barra Superior)',
-    resumen:
-      'Sirve para cobrar o registrar un producto al instante desde cualquier pantalla sin cambiar de pestaña.',
-    icon: ScanBarcode,
-    destino: 'pos',
-    destinoLabel: 'Probar en Punto de Venta',
-    pasos: [
-      {
-        titulo: 'Conecta tu lector USB o Bluetooth',
-        detalle:
-          'Enchufa tu pistola de código de barras a la computadora. No necesitas instalar drivers raros: funciona como un teclado rápido.',
-      },
-      {
-        titulo: 'Apunta y presiona el gatillo',
-        detalle:
-          'En cualquier pantalla puedes disparar el lector directo (sin dar clic en "Escanear"), o escribir el código y presionar Enter.',
-      },
-      {
-        titulo: 'Si el producto ya existe',
-        detalle:
-          'Se abre la ventana de Cobro Rápido para venderlo al instante (o se suma directo al carrito si desmarcaste "Pantalla al escanear").',
-      },
-      {
-        titulo: 'Si el producto es nuevo',
-        detalle:
-          'Aparece la ventana para buscar su nombre y foto en internet o escribirlos manualmente y guardarlo sin perder tiempo.',
-      },
-    ],
-    ejemplo:
-      'Imagina que estás viendo tus ganancias en Inicio y llega un cliente con un paquete de servilletas. Solo pasas el lector por el código 7502234100812: el sistema pita, abre el cobro rápido, confirmas 1 pieza y listo.',
-    consejo:
-      'Si estás dentro de la pantalla Inventario, el escáner detecta si el producto ya está dado de alta para que no lo registres dos veces.',
-  },
-  {
     id: 'inicio',
-    numero: '02',
+    numero: '01',
     titulo: 'Inicio (Resumen del Negocio y Corte)',
     resumen:
       'Es tu tablero principal: muestra cuánto vendiste hoy, cuánto llevas en el mes, qué te falta surtir y tu ganancia real.',
@@ -109,19 +71,19 @@ const SECCIONES_GUIA: GuiaSeccion[] = [
           'Verde significa "En existencia" (hay suficiente). Rojo significa "Stock bajo" (llegó o bajó del mínimo que tú configuraste).',
       },
       {
-        titulo: 'Consulta el "Corte de Ventas"',
+        titulo: 'Consulta el "Corte de Ventas" o localiza en Inventario',
         detalle:
-          'Cambia a la pestaña Corte de Ventas y elige Hoy, Este Mes o Todo para revisar cada venta realizada con fecha, hora y ganancia.',
+          'Haz clic sobre cualquier producto de "Inventario Actual" para marcarlo con un marco azul y abrirlo en Inventario, o cambia a Corte de Ventas para revisar cada venta.',
       },
     ],
     ejemplo:
       'Al cerrar tu tienda en la noche, entras a Inicio → Corte de Ventas → Hoy. Ahí ves que vendiste $850.00 MXN y que tu ganancia limpia (ya quitando lo que te costó la mercancía) fue de $310.00 MXN.',
     consejo:
-      'Marca la casilla "Solo stock bajo" antes de ir a surtir con tu proveedor para sacar rápido la lista de lo que te hace falta.',
+      'Haz clic en cualquier producto desde Inicio para marcarlo con un marco azul y ubicarlo enseguida dentro de Inventario.',
   },
   {
     id: 'inventario',
-    numero: '03',
+    numero: '02',
     titulo: 'Inventario (Registrar, Editar y Catálogo A–Z)',
     resumen:
       'Aquí das de alta productos nuevos, cambias precios o existencias, agregas fotos y revisas tu catálogo ordenado de la A a la Z.',
@@ -132,12 +94,12 @@ const SECCIONES_GUIA: GuiaSeccion[] = [
       {
         titulo: 'Registra un producto nuevo',
         detalle:
-          'Escanea o escribe el código de barras. Si tienes internet, presiona "Buscar en Internet" para llenar nombre, categoría y foto automáticamente. Si el producto no tiene código (como bolsas a granel), presiona "Generar código interno".',
+          'Escanea o escribe el código de barras y captura nombre, categoría, precios y existencias 100% sin internet. Si el producto no tiene código (como bolsas a granel), presiona "Generar código interno".',
       },
       {
-        titulo: 'Qué pasa si el código buscado ya existe',
+        titulo: 'Qué pasa si el código escaneado ya existe',
         detalle:
-          'Solo cuando buscas o escaneas un código que ya está registrado, el sistema pita, baja a esa fila en el Catálogo Local, la marca con un recuadro azul y muestra la etiqueta "Ya registrado" más el aviso abajo. Si presionas "Limpiar" o cambias el código, la marca desaparece.',
+          'Solo cuando escaneas un código que ya está registrado, el sistema pita, baja a esa fila en el Catálogo Local, la marca con un recuadro azul y muestra la etiqueta "Ya registrado" más el aviso abajo. Si presionas "Limpiar" o cambias el código, la marca desaparece.',
       },
       {
         titulo: 'Coloca precios y límites de stock',
@@ -147,7 +109,7 @@ const SECCIONES_GUIA: GuiaSeccion[] = [
       {
         titulo: 'Agrega o cambia fotografía',
         detalle:
-          'Haz clic en el cuadro "Agregar imagen" del formulario o directamente sobre la miniatura de cualquier fila en el Catálogo Local para subir una foto desde tu PC.',
+          'Haz clic en el cuadro de foto o en "Cargar / Cambiar foto" (o directamente sobre la miniatura de cualquier fila en el Catálogo Local) para subir una foto desde tu PC.',
       },
       {
         titulo: 'Edita un producto existente con el lápiz',
@@ -167,7 +129,7 @@ const SECCIONES_GUIA: GuiaSeccion[] = [
   },
   {
     id: 'pos',
-    numero: '04',
+    numero: '03',
     titulo: 'Punto de Venta (Cobrar y Reabastecer)',
     resumen:
       'Es tu caja registradora: arma cuentas de varios productos, calcula el cambio exacto en pesos (MXN) y descuenta el stock al instante.',
@@ -203,7 +165,7 @@ const SECCIONES_GUIA: GuiaSeccion[] = [
   },
   {
     id: 'reportes',
-    numero: '05',
+    numero: '04',
     titulo: 'Reportes Excel y Respaldos (.xlsx)',
     resumen:
       'Descarga toda tu tienda en un archivo Excel real, edita muchos productos rápido en tu computadora y vuelve a subir el archivo para actualizar todo.',
@@ -234,16 +196,16 @@ const SECCIONES_GUIA: GuiaSeccion[] = [
   },
   {
     id: 'sistema',
-    numero: '06',
+    numero: '05',
     titulo: 'Pantalla de Inicio Seguro y Versión Windows (.exe)',
     resumen:
-      'Al abrir el sistema se revisa que todo esté sano en 5 segundos sin cambiar tus cantidades, y en la vista web puedes descargar el proyecto para Windows.',
+      'Al abrir el sistema se valida rápidamente que todo esté sano sin cambiar tus cantidades, y en la vista web puedes descargar el proyecto para Windows.',
     icon: ShieldCheck,
     destino: 'dotnet',
     destinoLabel: 'Ver Proyecto .NET 8 WPF',
     pasos: [
       {
-        titulo: 'Revisión automática de 5 segundos al abrir',
+        titulo: 'Revisión automática rápida al abrir',
         detalle:
           'Cada vez que arranca StockPro Windows, revisa en modo solo lectura que la base de datos, los códigos, los precios y todas las pantallas carguen bien. Nunca borra ni cambia tus existencias.',
       },
@@ -254,7 +216,7 @@ const SECCIONES_GUIA: GuiaSeccion[] = [
       },
     ],
     ejemplo:
-      'Si ayer cerraste la computadora rápido, al abrir StockPro hoy la pantalla de carga verifica durante 5 segundos que tus productos, ventas e inventario estén íntegros antes de mostrarte el menú.',
+      'Si ayer cerraste la computadora rápido, al abrir StockPro hoy la pantalla de carga verifica rápidamente que tus productos, ventas e inventario estén íntegros antes de mostrarte el menú.',
     consejo:
       'Cuando compiles tu archivo .exe final en Windows, el programa funciona 100% sin internet guardando todo en su base de datos local SQLite.',
   },
@@ -262,7 +224,7 @@ const SECCIONES_GUIA: GuiaSeccion[] = [
 
 const PREGUNTAS_FRECUENTES = [
   {
-    pregunta: '¿La pantalla de carga de 5 segundos modifica mis precios o cantidades?',
+    pregunta: '¿La pantalla de carga modifica mis precios o cantidades?',
     respuesta:
       'No. Únicamente revisa en modo lectura que los registros, la base de datos, los escáneres y las pantallas funcionen bien antes de abrir el sistema.',
   },
@@ -285,7 +247,6 @@ const PREGUNTAS_FRECUENTES = [
 
 const FILTROS_TEMAS: { id: TopicId; label: string }[] = [
   { id: 'todas', label: 'Todo el manual' },
-  { id: 'escaner', label: 'Escáner Rápido' },
   { id: 'inicio', label: 'Inicio' },
   { id: 'inventario', label: 'Inventario' },
   { id: 'pos', label: 'Punto de Venta' },
