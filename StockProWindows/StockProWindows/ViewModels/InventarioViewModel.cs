@@ -97,15 +97,62 @@ public partial class InventarioViewModel : ObservableObject
         EsErrorEstado = false;
     }
 
+    private List<Producto> _todosLosProductos = [];
+
+    [ObservableProperty]
+    private string textoBusqueda = string.Empty;
+
+    [ObservableProperty]
+    private string filtroEstado = "Todos";
+
+    partial void OnTextoBusquedaChanged(string value) => FiltrarProductos();
+    partial void OnFiltroEstadoChanged(string value) => FiltrarProductos();
+
+    [RelayCommand]
+    public void CambiarFiltro(string filtro)
+    {
+        FiltroEstado = filtro;
+    }
+
+    private void FiltrarProductos()
+    {
+        var filtrados = _todosLosProductos.AsEnumerable();
+        if (!string.IsNullOrWhiteSpace(TextoBusqueda))
+        {
+            var q = TextoBusqueda.Trim().ToLowerInvariant();
+            filtrados = filtrados.Where(p =>
+                (p.Nombre != null && p.Nombre.ToLowerInvariant().Contains(q)) ||
+                (p.CodigoBarras != null && p.CodigoBarras.ToLowerInvariant().Contains(q)) ||
+                (p.Categoria != null && p.Categoria.ToLowerInvariant().Contains(q)));
+        }
+
+        if (FiltroEstado == "Existencia")
+        {
+            filtrados = filtrados.Where(p => p.StockActual > p.StockMinimo);
+        }
+        else if (FiltroEstado == "Bajo")
+        {
+            filtrados = filtrados.Where(p => p.StockActual > 0 && p.StockActual <= p.StockMinimo);
+        }
+        else if (FiltroEstado == "Agotados")
+        {
+            filtrados = filtrados.Where(p => p.StockActual <= 0);
+        }
+
+        Productos.Clear();
+        foreach (var item in filtrados)
+        {
+            Productos.Add(item);
+        }
+    }
+
     [RelayCommand]
     public async Task CargarProductosAsync()
     {
-        var list = (await _db.Productos.AsNoTracking().ToListAsync())
+        _todosLosProductos = (await _db.Productos.AsNoTracking().ToListAsync())
             .OrderBy(p => p.Nombre, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
-        Productos.Clear();
-        foreach (var item in list)
-            Productos.Add(item);
+        FiltrarProductos();
     }
 
     partial void OnCodigoBarrasChanged(string value)

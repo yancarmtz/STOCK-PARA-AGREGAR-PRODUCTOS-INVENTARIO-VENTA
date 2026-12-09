@@ -18,21 +18,27 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(InicioAppearance))]
+    [NotifyPropertyChangedFor(nameof(VentasAppearance))]
     [NotifyPropertyChangedFor(nameof(InventarioAppearance))]
+    [NotifyPropertyChangedFor(nameof(ComprasAppearance))]
+    [NotifyPropertyChangedFor(nameof(ReportesAppearance))]
+    [NotifyPropertyChangedFor(nameof(AdministracionAppearance))]
     [NotifyPropertyChangedFor(nameof(PosAppearance))]
     [NotifyPropertyChangedFor(nameof(DispositivosAppearance))]
-    [NotifyPropertyChangedFor(nameof(ReportesAppearance))]
     [NotifyPropertyChangedFor(nameof(RespaldosAppearance))]
     [NotifyPropertyChangedFor(nameof(AyudaAppearance))]
     private string seccionActiva = "Inicio";
 
     public ControlAppearance InicioAppearance => SeccionActiva == "Inicio" ? ControlAppearance.Primary : ControlAppearance.Transparent;
+    public ControlAppearance VentasAppearance => (SeccionActiva == "Ventas" || SeccionActiva == "POS") ? ControlAppearance.Primary : ControlAppearance.Transparent;
     public ControlAppearance InventarioAppearance => SeccionActiva == "Inventario" ? ControlAppearance.Primary : ControlAppearance.Transparent;
-    public ControlAppearance PosAppearance => SeccionActiva == "POS" ? ControlAppearance.Primary : ControlAppearance.Transparent;
-    public ControlAppearance DispositivosAppearance => SeccionActiva == "Dispositivos" ? ControlAppearance.Primary : ControlAppearance.Transparent;
+    public ControlAppearance ComprasAppearance => SeccionActiva == "Compras" ? ControlAppearance.Primary : ControlAppearance.Transparent;
     public ControlAppearance ReportesAppearance => SeccionActiva == "Reportes" ? ControlAppearance.Primary : ControlAppearance.Transparent;
-    public ControlAppearance RespaldosAppearance => SeccionActiva == "Respaldos" ? ControlAppearance.Primary : ControlAppearance.Transparent;
-    public ControlAppearance AyudaAppearance => SeccionActiva == "Ayuda" ? ControlAppearance.Primary : ControlAppearance.Transparent;
+    public ControlAppearance AdministracionAppearance => (SeccionActiva == "Administracion" || SeccionActiva == "Dispositivos" || SeccionActiva == "Respaldos" || SeccionActiva == "Ayuda") ? ControlAppearance.Primary : ControlAppearance.Transparent;
+    public ControlAppearance PosAppearance => VentasAppearance;
+    public ControlAppearance DispositivosAppearance => AdministracionAppearance;
+    public ControlAppearance RespaldosAppearance => AdministracionAppearance;
+    public ControlAppearance AyudaAppearance => AdministracionAppearance;
 
     private static readonly CultureInfo MxCulture = new("es-MX");
 
@@ -155,22 +161,31 @@ public partial class MainViewModel : ObservableObject
                 VistaActual = DashboardVM;
                 await DashboardVM.CargarDatosAsync();
                 break;
-            case "Inventario":
-                VistaActual = InventarioVM;
-                await InventarioVM.CargarProductosAsync();
-                break;
+            case "Ventas":
             case "POS":
                 VistaActual = PosVM;
                 PosVM.DetectarEscaneres();
                 await PosVM.CargarVentasRegistradasAsync();
                 break;
-            case "Dispositivos":
-                VistaActual = DispositivosVM;
-                DispositivosVM.Refrescar();
+            case "Inventario":
+                VistaActual = InventarioVM;
+                await InventarioVM.CargarProductosAsync();
+                break;
+            case "Compras":
+                VistaActual = InventarioVM;
+                await InventarioVM.CargarProductosAsync();
                 break;
             case "Reportes":
                 VistaActual = ReportesVM;
                 await ReportesVM.CargarReportesAsync();
+                break;
+            case "Administracion":
+                VistaActual = RespaldosVM;
+                RespaldosVM.CargarEstado();
+                break;
+            case "Dispositivos":
+                VistaActual = DispositivosVM;
+                DispositivosVM.Refrescar();
                 break;
             case "Respaldos":
                 VistaActual = RespaldosVM;

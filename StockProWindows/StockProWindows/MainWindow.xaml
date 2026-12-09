@@ -86,22 +86,6 @@
                         </Border>
                     </StackPanel>
 
-                    <StackPanel DockPanel.Dock="Bottom">
-                        <ui:Button Content="Respaldo Excel (.xlsx)"
-                                   Icon="{ui:SymbolIcon DocumentTable24}"
-                                   Appearance="Primary"
-                                   HorizontalAlignment="Stretch"
-                                   Height="38"
-                                   Margin="0,0,0,8"
-                                   Command="{Binding ReportesVM.ExportarExcelCommand}" />
-                        <ui:Button Content="Subir Excel (.xlsx)"
-                                   Icon="{ui:SymbolIcon ArrowUpload24}"
-                                   Appearance="Secondary"
-                                   HorizontalAlignment="Stretch"
-                                   Height="38"
-                                   Command="{Binding ReportesVM.ImportarExcelCommand}" />
-                    </StackPanel>
-
                     <StackPanel>
                         <ui:Button Content="Inicio"
                                    Icon="{ui:SymbolIcon Home24}"
@@ -113,7 +97,17 @@
                                    Command="{Binding NavegarCommand}"
                                    CommandParameter="Inicio" />
 
-                        <ui:Button Content="Inventario"
+                        <ui:Button Content="Ventas"
+                                   Icon="{ui:SymbolIcon BarcodeScanner24}"
+                                   HorizontalAlignment="Stretch"
+                                   HorizontalContentAlignment="Left"
+                                   Height="42"
+                                   Margin="0,0,0,6"
+                                   Appearance="{Binding VentasAppearance}"
+                                   Command="{Binding NavegarCommand}"
+                                   CommandParameter="Ventas" />
+
+                        <ui:Button Content="Productos e inventario"
                                    Icon="{ui:SymbolIcon Box24}"
                                    HorizontalAlignment="Stretch"
                                    HorizontalContentAlignment="Left"
@@ -123,27 +117,17 @@
                                    Command="{Binding NavegarCommand}"
                                    CommandParameter="Inventario" />
 
-                        <ui:Button Content="Punto de Venta"
-                                   Icon="{ui:SymbolIcon BarcodeScanner24}"
+                        <ui:Button Content="Compras y proveedores"
+                                   Icon="{ui:SymbolIcon PeopleCommunity24}"
                                    HorizontalAlignment="Stretch"
                                    HorizontalContentAlignment="Left"
                                    Height="42"
                                    Margin="0,0,0,6"
-                                   Appearance="{Binding PosAppearance}"
+                                   Appearance="{Binding ComprasAppearance}"
                                    Command="{Binding NavegarCommand}"
-                                   CommandParameter="POS" />
+                                   CommandParameter="Compras" />
 
-                        <ui:Button Content="Dispositivos de Escaneo"
-                                   Icon="{ui:SymbolIcon Settings24}"
-                                   HorizontalAlignment="Stretch"
-                                   HorizontalContentAlignment="Left"
-                                   Height="42"
-                                   Margin="0,0,0,6"
-                                   Appearance="{Binding DispositivosAppearance}"
-                                   Command="{Binding NavegarCommand}"
-                                   CommandParameter="Dispositivos" />
-
-                        <ui:Button Content="Reportes Excel"
+                        <ui:Button Content="Reportes"
                                    Icon="{ui:SymbolIcon DocumentTable24}"
                                    HorizontalAlignment="Stretch"
                                    HorizontalContentAlignment="Left"
@@ -153,25 +137,15 @@
                                    Command="{Binding NavegarCommand}"
                                    CommandParameter="Reportes" />
 
-                        <ui:Button Content="Respaldos"
-                                   Icon="{ui:SymbolIcon Save24}"
+                        <ui:Button Content="Administración"
+                                   Icon="{ui:SymbolIcon Settings24}"
                                    HorizontalAlignment="Stretch"
                                    HorizontalContentAlignment="Left"
                                    Height="42"
                                    Margin="0,0,0,6"
-                                   Appearance="{Binding RespaldosAppearance}"
+                                   Appearance="{Binding AdministracionAppearance}"
                                    Command="{Binding NavegarCommand}"
-                                   CommandParameter="Respaldos" />
-
-                        <ui:Button Content="Ayuda"
-                                   Icon="{ui:SymbolIcon QuestionCircle24}"
-                                   HorizontalAlignment="Stretch"
-                                   HorizontalContentAlignment="Left"
-                                   Height="42"
-                                   Margin="0,0,0,6"
-                                   Appearance="{Binding AyudaAppearance}"
-                                   Command="{Binding NavegarCommand}"
-                                   CommandParameter="Ayuda" />
+                                   CommandParameter="Administracion" />
                     </StackPanel>
                 </DockPanel>
             </Border>

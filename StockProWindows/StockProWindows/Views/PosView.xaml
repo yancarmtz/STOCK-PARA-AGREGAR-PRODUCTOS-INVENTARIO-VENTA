@@ -26,10 +26,6 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                         <CheckBox Content="Pantalla al escanear"
                                   IsChecked="{Binding AbrirPantallaAlEscanear}"
-                                  FontWeight="SemiBold"
-                                  Margin="0,0,14,0" />
-                        <CheckBox Content="Modo Reabastecer"
-                                  IsChecked="{Binding ModoReabastecer}"
                                   FontWeight="SemiBold" />
                     </StackPanel>
                     <StackPanel>
@@ -47,7 +43,7 @@
                     </Grid.ColumnDefinitions>
                     <ui:TextBox x:Name="ScannerInputBox"
                                 Grid.Column="0"
-                                PlaceholderText="Escanea código de barras con lector Windows y presiona Enter..."
+                                PlaceholderText="Presiona el botón de tu escáner (detecta automáticamente con Enter, Tab o sin sufijo)..."
                                 Text="{Binding CodigoEscaneado, UpdateSourceTrigger=PropertyChanged}"
                                 KeyDown="ScannerInputBox_KeyDown"
                                 FontSize="15"

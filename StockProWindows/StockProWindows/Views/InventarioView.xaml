@@ -15,6 +15,11 @@
                 <StackPanel>
                     <TextBlock Text="Registro de Producto" FontSize="19" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,12" />
 
+                    <!-- Grupo 1 -->
+                    <Border Background="#F8FAFC" Padding="8,4" CornerRadius="4" Margin="0,0,0,8">
+                        <TextBlock Text="1. INFORMACIÓN DEL PRODUCTO" FontWeight="Bold" FontSize="11" Foreground="#475569" />
+                    </Border>
+
                     <TextBlock Text="Código de Barras (Lector USB / COM)" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
                     <ui:TextBox x:Name="CodigoBox"
                                 Text="{Binding CodigoBarras, UpdateSourceTrigger=PropertyChanged}"
@@ -25,7 +30,7 @@
                     <ui:Button Content="Generar código interno"
                                Appearance="Secondary"
                                HorizontalAlignment="Stretch"
-                               Margin="0,0,0,12"
+                               Margin="0,0,0,10"
                                Command="{Binding GenerarCodigoInternoCommand}" />
 
                     <TextBlock Text="Nombre del producto" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
@@ -36,9 +41,14 @@
                               Text="{Binding Categoria, UpdateSourceTrigger=PropertyChanged}"
                               IsEditable="True"
                               Height="36"
-                              Margin="0,0,0,10" />
+                              Margin="0,0,0,14" />
 
-                    <Grid Margin="0,0,0,10">
+                    <!-- Grupo 2 -->
+                    <Border Background="#F8FAFC" Padding="8,4" CornerRadius="4" Margin="0,0,0,8">
+                        <TextBlock Text="2. PRECIOS (MXN)" FontWeight="Bold" FontSize="11" Foreground="#475569" />
+                    </Border>
+
+                    <Grid Margin="0,0,0,14">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="10" />
@@ -53,6 +63,11 @@
                             <ui:TextBox Text="{Binding PrecioVenta, UpdateSourceTrigger=PropertyChanged}" />
                         </StackPanel>
                     </Grid>
+
+                    <!-- Grupo 3 -->
+                    <Border Background="#F8FAFC" Padding="8,4" CornerRadius="4" Margin="0,0,0,8">
+                        <TextBlock Text="3. CONTROL DE EXISTENCIAS" FontWeight="Bold" FontSize="11" Foreground="#475569" />
+                    </Border>
 
                     <Grid Margin="0,0,0,6">
                         <Grid.ColumnDefinitions>
@@ -79,10 +94,12 @@
                                FontSize="11"
                                Foreground="#64748B"
                                TextWrapping="Wrap"
-                               Margin="0,0,0,12" />
+                               Margin="0,0,0,14" />
 
-                    <!-- Foto desde PC -->
-                    <TextBlock Text="Imagen del Producto" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6" />
+                    <!-- Grupo 4 -->
+                    <Border Background="#F8FAFC" Padding="8,4" CornerRadius="4" Margin="0,0,0,8">
+                        <TextBlock Text="4. FOTOGRAFÍA DEL PRODUCTO" FontWeight="Bold" FontSize="11" Foreground="#475569" />
+                    </Border>
                     <Grid Margin="0,0,0,12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="96" />
@@ -188,15 +205,40 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <DockPanel Grid.Row="0" Margin="0,0,0,12">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Border Width="10" Height="10" CornerRadius="2" Background="#10B981" VerticalAlignment="Center" Margin="0,0,5,0" />
-                        <TextBlock Text="En existencia" FontSize="11" FontWeight="SemiBold" Foreground="#15803D" Margin="0,0,12,0" />
-                        <Border Width="10" Height="10" CornerRadius="2" Background="#EF4444" VerticalAlignment="Center" Margin="0,0,5,0" />
-                        <TextBlock Text="Stock bajo" FontSize="11" FontWeight="SemiBold" Foreground="#DC2626" />
-                    </StackPanel>
-                    <TextBlock Text="Catálogo Local (Precios en MXN)" FontSize="18" FontWeight="Bold" Foreground="#0F172A" />
-                </DockPanel>
+                <StackPanel Grid.Row="0" Margin="0,0,0,12">
+                    <DockPanel Margin="0,0,0,10">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Width="10" Height="10" CornerRadius="2" Background="#10B981" VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <TextBlock Text="En existencia" FontSize="11" FontWeight="SemiBold" Foreground="#15803D" Margin="0,0,12,0" />
+                            <Border Width="10" Height="10" CornerRadius="2" Background="#EF4444" VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <TextBlock Text="Stock bajo" FontSize="11" FontWeight="SemiBold" Foreground="#DC2626" />
+                        </StackPanel>
+                        <TextBlock Text="Catálogo de Productos (MXN)" FontSize="18" FontWeight="Bold" Foreground="#0F172A" />
+                    </DockPanel>
+
+                    <!-- Barra de Búsqueda y Filtros Rápidos -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ui:TextBox Grid.Column="0"
+                                    PlaceholderText="Buscar por nombre, código de barras o categoría..."
+                                    Text="{Binding TextoBusqueda, UpdateSourceTrigger=PropertyChanged}"
+                                    Height="36" />
+                        <StackPanel Grid.Column="2" Orientation="Horizontal">
+                            <ui:Button Content="Todos" Margin="0,0,4,0" Height="36"
+                                       Command="{Binding CambiarFiltroCommand}" CommandParameter="Todos" />
+                            <ui:Button Content="En existencia" Margin="0,0,4,0" Height="36"
+                                       Command="{Binding CambiarFiltroCommand}" CommandParameter="Existencia" />
+                            <ui:Button Content="Stock bajo" Margin="0,0,4,0" Height="36"
+                                       Command="{Binding CambiarFiltroCommand}" CommandParameter="Bajo" />
+                            <ui:Button Content="Agotados" Height="36"
+                                       Command="{Binding CambiarFiltroCommand}" CommandParameter="Agotados" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
 
                 <DataGrid x:Name="CatalogoGrid"
                           Grid.Row="1"
