@@ -215,12 +215,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR lpCmdLine, int) {
     }
 
     if (!silent) {
-        MessageBoxW(NULL,
-            deletedBusinessData
-                ? L"StockPro Windows y los datos comerciales seleccionados se eliminaron correctamente."
-                : (L"StockPro Windows se desinstaló correctamente.\n\nTus datos comerciales e historial permanecen seguros en:\n" +
-                   (hasModernData ? dataRoot : installDir)),
-            L"Desinstalación completada", MB_OK | MB_ICONINFORMATION);
+        std::wstring finalNotice = deletedBusinessData
+            ? std::wstring(L"StockPro Windows y los datos comerciales seleccionados se eliminaron correctamente.")
+            : (L"StockPro Windows se desinstaló correctamente.\n\nTus datos comerciales e historial permanecen seguros en:\n" +
+               (hasModernData ? dataRoot : installDir));
+        MessageBoxW(NULL, finalNotice.c_str(), L"Desinstalación completada", MB_OK | MB_ICONINFORMATION);
     }
 
     ScheduleSelfDelete(selfExe, installDir);
