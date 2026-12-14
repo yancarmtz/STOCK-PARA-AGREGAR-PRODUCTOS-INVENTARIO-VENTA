@@ -5,14 +5,33 @@ namespace StockProWindows.Views;
 
 public partial class VentaRapidaWindow : FluentWindow
 {
+    private bool _isClosed;
+
     public VentaRapidaWindow(VentaRapidaModalViewModel viewModel)
     {
         InitializeComponent();
         DataContext = viewModel;
+        Closed += (_, _) => _isClosed = true;
         viewModel.CerrarSolicitado += ok =>
         {
-            DialogResult = ok;
-            Close();
+            if (_isClosed) return;
+            _isClosed = true;
+            try
+            {
+                DialogResult = ok;
+            }
+            catch
+            {
+                // Ignorar si ya no está abierto como diálogo modal
+            }
+            try
+            {
+                Close();
+            }
+            catch
+            {
+                // Ignorar si la ventana ya cerró
+            }
         };
     }
 }

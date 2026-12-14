@@ -107,7 +107,7 @@ export function PosView({
   );
 
   const calculoCambio = useMemo(() => {
-    if (metodoPago === 'Tarjeta') {
+    if (metodoPago !== 'Efectivo') {
       return {
         hasValue: totalPagar > 0,
         montoRecibido: totalPagar,
@@ -154,7 +154,7 @@ export function PosView({
       const prod = prodMap.get(mov.productoId);
       const folio = mov.folioVenta || `V-${String(mov.id).padStart(5, '0')}`;
       const key = mov.folioVenta ? `${mov.folioVenta}-${mov.fechaHora}` : `M-${mov.id}`;
-      const metodo: MetodoPago = mov.metodoPago === 'Tarjeta' ? 'Tarjeta' : 'Efectivo';
+      const metodo: MetodoPago = mov.metodoPago || 'Efectivo';
       const subtotal = mov.cantidadVendida * mov.precioUnitario;
 
       const existing = grupos.get(key);
@@ -214,9 +214,9 @@ export function PosView({
     }
 
     setIsProcessingCobro(true);
-    const montoCobrado = metodoPago === 'Tarjeta' || metodoPago === 'Transferencia' ? totalPagar : calculoCambio.montoRecibido;
+    const montoCobrado = metodoPago !== 'Efectivo' ? totalPagar : calculoCambio.montoRecibido;
     const cambioCalculado =
-      metodoPago === 'Tarjeta' || metodoPago === 'Transferencia' ? 0 : Math.max(0, Number((montoCobrado - totalPagar).toFixed(2)));
+      metodoPago !== 'Efectivo' ? 0 : Math.max(0, Number((montoCobrado - totalPagar).toFixed(2)));
 
     const res = onCompletarVenta(carrito, {
       metodoPago,
@@ -253,7 +253,10 @@ export function PosView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <label className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md cursor-pointer select-none">
+            <label
+              className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md cursor-pointer select-none"
+              title="Opcional: al activarse abre una ventana emergente con precio y cobro rápido por cada escaneo; desactivado agrega el producto directo al carrito para cobrar más rápido."
+            >
               <input
                 type="checkbox"
                 checked={abrirPantallaAlEscanear}
@@ -580,13 +583,17 @@ export function PosView({
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold ${
                             venta.metodoPago === 'Tarjeta'
                               ? 'bg-blue-50 text-[#0F6CBD] border border-blue-200'
-                              : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                              : venta.metodoPago === 'Transferencia'
+                                ? 'bg-violet-50 text-violet-800 border border-violet-200'
+                                : venta.metodoPago === 'Pago Mixto'
+                                  ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                  : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                           }`}
                         >
-                          {venta.metodoPago === 'Tarjeta' ? (
-                            <CreditCard className="w-3 h-3" />
-                          ) : (
+                          {venta.metodoPago === 'Efectivo' ? (
                             <Banknote className="w-3 h-3" />
+                          ) : (
+                            <CreditCard className="w-3 h-3" />
                           )}
                           {venta.metodoPago}
                         </span>
@@ -595,7 +602,7 @@ export function PosView({
                         ${formatMoney(venta.total)}
                       </td>
                       <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap text-slate-600">
-                        {venta.metodoPago === 'Tarjeta' ? (
+                        {venta.metodoPago !== 'Efectivo' ? (
                           <span className="text-[#0F6CBD] font-medium">Pago exacto</span>
                         ) : (
                           <div>

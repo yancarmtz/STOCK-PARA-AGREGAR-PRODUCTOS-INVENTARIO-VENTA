@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Camera,
   CheckCircle2,
+  Download,
   Flashlight,
+  ImagePlus,
   Smartphone,
   Send,
   Wifi,
@@ -48,8 +50,14 @@ export function MobileScannerPage() {
     type: 'found' | 'new' | 'err';
     text: string;
   } | null>(null);
+  const [savedPhoto, setSavedPhoto] = useState<{
+    dataUrl: string;
+    fileName: string;
+  } | null>(null);
+  const [sendingPhoto, setSendingPhoto] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const productPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const readerControlsRef = useRef<{ stop: () => void } | null>(null);
   const lastCodeSentRef = useRef<{ code: string; at: number }>({ code: '', at: 0 });
@@ -169,7 +177,7 @@ export function MobileScannerPage() {
           notifyUser('new', data.message || `Código ${clean} enviado al inventario.`);
         }
       } catch {
-        notifyUser('err', 'No se pudo conectar con la computadora por Wi-Fi.');
+        notifyUser('err', 'No se pudo conectar con la computadora por Wi-Fi o Red Bluetooth.');
       }
     },
     [deviceId, notifyUser]
@@ -260,6 +268,113 @@ export function MobileScannerPage() {
     }
   };
 
+  const compressSourceToJpeg = (
+    source: CanvasImageSource,
+    srcW: number,
+    srcH: number
+  ): string => {
+    const maxDim = 900;
+    const scale = Math.min(1, maxDim / Math.max(srcW || 1, srcH || 1));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round((srcW || 640) * scale));
+    canvas.height = Math.max(1, Math.round((srcH || 480) * scale));
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+    }
+    return canvas.toDataURL('image/jpeg', 0.82);
+  };
+
+  const savePhotoToPhoneAndSendToPc = useCallback(
+    async (dataUrl: string) => {
+      const codePart = (lastCodeSentRef.current.code || 'producto').replace(/[^a-zA-Z0-9_-]/g, '');
+      const fileName = `StockPro_${codePart || 'producto'}_${Date.now()}.jpg`;
+
+      setSavedPhoto({ dataUrl, fileName });
+
+      // Guardar copia visible en almacenamiento del celular (carpeta Descargas)
+      try {
+        const link = document.createElement('a');
+        link.href = dataUrl;
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      } catch {
+        // El usuario aún puede tocar "Descargar copia" manualmente
+      }
+
+      setSendingPhoto(true);
+      try {
+        const res = await fetch('/api/scanner/push-photo', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            deviceId,
+            deviceName: deviceNameRef.current.trim() || `Teléfono ${deviceId.slice(-4)}`,
+            barcode: lastCodeSentRef.current.code || '',
+            fileName,
+            imageDataUrl: dataUrl,
+          }),
+        });
+        const data = (await res.json()) as {
+          accepted: boolean;
+          blocked?: boolean;
+          message?: string;
+        };
+        if (res.status === 403 || data.blocked) {
+          setBlocked(true);
+          setConnected(false);
+          notifyUser('err', data.message || 'Dispositivo desconectado desde la PC.');
+          return;
+        }
+        if (data.accepted) {
+          setBlocked(false);
+          setConnected(true);
+          notifyUser('found', 'Foto guardada en celular y agregada automáticamente en la PC.');
+        } else {
+          notifyUser('err', data.message || 'No se pudo enviar la fotografía a la PC.');
+        }
+      } catch {
+        notifyUser('err', 'Error al enviar la fotografía por Wi-Fi o Red Bluetooth.');
+      } finally {
+        setSendingPhoto(false);
+      }
+    },
+    [deviceId, notifyUser]
+  );
+
+  const handleTakeProductPhoto = () => {
+    if (cameraActive && videoRef.current && videoRef.current.readyState >= 2) {
+      const dataUrl = compressSourceToJpeg(
+        videoRef.current,
+        videoRef.current.videoWidth,
+        videoRef.current.videoHeight
+      );
+      void savePhotoToPhoneAndSendToPc(dataUrl);
+      return;
+    }
+    productPhotoInputRef.current?.click();
+  };
+
+  const handleProductPhotoFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const objUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const dataUrl = compressSourceToJpeg(img, img.naturalWidth, img.naturalHeight);
+      URL.revokeObjectURL(objUrl);
+      void savePhotoToPhoneAndSendToPc(dataUrl);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+      notifyUser('err', 'No se pudo procesar la imagen seleccionada.');
+    };
+    img.src = objUrl;
+    e.target.value = '';
+  };
+
   const handlePhotoCapture = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -284,7 +399,7 @@ export function MobileScannerPage() {
         <div className="flex items-center gap-2.5 min-w-0">
           <Smartphone className="w-5 h-5 text-sky-400 shrink-0" />
           <div className="min-w-0">
-            <h1 className="text-sm font-bold truncate">Escáner Android Wi-Fi — StockPro</h1>
+            <h1 className="text-sm font-bold truncate">Escáner Móvil (Wi-Fi / Red Bluetooth) — StockPro</h1>
             <p className="text-[11px] text-slate-400 font-mono">ID: {deviceId}</p>
           </div>
         </div>
@@ -302,7 +417,7 @@ export function MobileScannerPage() {
           ) : (
             <WifiOff className="w-3.5 h-3.5" />
           )}
-          {blocked ? 'Desconectado' : connected ? 'Conectado Wi-Fi' : 'Conectando...'}
+          {blocked ? 'Desconectado' : connected ? 'Conectado' : 'Conectando...'}
         </span>
       </header>
 
@@ -362,7 +477,7 @@ export function MobileScannerPage() {
 
         <label className="block bg-slate-900 border border-slate-800 rounded-xl p-3 text-xs text-slate-300 space-y-2 cursor-pointer">
           <span className="font-semibold block">
-            Captura rápida por foto (alternativa si el navegador bloquea video sin HTTPS):
+            Escanear código desde foto (alternativa si el navegador bloquea video sin HTTPS):
           </span>
           <input
             type="file"
@@ -372,6 +487,68 @@ export function MobileScannerPage() {
             className="block w-full text-xs text-slate-400"
           />
         </label>
+
+        {/* Foto de producto: guardar en celular + enviar automática a PC */}
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-3">
+          <div className="text-xs text-slate-300">
+            <span className="font-semibold text-white block">
+              Foto del producto (guardar en celular y enviar a PC)
+            </span>
+            <span className="text-[11px] text-slate-400 block mt-0.5">
+              Toma la foto: se guarda una copia visible en Descargas del celular y se agrega sola al registro en StockPro.
+            </span>
+          </div>
+
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={handleTakeProductPhoto}
+              disabled={sendingPhoto}
+              className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-[#0F6CBD] hover:bg-[#0c5aa1] disabled:opacity-60 text-xs font-bold text-white"
+            >
+              <ImagePlus className="w-4 h-4" />
+              {sendingPhoto ? 'Enviando foto...' : 'Tomar Foto del Producto'}
+            </button>
+            <button
+              type="button"
+              onClick={() => productPhotoInputRef.current?.click()}
+              disabled={sendingPhoto}
+              className="px-3 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200"
+            >
+              Cámara / Galería
+            </button>
+          </div>
+
+          <input
+            ref={productPhotoInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={handleProductPhotoFile}
+            className="hidden"
+          />
+
+          {savedPhoto && (
+            <div className="rounded-lg bg-slate-950 border border-slate-800 p-2.5 space-y-2">
+              <img
+                src={savedPhoto.dataUrl}
+                alt={savedPhoto.fileName}
+                className="w-full max-h-48 object-contain rounded"
+              />
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="text-slate-400 truncate font-mono">{savedPhoto.fileName}</span>
+                <a
+                  href={savedPhoto.dataUrl}
+                  download={savedPhoto.fileName}
+                  className="inline-flex items-center gap-1 text-sky-400 font-semibold hover:underline shrink-0"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Descargar copia
+                </a>
+              </div>
+            </div>
+          )}
+        </div>
 
         {feedback && (
           <div
@@ -423,8 +600,8 @@ export function MobileScannerPage() {
         </form>
 
         <p className="text-[11px] text-slate-400 leading-relaxed">
-          Formatos compatibles: EAN-13, EAN-8, UPC-A, UPC-E, Code 128, Code 39 y QR. Cada
-          lectura se envía al momento a la pantalla de inventario o punto de venta.
+          Compatible por Wi-Fi local y por Red Bluetooth (Anclaje Bluetooth). Cada código o
+          fotografía se envía al instante al inventario o punto de venta de StockPro.
         </p>
       </main>
     </div>

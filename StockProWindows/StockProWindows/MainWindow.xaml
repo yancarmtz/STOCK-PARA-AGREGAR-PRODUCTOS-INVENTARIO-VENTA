@@ -12,7 +12,7 @@
                  WindowState="Maximized"
                  WindowStartupLocation="CenterScreen"
                  ExtendsContentIntoTitleBar="True"
-                 WindowBackdropType="Mica">
+                 WindowBackdropType="None">
 
     <Window.Resources>
         <DataTemplate DataType="{x:Type vm:DashboardViewModel}">
@@ -118,7 +118,7 @@
                                    CommandParameter="Inventario" />
 
                         <ui:Button Content="Compras y proveedores"
-                                   Icon="{ui:SymbolIcon PeopleCommunity24}"
+                                   Icon="{ui:SymbolIcon People24}"
                                    HorizontalAlignment="Stretch"
                                    HorizontalContentAlignment="Left"
                                    Height="42"
@@ -151,9 +151,41 @@
             </Border>
 
             <!-- Contenido principal -->
-            <ContentControl Grid.Column="1"
-                            Margin="16"
-                            Content="{Binding VistaActual}" />
+            <Grid Grid.Column="1" Margin="16">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0"
+                        Background="#FFFFFF"
+                        BorderBrush="#E2E8F0"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="8"
+                        Margin="0,0,0,12"
+                        Visibility="{Binding EsSeccionAdministracion, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:Button Content="Respaldos y Datos"
+                                   Margin="0,0,6,0"
+                                   Appearance="{Binding SubRespaldosAppearance}"
+                                   Command="{Binding NavegarCommand}"
+                                   CommandParameter="Respaldos" />
+                        <ui:Button Content="Dispositivos de Escaneo"
+                                   Margin="0,0,6,0"
+                                   Appearance="{Binding SubDispositivosAppearance}"
+                                   Command="{Binding NavegarCommand}"
+                                   CommandParameter="Dispositivos" />
+                        <ui:Button Content="Centro de Ayuda"
+                                   Appearance="{Binding SubAyudaAppearance}"
+                                   Command="{Binding NavegarCommand}"
+                                   CommandParameter="Ayuda" />
+                    </StackPanel>
+                </Border>
+
+                <ContentControl Grid.Row="1"
+                                Content="{Binding VistaActual}" />
+            </Grid>
         </Grid>
     </Grid>
 </ui:FluentWindow>

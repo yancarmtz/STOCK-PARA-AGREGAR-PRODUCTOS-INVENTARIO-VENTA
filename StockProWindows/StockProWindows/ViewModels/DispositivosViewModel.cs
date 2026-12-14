@@ -15,6 +15,7 @@ public partial class DispositivosViewModel : ObservableObject
 {
     private readonly IBarcodeScannerService _scannerService;
     private readonly IMobileWifiScannerService _wifiService;
+    private readonly IBluetoothPhotoWatcherService _bluetoothPhotoWatcher;
 
     public ObservableCollection<DispositivoEscaneoInfo> Dispositivos { get; } = [];
     public ObservableCollection<RegistroErrorEscaneo> RegistroErrores { get; } = [];
@@ -52,6 +53,15 @@ public partial class DispositivosViewModel : ObservableObject
     private BitmapImage? qrImagen;
 
     [ObservableProperty]
+    private bool autoImportarFotosBluetooth = true;
+
+    [ObservableProperty]
+    private string carpetaFotosBluetooth = string.Empty;
+
+    [ObservableProperty]
+    private string ipsRedYBluetoothTexto = string.Empty;
+
+    [ObservableProperty]
     private string mensajeEstado = "Sistema universal de escaneo listo.";
 
     [ObservableProperty]
@@ -59,10 +69,12 @@ public partial class DispositivosViewModel : ObservableObject
 
     public DispositivosViewModel(
         IBarcodeScannerService scannerService,
-        IMobileWifiScannerService wifiService)
+        IMobileWifiScannerService wifiService,
+        IBluetoothPhotoWatcherService bluetoothPhotoWatcher)
     {
         _scannerService = scannerService;
         _wifiService = wifiService;
+        _bluetoothPhotoWatcher = bluetoothPhotoWatcher;
 
         CargarDesdeServicioConfiguracion();
 
@@ -70,8 +82,20 @@ public partial class DispositivosViewModel : ObservableObject
         _scannerService.ErroresActualizados += SincronizarErrores;
         _scannerService.EstadoCambiado += msg =>
         {
-            MensajeEstado = msg;
-            EsAlertaError = false;
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher is null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+                return;
+
+            void Apply()
+            {
+                MensajeEstado = msg;
+                EsAlertaError = false;
+            }
+
+            if (dispatcher.CheckAccess())
+                Apply();
+            else
+                dispatcher.BeginInvoke(Apply);
         };
 
         SincronizarDispositivos();
@@ -86,6 +110,10 @@ public partial class DispositivosViewModel : ObservableObject
         TiempoEsperaDuplicadosMs = cfg.TiempoEsperaDuplicadosMs;
         TiempoPausaSinTerminadorMs = cfg.TiempoPausaSinTerminadorMs;
         ServidorWifiHabilitado = cfg.ServidorWifiHabilitado;
+        AutoImportarFotosBluetooth = cfg.AutoImportarFotosBluetooth;
+        CarpetaFotosBluetooth = !string.IsNullOrWhiteSpace(cfg.CarpetaFotosBluetooth)
+            ? cfg.CarpetaFotosBluetooth
+            : _bluetoothPhotoWatcher.CarpetaVigilada;
     }
 
     [RelayCommand]
@@ -108,6 +136,10 @@ public partial class DispositivosViewModel : ObservableObject
 
         UrlEmparejamientoHttps = _wifiService.UrlHttpsPrincipal;
         UrlEmparejamientoHttp = _wifiService.UrlHttpPrincipal;
+
+        IpsRedYBluetoothTexto = _wifiService.IpsLocales.Count > 0
+            ? $"IPs activas (Wi-Fi / Red Bluetooth): {string.Join(", ", _wifiService.IpsLocales)}"
+            : "Sin red local activa todavía. Conéctate a Wi-Fi o activa Anclaje / Red por Bluetooth y pulsa Detectar Hardware.";
 
         if (_wifiService.HttpsActivo)
         {
@@ -214,10 +246,13 @@ public partial class DispositivosViewModel : ObservableObject
             TiempoMaxEntreTeclasHidMs = _scannerService.Configuracion.TiempoMaxEntreTeclasHidMs,
             ServidorWifiHabilitado = ServidorWifiHabilitado,
             PuertoHttpWifi = _scannerService.Configuracion.PuertoHttpWifi,
-            PuertoHttpsWifi = _scannerService.Configuracion.PuertoHttpsWifi
+            PuertoHttpsWifi = _scannerService.Configuracion.PuertoHttpsWifi,
+            AutoImportarFotosBluetooth = AutoImportarFotosBluetooth,
+            CarpetaFotosBluetooth = CarpetaFotosBluetooth?.Trim() ?? string.Empty
         };
 
         _scannerService.ActualizarConfiguracion(nueva);
+        _bluetoothPhotoWatcher.RecargarDesdeConfiguracion();
 
         if (ServidorWifiHabilitado && !_wifiService.EstaActivo)
             _wifiService.Iniciar();
@@ -227,6 +262,48 @@ public partial class DispositivosViewModel : ObservableObject
         ActualizarInfoWifi();
         MensajeEstado = "Configuración guardada y aplicada al instante.";
         EsAlertaError = false;
+    }
+
+    [RelayCommand]
+    public void SeleccionarCarpetaBluetooth()
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog
+        {
+            Title = "Elige la carpeta donde Windows guarda las fotos recibidas por Bluetooth",
+            InitialDirectory = Directory.Exists(CarpetaFotosBluetooth)
+                ? CarpetaFotosBluetooth
+                : BluetoothPhotoWatcherService.ResolverCarpetaPorDefecto()
+        };
+
+        if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.FolderName))
+        {
+            CarpetaFotosBluetooth = dialog.FolderName;
+            GuardarConfiguracion();
+            MensajeEstado = $"Vigilancia de fotos Bluetooth configurada en: {CarpetaFotosBluetooth}";
+            EsAlertaError = false;
+        }
+    }
+
+    [RelayCommand]
+    public void AbrirRecibirBluetooth()
+    {
+        bool ok = _bluetoothPhotoWatcher.AbrirAsistenteRecibirBluetooth();
+        if (ok)
+        {
+            MensajeEstado = "Asistente Bluetooth abierto. Acepta y guarda la foto en la carpeta vigilada para agregarla automáticamente.";
+            EsAlertaError = false;
+        }
+        else
+        {
+            MensajeEstado = "No se pudo abrir el asistente Bluetooth de Windows. Verifica que el Bluetooth esté activado.";
+            EsAlertaError = true;
+        }
+    }
+
+    [RelayCommand]
+    public void AbrirCarpetaBluetooth()
+    {
+        _bluetoothPhotoWatcher.AbrirCarpetaVigilada();
     }
 
     [RelayCommand]

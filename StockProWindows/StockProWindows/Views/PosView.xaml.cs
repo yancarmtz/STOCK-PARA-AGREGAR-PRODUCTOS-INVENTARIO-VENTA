@@ -21,17 +21,26 @@ public partial class PosView : UserControl
         {
             _quietFlushTimer.Stop();
             _rapidKeyCount = 0;
+            if (!IsLoaded) return;
             if (DataContext is PosViewModel vm && vm.CodigoEscaneado.Trim().Length >= 6)
             {
                 await vm.ProcesarCodigoEscaneadoCommand.ExecuteAsync(null);
-                ScannerInputBox.Focus();
+                if (IsLoaded)
+                    ScannerInputBox.Focus();
             }
         };
+        Unloaded += PosView_Unloaded;
     }
 
     private void PosView_Loaded(object sender, RoutedEventArgs e)
     {
         ScannerInputBox.Focus();
+    }
+
+    private void PosView_Unloaded(object sender, RoutedEventArgs e)
+    {
+        _quietFlushTimer.Stop();
+        _rapidKeyCount = 0;
     }
 
     private async void ScannerInputBox_KeyDown(object sender, KeyEventArgs e)

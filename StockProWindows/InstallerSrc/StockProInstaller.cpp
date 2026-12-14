@@ -241,7 +241,7 @@ static bool EnsureParentDirectory(const std::wstring& filePath, std::wstring& la
     return false;
 }
 
-static void CopyDirectoryContentsRecursive(const std::wstring& srcDir, const std::wstring& dstDir) {
+static void CopyDirectoryContentsRecursive(const std::wstring& srcDir, const std::wstring& dstDir, bool skipData = false) {
     if (!PathFileExistsW(srcDir.c_str())) return;
     SHCreateDirectoryExW(NULL, dstDir.c_str(), NULL);
 
@@ -257,8 +257,10 @@ static void CopyDirectoryContentsRecursive(const std::wstring& srcDir, const std
 
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
             if (_wcsicmp(name.c_str(), L"Respaldos") == 0) continue;
-            CopyDirectoryContentsRecursive(srcItem, dstItem);
+            if (skipData && _wcsicmp(name.c_str(), L"ImagenesProductos") == 0) continue;
+            CopyDirectoryContentsRecursive(srcItem, dstItem, skipData);
         } else {
+            if (skipData && _wcsnicmp(name.c_str(), L"inventario.db", 13) == 0) continue;
             CopyFileW(srcItem.c_str(), dstItem.c_str(), FALSE);
         }
     } while (FindNextFileW(hFind, &fd));
@@ -505,7 +507,7 @@ static DWORD WINAPI InstallWorkerProc(LPVOID param) {
     std::wstring rollbackBinDir = std::wstring(tempBase) + L"StockPro_Rollback_" + std::to_wstring(GetTickCount64());
     bool hasRollbackBins = false;
     if (PathFileExistsW(targetExe.c_str())) {
-        CopyDirectoryContentsRecursive(g_app.installDir, rollbackBinDir);
+        CopyDirectoryContentsRecursive(g_app.installDir, rollbackBinDir, true);
         hasRollbackBins = true;
     }
 
@@ -631,11 +633,12 @@ static DWORD WINAPI InstallWorkerProc(LPVOID param) {
     return 0;
 }
 
-static void LaunchInstalledApp() {
+static bool LaunchInstalledApp() {
     std::wstring exePath = g_app.installDir;
     if (!exePath.empty() && exePath.back() != L'\\') exePath += L'\\';
     exePath += L"StockProWindows.exe";
-    ShellExecuteW(g_app.hwnd, L"open", exePath.c_str(), NULL, g_app.installDir.c_str(), SW_SHOWNORMAL);
+    HINSTANCE res = ShellExecuteW(g_app.hwnd, L"open", exePath.c_str(), NULL, g_app.installDir.c_str(), SW_SHOWNORMAL);
+    return reinterpret_cast<INT_PTR>(res) > 32;
 }
 
 static void StartInstallation() {
@@ -643,7 +646,10 @@ static void StartInstallation() {
 
     wchar_t buf[1024] = {};
     GetWindowTextW(g_app.hEditPath, buf, 1024);
-    std::wstring chosen = NormalizeDir(buf);
+    std::wstring rawInput = buf;
+    while (!rawInput.empty() && (rawInput.front() == L' ' || rawInput.front() == L'"')) rawInput.erase(rawInput.begin());
+    while (!rawInput.empty() && (rawInput.back() == L' ' || rawInput.back() == L'"')) rawInput.pop_back();
+    std::wstring chosen = NormalizeDir(rawInput);
     if (chosen.size() < 4 || chosen[1] != L':') {
         MessageBoxW(g_app.hwnd,
                     L"Indica una ruta válida donde instalar (por ejemplo: C:\\Users\\TuUsuario\\AppData\\Local\\Programs\\StockProWindows).",
@@ -877,8 +883,9 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
             ShowWindow(g_app.hChkDesktop, SW_HIDE);
             ShowWindow(g_app.hChkLaunch, SW_HIDE);
             if (SendMessageW(g_app.hChkLaunch, BM_GETCHECK, 0, 0) == BST_CHECKED) {
-                LaunchInstalledApp();
-                DestroyWindow(hwnd);
+                if (LaunchInstalledApp()) {
+                    DestroyWindow(hwnd);
+                }
             }
         } else {
             EnableWindow(g_app.hEditPath, TRUE);

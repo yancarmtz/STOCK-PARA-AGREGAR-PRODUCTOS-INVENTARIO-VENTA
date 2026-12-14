@@ -46,6 +46,9 @@ public class Producto
     public bool StockBajo => StockActual <= StockMinimo;
 
     [NotMapped]
+    public bool Agotado => StockActual <= 0;
+
+    [NotMapped]
     public bool SobreStockMaximo => StockMaximo > 0 && StockActual > StockMaximo;
 
     [NotMapped]

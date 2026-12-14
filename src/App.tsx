@@ -36,7 +36,7 @@ import { VentasHubView } from './components/VentasHubView';
 import { InventarioHubView } from './components/InventarioHubView';
 import { ProveedoresView } from './components/ProveedoresView';
 import { ReportesView } from './components/ReportesView';
-import { AdministracionHubView } from './components/AdministracionHubView';
+import { AdministracionHubView, AdminSubTab } from './components/AdministracionHubView';
 import { MobileScannerPage } from './components/MobileScannerPage';
 import { VentaRapidaModal } from './components/VentaRapidaModal';
 import { NuevoProductoModal } from './components/NuevoProductoModal';
@@ -100,7 +100,11 @@ export default function App() {
 function DesktopApp() {
   const [showSplash, setShowSplash] = useState(true);
   const [section, setSection] = useState<SectionKey>('inicio');
-  const [abrirPantallaAlEscanear, setAbrirPantallaAlEscanear] = useState(true);
+  const [adminRequestedSubTab, setAdminRequestedSubTab] = useState<{
+    tab: AdminSubTab;
+    seq: number;
+  } | null>(null);
+  const [abrirPantallaAlEscanear, setAbrirPantallaAlEscanear] = useState(false);
   const [carrito, setCarrito] = useState<CartItem[]>([]);
   const [globalBanner, setGlobalBanner] = useState<{ text: string; isError: boolean } | null>(
     null
@@ -109,6 +113,12 @@ function DesktopApp() {
   const [codigoModalDesconocido, setCodigoModalDesconocido] = useState<string | null>(null);
   const [inventoryScanEvent, setInventoryScanEvent] = useState<{ code: string; seq: number } | null>(null);
   const [locatedProductEvent, setLocatedProductEvent] = useState<{ productId: number; seq: number } | null>(null);
+  const [mobilePhotoEvent, setMobilePhotoEvent] = useState<{
+    dataUrl: string;
+    barcode?: string;
+    fileName?: string;
+    seq: number;
+  } | null>(null);
   const [ahora, setAhora] = useState<Date>(() => new Date());
   const handleSplashFinish = useCallback(() => setShowSplash(false), []);
 
@@ -352,8 +362,9 @@ function DesktopApp() {
       })
     );
 
+    const baseKardexId = movimientosStock.reduce((m, x) => Math.max(m, x.id), 0) + 1;
     const nuevosKardex: MovimientoStock[] = data.items.map((item, idx) => ({
-      id: movimientosStock.length + idx + 1,
+      id: baseKardexId + idx,
       productoId: item.productoId,
       tipo: 'Entrada',
       cantidad: item.cantidad,
@@ -442,8 +453,9 @@ function DesktopApp() {
   };
 
   const handleRegistrarGasto = (descripcion: string, monto: number) => {
+    const nextGastoId = gastosCaja.reduce((m, g) => Math.max(m, g.id), 0) + 1;
     const nuevoGasto: GastoCaja = {
-      id: gastosCaja.length + 1,
+      id: nextGastoId,
       descripcion,
       monto,
       fechaHora: new Date().toISOString(),
@@ -506,7 +518,17 @@ function DesktopApp() {
     return { ok: true, message: `Producto '${nuevo.nombre}' guardado en inventario.` };
   };
 
-  const handleCreateFromPos = (data: Omit<Producto, 'id' | 'vendidosTotales'>): Producto => {
+  const handleCreateFromPos = (
+    data: Omit<Producto, 'id' | 'vendidosTotales'>
+  ): { ok: true; producto: Producto } | { ok: false; message: string } => {
+    const duplicate = productos.find((p) => p.codigoBarras === data.codigoBarras);
+    if (duplicate) {
+      return {
+        ok: false,
+        message: `Ya existe un producto con el código ${data.codigoBarras} (${duplicate.nombre}).`,
+      };
+    }
+
     const nextId = productos.reduce((max, p) => Math.max(max, p.id), 0) + 1;
     const nuevo: Producto = {
       id: nextId,
@@ -514,13 +536,14 @@ function DesktopApp() {
       ...data,
     };
     setProductos((prev) => sortProductosByName([...prev, nuevo]));
-    return nuevo;
+    return { ok: true, producto: nuevo };
   };
 
   const handleDeleteProducto = (id: number) => {
     setProductos((prev) => prev.filter((p) => p.id !== id));
     setMovimientos((prev) => prev.filter((m) => m.productoId !== id));
     setCarrito((prev) => prev.filter((c) => c.producto.id !== id));
+    setVentaRapidaProductoId((curr) => (curr === id ? null : curr));
   };
 
   const handleReabastecer = useCallback(
@@ -799,8 +822,8 @@ function DesktopApp() {
 
       playScannerBeep();
       const detalleDirecto =
-        metodoPago === 'Tarjeta'
-          ? 'Tarjeta'
+        metodoPago !== 'Efectivo'
+          ? metodoPago
           : `Efectivo · Pagó con $${montoRecibido.toLocaleString('es-MX', {
               minimumFractionDigits: 2,
               maximumFractionDigits: 2,
@@ -933,6 +956,30 @@ function DesktopApp() {
         if (!res.accepted && res.reason) {
           showBanner(res.reason, true);
         }
+      } catch {
+        // ignore
+      }
+    });
+
+    evt.addEventListener('photo', (e) => {
+      try {
+        const data = JSON.parse((e as MessageEvent).data) as {
+          imageDataUrl: string;
+          barcode?: string | null;
+          fileName?: string;
+          deviceName?: string;
+        };
+        if (!data.imageDataUrl) return;
+        playScannerBeep();
+        setMobilePhotoEvent((prev) => ({
+          dataUrl: data.imageDataUrl,
+          barcode: data.barcode || undefined,
+          fileName: data.fileName,
+          seq: (prev?.seq ?? 0) + 1,
+        }));
+        showBanner(
+          `Foto recibida desde '${data.deviceName || 'celular'}' y agregada automáticamente al registro.`
+        );
       } catch {
         // ignore
       }
@@ -1323,6 +1370,8 @@ function DesktopApp() {
             onConsumeExternalScan={() => setInventoryScanEvent(null)}
             locatedProductEvent={locatedProductEvent}
             onConsumeLocatedProduct={() => setLocatedProductEvent(null)}
+            mobilePhotoEvent={mobilePhotoEvent}
+            onConsumeMobilePhoto={() => setMobilePhotoEvent(null)}
             onSaveProducto={handleSaveProducto}
             onDeleteProducto={handleDeleteProducto}
             onUpdateFoto={handleUpdateProductoFoto}
@@ -1359,6 +1408,7 @@ function DesktopApp() {
             movimientos={movimientos}
             config={configNegocio}
             usuarios={usuarios}
+            requestedSubTab={adminRequestedSubTab}
             onRefreshHardware={refreshHardwareDevices}
             onTestDevice={async (deviceId) => {
               return scannerHub.testDevice(deviceId);
@@ -1411,7 +1461,19 @@ function DesktopApp() {
             onSaveConfig={handleSaveConfig}
             onSaveUsuario={handleSaveUsuario}
             onNavigateAyuda={(target) => {
-              setSection('administracion');
+              if (target === 'inicio') setSection('inicio');
+              else if (target === 'inventario') setSection('inventario');
+              else if (target === 'pos') setSection('ventas');
+              else if (target === 'reportes') setSection('reportes');
+              else if (target === 'dotnet') {
+                setSection('administracion');
+                setAdminRequestedSubTab((prev) => ({
+                  tab: 'dotnet',
+                  seq: (prev?.seq ?? 0) + 1,
+                }));
+              } else {
+                setSection('administracion');
+              }
             }}
           />
         )}
@@ -1433,15 +1495,21 @@ function DesktopApp() {
       {codigoModalDesconocido && (
         <NuevoProductoModal
           initialCode={codigoModalDesconocido}
+          mobilePhotoEvent={mobilePhotoEvent}
+          onConsumeMobilePhoto={() => setMobilePhotoEvent(null)}
           onClose={() => setCodigoModalDesconocido(null)}
           onSave={(newProdData) => {
-            const created = handleCreateFromPos(newProdData);
+            const res = handleCreateFromPos(newProdData);
+            if (!res.ok) {
+              return { ok: false, message: res.message };
+            }
             setCodigoModalDesconocido(null);
             if (abrirPantallaAlEscanear) {
-              setVentaRapidaProductoId(created.id);
+              setVentaRapidaProductoId(res.producto.id);
             } else {
-              handleAddToCart(created, 1);
+              handleAddToCart(res.producto, 1);
             }
+            return { ok: true };
           }}
         />
       )}

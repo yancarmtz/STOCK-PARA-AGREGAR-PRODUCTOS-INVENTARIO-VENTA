@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ImagePlus,
@@ -10,11 +10,21 @@ import { GRUPOS_CATEGORIAS, TODAS_LAS_CATEGORIAS } from '../data/categories';
 
 interface NuevoProductoModalProps {
   initialCode: string;
+  mobilePhotoEvent?: { dataUrl: string; barcode?: string; fileName?: string; seq: number } | null;
+  onConsumeMobilePhoto?: () => void;
   onClose: () => void;
-  onSave: (producto: Omit<Producto, 'id' | 'vendidosTotales'>) => void;
+  onSave: (
+    producto: Omit<Producto, 'id' | 'vendidosTotales'>
+  ) => { ok: boolean; message?: string } | void;
 }
 
-export function NuevoProductoModal({ initialCode, onClose, onSave }: NuevoProductoModalProps) {
+export function NuevoProductoModal({
+  initialCode,
+  mobilePhotoEvent,
+  onConsumeMobilePhoto,
+  onClose,
+  onSave,
+}: NuevoProductoModalProps) {
   const [codigoBarras, setCodigoBarras] = useState(initialCode);
   const [nombre, setNombre] = useState('');
   const [categoria, setCategoria] = useState(TODAS_LAS_CATEGORIAS[0]);
@@ -30,6 +40,19 @@ export function NuevoProductoModal({ initialCode, onClose, onSave }: NuevoProduc
   const [esError, setEsError] = useState(false);
 
   const nombreInputRef = useRef<HTMLInputElement | null>(null);
+  const lastPhotoSeqRef = useRef<number>(0);
+  const onConsumeMobilePhotoRef = useRef(onConsumeMobilePhoto);
+  onConsumeMobilePhotoRef.current = onConsumeMobilePhoto;
+
+  useEffect(() => {
+    if (!mobilePhotoEvent?.dataUrl) return;
+    if (mobilePhotoEvent.seq === lastPhotoSeqRef.current) return;
+    lastPhotoSeqRef.current = mobilePhotoEvent.seq;
+    setRutaFoto(mobilePhotoEvent.dataUrl);
+    setMensaje('Foto tomada desde el celular agregada automáticamente.');
+    setEsError(false);
+    onConsumeMobilePhotoRef.current?.();
+  }, [mobilePhotoEvent]);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -54,7 +77,7 @@ export function NuevoProductoModal({ initialCode, onClose, onSave }: NuevoProduc
     const minVal = Math.max(0, Math.floor(Number(stockMinimo) || 0));
     const maxVal = Math.max(minVal, Math.floor(Number(stockMaximo) || 0));
 
-    onSave({
+    const res = onSave({
       codigoBarras: codigoBarras.trim(),
       nombre: nombre.trim(),
       categoria: categoria.trim() || 'Abarrotes y General',
@@ -65,6 +88,10 @@ export function NuevoProductoModal({ initialCode, onClose, onSave }: NuevoProduc
       stockMaximo: maxVal,
       rutaFoto,
     });
+    if (res && !res.ok) {
+      setMensaje(res.message || 'No se pudo guardar el producto.');
+      setEsError(true);
+    }
   };
 
   return (

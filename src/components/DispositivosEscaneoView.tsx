@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Bluetooth,
   CheckCircle2,
   Copy,
   Power,
@@ -50,6 +51,7 @@ export function DispositivosEscaneoView({
     `${window.location.origin}/mobile-scanner`
   );
   const [localIps, setLocalIps] = useState<string[]>([]);
+  const [bluetoothUrls, setBluetoothUrls] = useState<string[]>([]);
   const [localStatus, setLocalStatus] = useState<{
     text: string;
     isError: boolean;
@@ -72,9 +74,10 @@ export function DispositivosEscaneoView({
     let active = true;
     fetch('/api/scanner/network-info')
       .then((r) => (r.ok ? r.json() : null))
-      .then((data: { ips?: string[]; primaryUrl?: string } | null) => {
+      .then((data: { ips?: string[]; bluetoothUrls?: string[]; primaryUrl?: string } | null) => {
         if (!active || !data) return;
         if (Array.isArray(data.ips)) setLocalIps(data.ips);
+        if (Array.isArray(data.bluetoothUrls)) setBluetoothUrls(data.bluetoothUrls);
         if (data.primaryUrl) setLanUrl(data.primaryUrl);
       })
       .catch(() => {
@@ -150,7 +153,7 @@ export function DispositivosEscaneoView({
           <h1 className="text-xl font-bold text-slate-900">DISPOSITIVOS DE ESCANEO</h1>
           <p className="text-xs text-slate-500 mt-1">
             Administra escáneres USB (HID / Serial COM), lectores Bluetooth (HID / SPP) y
-            teléfonos Android conectados por red Wi-Fi local.
+            teléfonos conectados por Wi-Fi o Red Bluetooth (Anclaje PAN).
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -363,18 +366,18 @@ export function DispositivosEscaneoView({
           </div>
         </div>
 
-        {/* Columna Derecha: QR Teléfono Android + Instrucciones */}
+        {/* Columna Derecha: QR Teléfono (Wi-Fi o Red Bluetooth) + Bluetooth Clásico + Instrucciones */}
         <div className="xl:col-span-4 space-y-5">
           <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
             <div className="flex items-center gap-2">
               <Wifi className="w-4 h-4 text-[#0F6CBD]" />
               <h2 className="text-base font-bold text-slate-900">
-                Conectar Teléfono Android (Wi-Fi)
+                Conectar Celular (Wi-Fi o Red Bluetooth)
               </h2>
             </div>
             <p className="text-xs text-slate-500">
-              Escanea este QR desde tu teléfono Android en la misma red Wi-Fi para usar su
-              cámara trasera como lector en vivo:
+              Escanea este QR desde tu teléfono conectado al mismo Wi-Fi o mediante Red
+              Bluetooth (Anclaje Bluetooth) para escanear códigos y enviar fotos automáticas:
             </p>
             <div className="flex justify-center py-2">
               <div
@@ -385,7 +388,7 @@ export function DispositivosEscaneoView({
 
             <div className="space-y-1.5">
               <label className="text-[11px] font-semibold text-slate-600 block">
-                Enlace LAN para el celular:
+                Enlace local (Wi-Fi / Red Bluetooth) para el celular:
               </label>
               <div className="flex gap-1.5">
                 <input
@@ -403,9 +406,29 @@ export function DispositivosEscaneoView({
                   Copiar
                 </button>
               </div>
+              {bluetoothUrls.length > 0 && (
+                <div className="p-2 rounded bg-blue-50 border border-blue-200 space-y-1">
+                  <div className="text-[11px] font-semibold text-[#0F6CBD] flex items-center gap-1">
+                    <Bluetooth className="w-3.5 h-3.5" />
+                    Red Bluetooth (PAN) detectada:
+                  </div>
+                  {bluetoothUrls.map((btUrl) => (
+                    <div key={btUrl} className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-mono text-slate-700 truncate">{btUrl}</span>
+                      <button
+                        type="button"
+                        onClick={() => setLanUrl(btUrl)}
+                        className="shrink-0 font-semibold text-[#0F6CBD] hover:underline"
+                      >
+                        Usar QR
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
               {localIps.length > 0 && (
                 <p className="text-[11px] text-slate-400">
-                  IPs locales detectadas: {localIps.join(', ')}
+                  IPs activas (Wi-Fi / Red Bluetooth): {localIps.join(', ')}
                 </p>
               )}
             </div>
@@ -419,6 +442,26 @@ export function DispositivosEscaneoView({
               <QrCode className="w-3.5 h-3.5" />
               Abrir Vista Escáner Móvil en Pestaña
             </a>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-2.5 text-xs text-slate-600">
+            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+              <Bluetooth className="w-4 h-4 text-[#0F6CBD]" />
+              Fotos por Bluetooth (2 Opciones)
+            </h2>
+            <p>
+              <strong className="text-slate-900">Opción 1 — Red por Bluetooth (Automática):</strong>{' '}
+              Activa <em>Anclaje Bluetooth</em> en tu celular y conéctate desde Bluetooth en
+              Windows. Abre el enlace QR de arriba: la foto tomada se guarda en tu celular y se
+              agrega sola al producto sin usar router Wi-Fi.
+            </p>
+            <p>
+              <strong className="text-slate-900">Opción 2 — Bluetooth Clásico (Envío de archivo):</strong>{' '}
+              Envía la foto desde tu galería por Bluetooth a la PC. En la app de escritorio Windows
+              (.exe) el botón <strong>Recibir por Bluetooth</strong> vigila tu carpeta y la
+              agrega sola; en esta versión web selecciona la imagen con{' '}
+              <strong>Importar de Bluetooth</strong> dentro de Productos e inventario.
+            </p>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-2.5 text-xs text-slate-600">
@@ -437,9 +480,9 @@ export function DispositivosEscaneoView({
               crea puerto Virtual COM (SPP) selecciónalo para conectarlo.
             </p>
             <p>
-              <strong className="text-slate-900">3. Teléfono Android:</strong> Conéctalo al
-              mismo Wi-Fi que la computadora, abre el enlace o escanea el QR y activa la cámara
-              trasera. Soporta varios celulares a la vez.
+              <strong className="text-slate-900">3. Celular (Wi-Fi o Red Bluetooth):</strong>{' '}
+              Conéctalo por Wi-Fi o Anclaje Bluetooth con la computadora, abre el enlace o escanea
+              el QR y usa la cámara trasera. Soporta varios celulares a la vez.
             </p>
           </div>
         </div>

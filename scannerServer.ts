@@ -20,17 +20,29 @@ export interface RemoteAndroidDevice {
   lastScanAt: string | null;
 }
 
-function getLocalIpv4Addresses(): string[] {
+function getLocalNetworkInfo(): { ips: string[]; bluetoothIps: string[] } {
   const ifaces = os.networkInterfaces();
   const ips: string[] = [];
+  const bluetoothIps: string[] = [];
   for (const name of Object.keys(ifaces)) {
+    const lowerName = name.toLowerCase();
+    const isBluetoothIface =
+      lowerName.includes('bluetooth') ||
+      lowerName.includes('bth') ||
+      lowerName.includes('pan');
     for (const info of ifaces[name] || []) {
       if (info.family === 'IPv4' && !info.internal && !info.address.startsWith('169.254.')) {
         ips.push(info.address);
+        if (isBluetoothIface) {
+          bluetoothIps.push(info.address);
+        }
       }
     }
   }
-  return Array.from(new Set(ips));
+  return {
+    ips: Array.from(new Set(ips)),
+    bluetoothIps: Array.from(new Set(bluetoothIps)),
+  };
 }
 
 function normalizeBarcodeString(raw: unknown): string {
@@ -63,16 +75,18 @@ export function createScannerRouter(): Router {
   };
 
   router.get('/network-info', (req, res) => {
-    const ips = getLocalIpv4Addresses();
+    const { ips, bluetoothIps } = getLocalNetworkInfo();
     const port = req.socket?.localPort || 3000;
     const protocol = req.protocol || 'http';
     const hostHeader = req.get('host') || `localhost:${port}`;
     const lanUrls = ips.map((ip) => `http://${ip}:${port}/mobile-scanner`);
+    const bluetoothUrls = bluetoothIps.map((ip) => `http://${ip}:${port}/mobile-scanner`);
     const originUrl = `${protocol}://${hostHeader}/mobile-scanner`;
 
     res.json({
       ips,
       lanUrls,
+      bluetoothUrls,
       originUrl,
       primaryUrl: lanUrls[0] || originUrl,
     });
@@ -246,6 +260,70 @@ export function createScannerRouter(): Router {
       precioVenta: 0,
       stockActual: 0,
       message: `Código ${code} enviado al inventario.`,
+    });
+  });
+
+  router.post('/push-photo', (req, res) => {
+    const imageDataUrl = typeof req.body?.imageDataUrl === 'string' ? req.body.imageDataUrl.trim() : '';
+    const barcode = normalizeBarcodeString(req.body?.barcode || '');
+    const fileName = String(req.body?.fileName || `StockPro_${barcode || 'producto'}_${Date.now()}.jpg`).trim();
+    const deviceId = String(req.body?.deviceId || '').trim() || 'ANDROID-REMOTE';
+    const deviceName = String(req.body?.deviceName || '').trim() || 'Teléfono Android Wi-Fi';
+    const ip =
+      String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'LAN')
+        .replace('::ffff:', '')
+        .split(',')[0]
+        .trim();
+
+    const existing = remoteDevices.get(deviceId);
+    if (existing?.blocked) {
+      res.status(403).json({
+        accepted: false,
+        blocked: true,
+        fileName: null,
+        message: 'Teléfono desconectado manualmente.',
+      });
+      return;
+    }
+
+    if (!imageDataUrl.startsWith('data:image/') || imageDataUrl.length > 4_500_000) {
+      res.status(400).json({
+        accepted: false,
+        blocked: false,
+        fileName: null,
+        message: 'Fotografía inválida o excede el límite de 4 MB.',
+      });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const updated: RemoteAndroidDevice = {
+      deviceId,
+      deviceName,
+      ip,
+      connected: true,
+      blocked: false,
+      lastCode: barcode || existing?.lastCode || null,
+      lastSeenAt: nowIso,
+      lastScanAt: existing?.lastScanAt ?? null,
+    };
+    remoteDevices.set(deviceId, updated);
+
+    broadcastSse('devices', { devices: Array.from(remoteDevices.values()) });
+    broadcastSse('photo', {
+      imageDataUrl,
+      fileName,
+      barcode: barcode || null,
+      deviceId,
+      deviceName,
+      timestamp: nowIso,
+    });
+
+    res.json({
+      accepted: true,
+      blocked: false,
+      fileName,
+      message: 'Foto guardada en celular y agregada automáticamente en la PC.',
     });
   });
 

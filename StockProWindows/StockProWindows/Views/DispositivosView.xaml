@@ -173,11 +173,52 @@
                                            Content="Guardar Configuración"
                                            Appearance="Primary"
                                            Command="{Binding GuardarConfiguracionCommand}" />
-                                <CheckBox Content="Mantener servidor Wi-Fi local activo para teléfonos Android"
+                                <CheckBox Content="Mantener servidor local (Wi-Fi y Red Bluetooth) activo para teléfonos Android"
                                           IsChecked="{Binding ServidorWifiHabilitado}"
                                           VerticalAlignment="Center"
                                           FontWeight="SemiBold" />
                             </DockPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Fotos de Productos por Bluetooth Clásico -->
+                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,14,0,0">
+                        <StackPanel>
+                            <TextBlock Text="Recepción Automática de Fotos por Bluetooth Clásico" FontSize="16" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,4" />
+                            <TextBlock Text="Cuando envías una foto desde tu celular por 'Compartir → Bluetooth' y la guardas en la carpeta vigilada, StockPro la detecta y la agrega automáticamente al producto."
+                                       FontSize="12"
+                                       Foreground="#64748B"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,10" />
+
+                            <CheckBox Content="Detectar y agregar automáticamente nuevas fotos recibidas por Bluetooth"
+                                      IsChecked="{Binding AutoImportarFotosBluetooth}"
+                                      FontWeight="SemiBold"
+                                      Margin="0,0,0,10" />
+
+                            <TextBlock Text="Carpeta vigilada (predeterminada: Documentos e Imágenes):" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ui:TextBox Grid.Column="0" Text="{Binding CarpetaFotosBluetooth, UpdateSourceTrigger=PropertyChanged}" />
+                                <ui:Button Grid.Column="2" Content="Cambiar carpeta..." Appearance="Secondary" Command="{Binding SeleccionarCarpetaBluetoothCommand}" />
+                                <ui:Button Grid.Column="4" Content="Abrir carpeta" Appearance="Secondary" Command="{Binding AbrirCarpetaBluetoothCommand}" />
+                            </Grid>
+
+                            <StackPanel Orientation="Horizontal">
+                                <ui:Button Content="Recibir Foto por Bluetooth (Windows)"
+                                           Appearance="Primary"
+                                           Margin="0,0,8,0"
+                                           Command="{Binding AbrirRecibirBluetoothCommand}" />
+                                <ui:Button Content="Guardar Carpeta"
+                                           Appearance="Secondary"
+                                           Command="{Binding GuardarConfiguracionCommand}" />
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -186,8 +227,9 @@
                 <StackPanel Grid.Column="2">
                     <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,14">
                         <StackPanel>
-                            <TextBlock Text="Conectar Teléfono Android (Wi-Fi)" FontSize="16" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,4" />
-                            <TextBlock Text="{Binding EstadoServidorWifi}" FontSize="11" Foreground="#475569" TextWrapping="Wrap" Margin="0,0,0,10" />
+                            <TextBlock Text="Conectar Celular (Wi-Fi o Red Bluetooth)" FontSize="16" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,4" />
+                            <TextBlock Text="{Binding EstadoServidorWifi}" FontSize="11" Foreground="#475569" TextWrapping="Wrap" Margin="0,0,0,4" />
+                            <TextBlock Text="{Binding IpsRedYBluetoothTexto}" FontSize="11" Foreground="#0F6CBD" TextWrapping="Wrap" Margin="0,0,0,10" />
 
                             <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="10" HorizontalAlignment="Center" Margin="0,0,0,10">
                                 <Image Source="{Binding QrImagen}" Width="165" Height="165" Stretch="Uniform" />
@@ -221,16 +263,16 @@
                         <StackPanel>
                             <TextBlock Text="Instrucciones Sencillas de Conexión" FontSize="15" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,8" />
                             <TextBlock FontSize="12" Foreground="#334155" TextWrapping="Wrap" Margin="0,0,0,6">
-                                <Run FontWeight="Bold" Text="1. Escáner USB: " />
-                                <Run Text="Conéctalo al puerto USB. Funciona al instante en modo teclado HID o puerto Virtual COM en cualquier pantalla sin dar clic en el buscador." />
+                                <Run FontWeight="Bold" Text="1. Escáner USB o Bluetooth: " />
+                                <Run Text="Conecta USB o empareja el lector Bluetooth en Windows. Funciona al instante en modo teclado HID o puerto COM." />
                             </TextBlock>
                             <TextBlock FontSize="12" Foreground="#334155" TextWrapping="Wrap" Margin="0,0,0,6">
-                                <Run FontWeight="Bold" Text="2. Escáner Bluetooth: " />
-                                <Run Text="Empareja el lector en Configuración de Windows → Bluetooth. Si aparece como Teclado HID funcionará automático; si crea puerto COM (Bluetooth SPP) se conectará automáticamente." />
+                                <Run FontWeight="Bold" Text="2. Fotos por Red Bluetooth (sin Wi-Fi): " />
+                                <Run Text="Activa 'Anclaje / Compartir por Bluetooth' en tu celular, une la PC a esa red Bluetooth y abre el enlace o QR en Chrome del celular para tomar fotos y enviarlas solas." />
                             </TextBlock>
                             <TextBlock FontSize="12" Foreground="#334155" TextWrapping="Wrap">
-                                <Run FontWeight="Bold" Text="3. Teléfono Android (Wi-Fi): " />
-                                <Run Text="Conecta el celular al mismo Wi-Fi que la PC, escanea el código QR con la cámara o Chrome del teléfono y toca 'Activar Cámara Trasera'. Si usas app Bluetooth HID en Android, empareja el celular por Bluetooth con Windows." />
+                                <Run FontWeight="Bold" Text="3. Fotos por Bluetooth clásico: " />
+                                <Run Text="Haz clic en 'Recibir por Bluetooth' en Inventario o aquí, comparte la foto desde tu celular y guárdala en Documentos/Imágenes: StockPro la agregará automáticamente al producto." />
                             </TextBlock>
                         </StackPanel>
                     </Border>

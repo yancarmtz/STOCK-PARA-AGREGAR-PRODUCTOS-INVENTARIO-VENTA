@@ -42,6 +42,7 @@ public interface IBarcodeScannerService : IDisposable
 
     event Action<string>? CodigoEscaneado;
     event Action<LecturaEscaneo>? LecturaUniversalRecibida;
+    event Action<string, string?>? FotoMovilRecibida;
     event Action<IReadOnlyList<EscanerDetectado>>? DispositivosActualizados;
     event Action? DispositivosUniversalesActualizados;
     event Action? ErroresActualizados;
@@ -66,6 +67,12 @@ public interface IBarcodeScannerService : IDisposable
         string metodoConexion,
         string formato = "BARCODE",
         bool reproducirBeep = true);
+    bool RecibirFotoMovil(
+        string imagenBase64ODataUrl,
+        string dispositivoId,
+        string nombreDispositivo,
+        string? codigoSugerido,
+        out string? rutaRelativa);
     void RegistrarOActualizarDispositivoRemoto(DispositivoEscaneoInfo info);
     void MarcarEstadoDispositivo(string dispositivoId, EstadoDispositivoEscaneo estado, string? motivo = null);
     bool EsDispositivoBloqueado(string dispositivoId);
@@ -114,6 +121,7 @@ public class BarcodeScannerService : IBarcodeScannerService
     private readonly Channel<LecturaEscaneo> _scanChannel = Channel.CreateUnbounded<LecturaEscaneo>(
         new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
     private readonly CancellationTokenSource _disposeCts = new();
+    private volatile bool _disposed;
 
     private static readonly string LearnedScannersFilePath =
         StockProWindows.Data.AppStoragePaths.LearnedScannersFilePath;
@@ -213,6 +221,7 @@ public class BarcodeScannerService : IBarcodeScannerService
 
     public event Action<string>? CodigoEscaneado;
     public event Action<LecturaEscaneo>? LecturaUniversalRecibida;
+    public event Action<string, string?>? FotoMovilRecibida;
     public event Action<IReadOnlyList<EscanerDetectado>>? DispositivosActualizados;
     public event Action? DispositivosUniversalesActualizados;
     public event Action? ErroresActualizados;
@@ -238,33 +247,73 @@ public class BarcodeScannerService : IBarcodeScannerService
         IniciarMonitorHotPlug();
     }
 
+    private void SafeBeginInvoke(Action action)
+    {
+        if (_disposed) return;
+        try
+        {
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher is null)
+            {
+                return;
+            }
+            if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+                return;
+
+            if (dispatcher.CheckAccess())
+            {
+                action();
+            }
+            else
+            {
+                dispatcher.BeginInvoke(() =>
+                {
+                    if (_disposed || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+                        return;
+                    try { action(); } catch { }
+                });
+            }
+        }
+        catch
+        {
+            // Ignorar durante el cierre de la aplicación
+        }
+    }
+
     private async Task ProcesarColaLecturasAsync(CancellationToken ct)
     {
         try
         {
             await foreach (var lectura in _scanChannel.Reader.ReadAllAsync(ct))
             {
+                if (_disposed || ct.IsCancellationRequested)
+                    break;
+
                 try
                 {
                     var dispatcher = Application.Current?.Dispatcher;
-                    if (dispatcher is not null)
+                    if (dispatcher is not null && !dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
                     {
                         await dispatcher.InvokeAsync(() =>
                         {
+                            if (_disposed || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+                                return;
                             LecturaUniversalRecibida?.Invoke(lectura);
                             CodigoEscaneado?.Invoke(lectura.Codigo);
-                        });
+                        }, System.Windows.Threading.DispatcherPriority.Normal, ct);
                     }
-                    else
-                    {
-                        LecturaUniversalRecibida?.Invoke(lectura);
-                        CodigoEscaneado?.Invoke(lectura.Codigo);
-                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
                 }
                 catch (Exception ex)
                 {
-                    RegistrarLog(lectura.NombreDispositivo, "ProcesadorUniversal",
-                        $"Error procesando lectura '{lectura.Codigo}': {ex.Message}");
+                    if (!_disposed)
+                    {
+                        RegistrarLog(lectura.NombreDispositivo, "ProcesadorUniversal",
+                            $"Error procesando lectura '{lectura.Codigo}': {ex.Message}");
+                    }
                 }
             }
         }
@@ -302,7 +351,9 @@ public class BarcodeScannerService : IBarcodeScannerService
             TiempoMaxEntreTeclasHidMs = Math.Clamp(nuevaConfig.TiempoMaxEntreTeclasHidMs, 40, 250),
             ServidorWifiHabilitado = nuevaConfig.ServidorWifiHabilitado,
             PuertoHttpWifi = nuevaConfig.PuertoHttpWifi is > 1024 and < 65535 ? nuevaConfig.PuertoHttpWifi : 5842,
-            PuertoHttpsWifi = nuevaConfig.PuertoHttpsWifi is > 1024 and < 65535 ? nuevaConfig.PuertoHttpsWifi : 5843
+            PuertoHttpsWifi = nuevaConfig.PuertoHttpsWifi is > 1024 and < 65535 ? nuevaConfig.PuertoHttpsWifi : 5843,
+            AutoImportarFotosBluetooth = nuevaConfig.AutoImportarFotosBluetooth,
+            CarpetaFotosBluetooth = nuevaConfig.CarpetaFotosBluetooth?.Trim() ?? string.Empty
         };
 
         _hidQuietTimer.Interval = Configuracion.TiempoPausaSinTerminadorMs;
@@ -393,6 +444,61 @@ public class BarcodeScannerService : IBarcodeScannerService
         return true;
     }
 
+    public bool RecibirFotoMovil(
+        string imagenBase64ODataUrl,
+        string dispositivoId,
+        string nombreDispositivo,
+        string? codigoSugerido,
+        out string? rutaRelativa)
+    {
+        rutaRelativa = null;
+        if (_disposed || EsDispositivoBloqueado(dispositivoId) || string.IsNullOrWhiteSpace(imagenBase64ODataUrl))
+            return false;
+
+        try
+        {
+            string raw = imagenBase64ODataUrl.Trim();
+            string ext = ".jpg";
+            int commaIdx = raw.IndexOf(',');
+            if (raw.StartsWith("data:", StringComparison.OrdinalIgnoreCase) && commaIdx > 0)
+            {
+                string header = raw[..commaIdx];
+                if (header.Contains("image/png", StringComparison.OrdinalIgnoreCase)) ext = ".png";
+                else if (header.Contains("image/webp", StringComparison.OrdinalIgnoreCase)) ext = ".webp";
+                raw = raw[(commaIdx + 1)..];
+            }
+
+            byte[] bytes = Convert.FromBase64String(raw);
+            if (bytes.Length == 0 || bytes.Length > 4_194_304)
+                return false;
+
+            Directory.CreateDirectory(StockProWindows.Data.AppStoragePaths.ImagesFolderPath);
+            string prefix = string.IsNullOrWhiteSpace(codigoSugerido)
+                ? "MOVIL"
+                : string.Concat(codigoSugerido.Trim().Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+            string fileName = $"FOTO_{prefix}_{DateTime.Now:yyyyMMddHHmmssfff}{ext}";
+            string fullPath = Path.Combine(StockProWindows.Data.AppStoragePaths.ImagesFolderPath, fileName);
+            File.WriteAllBytes(fullPath, bytes);
+
+            rutaRelativa = Path.Combine("ImagenesProductos", fileName);
+            string capturedRuta = rutaRelativa;
+            string? capturedCode = string.IsNullOrWhiteSpace(codigoSugerido) ? null : LimpiarCodigoConservandoCeros(codigoSugerido);
+
+            ReproducirBeepConfirmacion();
+            SafeBeginInvoke(() =>
+            {
+                FotoMovilRecibida?.Invoke(capturedRuta, capturedCode);
+                EstadoCambiado?.Invoke($"Foto de producto recibida desde '{nombreDispositivo}'.");
+            });
+            return true;
+        }
+        catch (Exception ex)
+        {
+            RegistrarLog(nombreDispositivo, "Foto Móvil", $"No se pudo procesar fotografía: {ex.Message}", "Advertencia");
+            return false;
+        }
+    }
+
     public static string LimpiarCodigoConservandoCeros(string? raw)
     {
         if (string.IsNullOrEmpty(raw))
@@ -417,6 +523,8 @@ public class BarcodeScannerService : IBarcodeScannerService
         string codigo,
         DateTime fechaHora)
     {
+        if (_disposed) return;
+
         var dev = _dispositivosMapa.GetOrAdd(id, _ => new DispositivoEscaneoInfo
         {
             Id = id,
@@ -427,7 +535,7 @@ public class BarcodeScannerService : IBarcodeScannerService
             PuedeConectarDesconectar = tipo is TipoDispositivoEscaneo.UsbCom or TipoDispositivoEscaneo.BluetoothSpp or TipoDispositivoEscaneo.AndroidWifi
         });
 
-        void Apply()
+        SafeBeginInvoke(() =>
         {
             dev.Nombre = nombre;
             dev.MetodoConexion = metodo;
@@ -436,18 +544,13 @@ public class BarcodeScannerService : IBarcodeScannerService
             dev.UltimaLecturaFechaHora = fechaHora;
             dev.LecturasTotales += 1;
             DispositivosUniversalesActualizados?.Invoke();
-        }
-
-        var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is not null && !dispatcher.CheckAccess())
-            dispatcher.BeginInvoke(Apply);
-        else
-            Apply();
+        });
     }
 
     public void RegistrarOActualizarDispositivoRemoto(DispositivoEscaneoInfo info)
     {
-        var dev = _dispositivosMapa.AddOrUpdate(
+        if (_disposed) return;
+        _dispositivosMapa.AddOrUpdate(
             info.Id,
             _ => info,
             (_, existing) =>
@@ -465,21 +568,16 @@ public class BarcodeScannerService : IBarcodeScannerService
 
     public void MarcarEstadoDispositivo(string dispositivoId, EstadoDispositivoEscaneo estado, string? motivo = null)
     {
+        if (_disposed) return;
         if (_dispositivosMapa.TryGetValue(dispositivoId, out var dev))
         {
-            void Apply()
+            SafeBeginInvoke(() =>
             {
                 dev.Estado = estado;
                 if (!string.IsNullOrWhiteSpace(motivo))
                     dev.DetalleDriver = motivo;
                 DispositivosUniversalesActualizados?.Invoke();
-            }
-
-            var dispatcher = Application.Current?.Dispatcher;
-            if (dispatcher is not null && !dispatcher.CheckAccess())
-                dispatcher.BeginInvoke(Apply);
-            else
-                Apply();
+            });
         }
     }
 
@@ -593,6 +691,8 @@ public class BarcodeScannerService : IBarcodeScannerService
 
     public void RegistrarLog(string dispositivo, string origen, string mensaje, string nivel = "Error")
     {
+        if (_disposed) return;
+
         lock (_erroresLock)
         {
             _registroErrores.Insert(0, new RegistroErrorEscaneo(DateTime.Now, dispositivo, origen, mensaje, nivel));
@@ -600,27 +700,19 @@ public class BarcodeScannerService : IBarcodeScannerService
                 _registroErrores.RemoveRange(150, _registroErrores.Count - 150);
         }
 
-        var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is not null && !dispatcher.CheckAccess())
-            dispatcher.BeginInvoke(() => ErroresActualizados?.Invoke());
-        else
-            ErroresActualizados?.Invoke();
+        SafeBeginInvoke(() => ErroresActualizados?.Invoke());
     }
 
     public void LimpiarRegistroErrores()
     {
         lock (_erroresLock)
             _registroErrores.Clear();
-        ErroresActualizados?.Invoke();
+        SafeBeginInvoke(() => ErroresActualizados?.Invoke());
     }
 
     private void NotificarDispositivosUniversales()
     {
-        var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is not null && !dispatcher.CheckAccess())
-            dispatcher.BeginInvoke(() => DispositivosUniversalesActualizados?.Invoke());
-        else
-            DispositivosUniversalesActualizados?.Invoke();
+        SafeBeginInvoke(() => DispositivosUniversalesActualizados?.Invoke());
     }
 
     private void CargarEscanneresAprendidos()
@@ -680,7 +772,7 @@ public class BarcodeScannerService : IBarcodeScannerService
 
             _aprendidos.Add(nuevo);
             GuardarEscanneresAprendidos();
-            Application.Current?.Dispatcher.BeginInvoke(() =>
+            SafeBeginInvoke(() =>
             {
                 EstadoCambiado?.Invoke($"Nuevo escáner reconocido automáticamente y guardado: {nuevo.Nombre}");
                 DetectarEscaneresWindows();
@@ -697,7 +789,7 @@ public class BarcodeScannerService : IBarcodeScannerService
             _plugInWatcher = new ManagementEventWatcher(insertQuery);
             _plugInWatcher.EventArrived += (_, _) =>
             {
-                Application.Current?.Dispatcher.BeginInvoke(() =>
+                SafeBeginInvoke(() =>
                 {
                     DetectarEscaneresWindows();
                     EstadoCambiado?.Invoke("Nuevo dispositivo USB/Bluetooth detectado en Windows. Lista actualizada.");
@@ -710,7 +802,7 @@ public class BarcodeScannerService : IBarcodeScannerService
             _unplugWatcher = new ManagementEventWatcher(removeQuery);
             _unplugWatcher.EventArrived += (_, _) =>
             {
-                Application.Current?.Dispatcher.BeginInvoke(() => DetectarEscaneresWindows());
+                SafeBeginInvoke(() => DetectarEscaneresWindows());
             };
             _unplugWatcher.Start();
         }
@@ -1270,7 +1362,7 @@ public class BarcodeScannerService : IBarcodeScannerService
     public bool ProcesarMensajeVentana(int msg, IntPtr wParam, IntPtr lParam)
     {
         const int WM_INPUT = 0x00FF;
-        if (msg != WM_INPUT)
+        if (_disposed || msg != WM_INPUT)
             return false;
 
         uint dwSize = 0;
@@ -1528,18 +1620,21 @@ public class BarcodeScannerService : IBarcodeScannerService
 
     public void Dispose()
     {
-        _disposeCts.Cancel();
-        _scanChannel.Writer.TryComplete();
-        _hidQuietTimer.Stop();
-        _hidQuietTimer.Dispose();
-        _serialQuietTimer.Stop();
-        _serialQuietTimer.Dispose();
-        DesconectarPuertoCom();
-        _plugInWatcher?.Stop();
-        _plugInWatcher?.Dispose();
-        _unplugWatcher?.Stop();
-        _unplugWatcher?.Dispose();
-        _disposeCts.Dispose();
+        if (_disposed) return;
+        _disposed = true;
+
+        try { _disposeCts.Cancel(); } catch { }
+        try { _scanChannel.Writer.TryComplete(); } catch { }
+        try { _hidQuietTimer.Stop(); } catch { }
+        try { _hidQuietTimer.Dispose(); } catch { }
+        try { _serialQuietTimer.Stop(); } catch { }
+        try { _serialQuietTimer.Dispose(); } catch { }
+        try { DesconectarPuertoCom(); } catch { }
+        try { _plugInWatcher?.Stop(); } catch { }
+        try { _plugInWatcher?.Dispose(); } catch { }
+        try { _unplugWatcher?.Stop(); } catch { }
+        try { _unplugWatcher?.Dispose(); } catch { }
+        try { _disposeCts.Dispose(); } catch { }
     }
 
     #region Win32 Raw Input Interop

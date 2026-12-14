@@ -8,7 +8,7 @@ import { ScanReading } from '../src/types/scanner';
 
 async function startTestServer() {
   const app = express();
-  app.use(express.json());
+  app.use(express.json({ limit: '10mb' }));
   app.use('/api/scanner', createScannerRouter());
 
   const server = http.createServer(app);
@@ -543,6 +543,123 @@ test('8. Varios dispositivos enviando lecturas al mismo tiempo (USB + Bluetooth 
       hub.getDevices().find((d) => d.id === 'ANDROID-2')?.lastCode,
       '750300000003'
     );
+  } finally {
+    await srv.close();
+  }
+});
+
+test('9. Fotografía desde celular Android (recepción, evento SSE en tiempo real, validación y bloqueo)', async () => {
+  const srv = await startTestServer();
+  const abortCtrl = new AbortController();
+  const photoEvents: Array<{ imageDataUrl: string; barcode: string | null; fileName: string; deviceId: string }> = [];
+
+  try {
+    const sseRes = await fetch(`${srv.baseUrl}/events`, { signal: abortCtrl.signal });
+    assert.equal(sseRes.status, 200);
+    const reader = sseRes.body!.getReader();
+    const decoder = new TextDecoder();
+
+    const waitForPhotoEvent = async () => {
+      let raw = '';
+      const deadline = Date.now() + 3000;
+      while (photoEvents.length < 1 && Date.now() < deadline) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        raw += decoder.decode(value, { stream: true });
+        const blocks = raw.split('\n\n');
+        raw = blocks.pop() ?? '';
+        for (const block of blocks) {
+          if (block.includes('event: photo')) {
+            const dataLine = block.split('\n').find((l) => l.startsWith('data: '));
+            if (dataLine) {
+              const parsed = JSON.parse(dataLine.slice(6)) as {
+                imageDataUrl: string;
+                barcode: string | null;
+                fileName: string;
+                deviceId: string;
+              };
+              photoEvents.push(parsed);
+            }
+          }
+        }
+      }
+    };
+
+    // Imagen inválida debe rechazarse (400)
+    const badRes = await fetch(`${srv.baseUrl}/push-photo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        deviceId: 'ANDROID-FOTO-01',
+        deviceName: 'Xiaomi Caja',
+        imageDataUrl: 'texto-no-imagen',
+      }),
+    });
+    assert.equal(badRes.status, 400);
+
+    // Imagen válida se transmite por SSE a la PC
+    const sampleDataUrl = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//';
+    const okRes = await fetch(`${srv.baseUrl}/push-photo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        deviceId: 'ANDROID-FOTO-01',
+        deviceName: 'Xiaomi Caja',
+        barcode: '007501055300075',
+        fileName: 'StockPro_007501055300075.jpg',
+        imageDataUrl: sampleDataUrl,
+      }),
+    });
+    assert.equal(okRes.status, 200);
+    const okBody = (await okRes.json()) as { accepted: boolean; fileName: string };
+    assert.equal(okBody.accepted, true);
+    assert.equal(okBody.fileName, 'StockPro_007501055300075.jpg');
+
+    await waitForPhotoEvent();
+    assert.equal(photoEvents.length, 1);
+    assert.equal(photoEvents[0].imageDataUrl, sampleDataUrl);
+    assert.equal(photoEvents[0].barcode, '007501055300075');
+
+    // Dispositivo desconectado debe ser rechazado (403)
+    await fetch(`${srv.baseUrl}/disconnect`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deviceId: 'ANDROID-FOTO-01' }),
+    });
+    const blockedRes = await fetch(`${srv.baseUrl}/push-photo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        deviceId: 'ANDROID-FOTO-01',
+        deviceName: 'Xiaomi Caja',
+        imageDataUrl: sampleDataUrl,
+      }),
+    });
+    assert.equal(blockedRes.status, 403);
+  } finally {
+    abortCtrl.abort();
+    await srv.close();
+  }
+});
+
+test('10. Información de red devuelve rutas Wi-Fi LAN y Red Bluetooth (PAN)', async () => {
+  const srv = await startTestServer();
+  try {
+    const res = await fetch(`${srv.baseUrl}/network-info`);
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as {
+      ips: string[];
+      lanUrls: string[];
+      bluetoothUrls: string[];
+      originUrl: string;
+      primaryUrl: string;
+    };
+    assert.ok(Array.isArray(body.ips));
+    assert.ok(Array.isArray(body.lanUrls));
+    assert.ok(Array.isArray(body.bluetoothUrls));
+    assert.equal(typeof body.originUrl, 'string');
+    assert.equal(typeof body.primaryUrl, 'string');
+    assert.ok(body.primaryUrl.endsWith('/mobile-scanner'));
   } finally {
     await srv.close();
   }

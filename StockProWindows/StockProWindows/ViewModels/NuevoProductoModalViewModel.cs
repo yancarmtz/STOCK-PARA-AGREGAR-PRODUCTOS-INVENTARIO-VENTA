@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Win32;
 using StockProWindows.Data;
 using StockProWindows.Models;
@@ -83,9 +84,24 @@ public partial class NuevoProductoModalViewModel : ObservableObject
     [RelayCommand]
     public async Task GuardarAsync()
     {
-        if (string.IsNullOrWhiteSpace(CodigoBarras) || string.IsNullOrWhiteSpace(Nombre))
+        string cleanCode = (CodigoBarras ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(cleanCode) || string.IsNullOrWhiteSpace(Nombre))
         {
             MensajeBusqueda = "El código de barras y el nombre son obligatorios.";
+            return;
+        }
+
+        if (PrecioCosto < 0m || PrecioVenta < 0m || StockInicial < 0 || StockMinimo < 0 || StockMaximo < 0)
+        {
+            MensajeBusqueda = "Los precios y existencias no pueden ser negativos.";
+            return;
+        }
+
+        bool existe = await _db.Productos.AsNoTracking()
+            .AnyAsync(p => p.CodigoBarras == cleanCode);
+        if (existe)
+        {
+            MensajeBusqueda = $"Ya existe un producto registrado con el código '{cleanCode}'.";
             return;
         }
 
@@ -94,12 +110,12 @@ public partial class NuevoProductoModalViewModel : ObservableObject
 
         var nuevo = new Producto
         {
-            CodigoBarras = CodigoBarras.Trim(),
+            CodigoBarras = cleanCode,
             Nombre = Nombre.Trim(),
             Categoria = string.IsNullOrWhiteSpace(Categoria) ? "Abarrotes y General" : Categoria.Trim(),
-            PrecioCosto = Math.Max(0m, PrecioCosto),
-            PrecioVenta = Math.Max(0m, PrecioVenta),
-            StockActual = Math.Max(0, StockInicial),
+            PrecioCosto = PrecioCosto,
+            PrecioVenta = PrecioVenta,
+            StockActual = StockInicial,
             StockMinimo = minVal,
             StockMaximo = maxVal,
             VendidosTotales = 0,

@@ -52,8 +52,8 @@ export function VentaRapidaModal({
     const efectivo = parseFloat(efectivoInput);
     const tieneEfectivo = !Number.isNaN(efectivo) && efectivoInput.trim() !== '';
     const montoRecibido =
-      metodoPago === 'Tarjeta' ? subtotal : tieneEfectivo ? efectivo : subtotal;
-    const cambio = metodoPago === 'Tarjeta' ? 0 : tieneEfectivo ? efectivo - subtotal : 0;
+      metodoPago !== 'Efectivo' ? subtotal : tieneEfectivo ? efectivo : subtotal;
+    const cambio = metodoPago !== 'Efectivo' ? 0 : tieneEfectivo ? efectivo - subtotal : 0;
 
     return {
       subtotal,
@@ -295,31 +295,24 @@ export function VentaRapidaModal({
           {/* Método de pago + Calculadora de Cambio (MXN) */}
           {!sinStock && (
             <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setMetodoPago('Efectivo')}
-                  className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-bold rounded-md border transition-colors ${
-                    metodoPago === 'Efectivo'
-                      ? 'bg-emerald-600 text-white border-emerald-600'
-                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                  }`}
-                >
-                  <Banknote className="w-4 h-4" />
-                  Efectivo
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMetodoPago('Tarjeta')}
-                  className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-bold rounded-md border transition-colors ${
-                    metodoPago === 'Tarjeta'
-                      ? 'bg-[#0F6CBD] text-white border-[#0F6CBD]'
-                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                  }`}
-                >
-                  <CreditCard className="w-4 h-4" />
-                  Tarjeta
-                </button>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {(['Efectivo', 'Tarjeta', 'Transferencia', 'Pago Mixto'] as MetodoPago[]).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setMetodoPago(m)}
+                    className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-bold rounded-md border transition-colors ${
+                      metodoPago === m
+                        ? m === 'Efectivo'
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-[#0F6CBD] text-white border-[#0F6CBD]'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    {m === 'Efectivo' ? <Banknote className="w-4 h-4" /> : <CreditCard className="w-4 h-4" />}
+                    {m}
+                  </button>
+                ))}
               </div>
 
               {metodoPago === 'Efectivo' ? (
@@ -398,7 +391,7 @@ export function VentaRapidaModal({
                 </div>
               ) : (
                 <div className="p-3 rounded-lg border border-blue-200 bg-blue-50 text-xs text-[#0F6CBD] font-medium">
-                  Pago con Tarjeta por ${formatMoney(calculos.subtotal)} MXN (importe exacto, sin cambio).
+                  Pago con {metodoPago} por ${formatMoney(calculos.subtotal)} MXN (importe exacto, sin cambio).
                 </div>
               )}
             </div>

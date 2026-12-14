@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bluetooth,
   CheckCircle2,
   ImagePlus,
   Pencil,
@@ -22,6 +23,8 @@ interface InventarioViewProps {
   onConsumeExternalScan?: () => void;
   locatedProductEvent?: { productId: number; seq: number } | null;
   onConsumeLocatedProduct?: () => void;
+  mobilePhotoEvent?: { dataUrl: string; barcode?: string; fileName?: string; seq: number } | null;
+  onConsumeMobilePhoto?: () => void;
 }
 
 export function InventarioView({
@@ -33,6 +36,8 @@ export function InventarioView({
   onConsumeExternalScan,
   locatedProductEvent,
   onConsumeLocatedProduct,
+  mobilePhotoEvent,
+  onConsumeMobilePhoto,
 }: InventarioViewProps) {
   const [editingId, setEditingId] = useState<number | undefined>(undefined);
   const [highlightedProductId, setHighlightedProductId] = useState<number | null>(null);
@@ -174,8 +179,20 @@ export function InventarioView({
     onConsumeLocatedProductRef.current = onConsumeLocatedProduct;
   }, [onConsumeLocatedProduct]);
 
+  const onConsumeMobilePhotoRef = useRef(onConsumeMobilePhoto);
+  useEffect(() => {
+    onConsumeMobilePhotoRef.current = onConsumeMobilePhoto;
+  }, [onConsumeMobilePhoto]);
+
+  const codigoBarrasRef = useRef(codigoBarras);
+  codigoBarrasRef.current = codigoBarras;
+
+  const editingIdRef = useRef(editingId);
+  editingIdRef.current = editingId;
+
   const lastHandledScanSeqRef = useRef<number>(0);
   const lastHandledLocateSeqRef = useRef<number>(0);
+  const lastHandledPhotoSeqRef = useRef<number>(0);
 
   useEffect(() => {
     if (!externalScanEvent?.code) return;
@@ -202,6 +219,19 @@ export function InventarioView({
       });
     }, 60);
   }, [locatedProductEvent, limpiarFormulario]);
+
+  useEffect(() => {
+    if (!mobilePhotoEvent?.dataUrl) return;
+    if (mobilePhotoEvent.seq === lastHandledPhotoSeqRef.current) return;
+    lastHandledPhotoSeqRef.current = mobilePhotoEvent.seq;
+    setRutaFoto(mobilePhotoEvent.dataUrl);
+    if (!codigoBarrasRef.current.trim() && mobilePhotoEvent.barcode && editingIdRef.current === undefined) {
+      setCodigoBarras(mobilePhotoEvent.barcode);
+    }
+    setEstadoMsg('Foto tomada desde el celular agregada automáticamente.');
+    setEsError(false);
+    onConsumeMobilePhotoRef.current?.();
+  }, [mobilePhotoEvent]);
 
   useEffect(() => {
     return () => {
@@ -536,11 +566,21 @@ export function InventarioView({
                 )}
               </div>
               <div className="space-y-1.5 flex-1">
-                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer transition-colors">
-                  <Upload className="w-3.5 h-3.5 text-[#0F6CBD]" />
-                  {rutaFoto ? 'Cambiar imagen' : 'Cargar imagen'}
-                  <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
-                </label>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer transition-colors">
+                    <Upload className="w-3.5 h-3.5 text-[#0F6CBD]" />
+                    {rutaFoto ? 'Cambiar imagen' : 'Cargar imagen'}
+                    <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
+                  </label>
+                  <label
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-[#0F6CBD] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer transition-colors"
+                    title="Selecciona una foto recibida en la PC por Bluetooth clásico"
+                  >
+                    <Bluetooth className="w-3.5 h-3.5" />
+                    Importar de Bluetooth
+                    <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
+                  </label>
+                </div>
                 {rutaFoto && (
                   <button
                     type="button"
@@ -550,6 +590,9 @@ export function InventarioView({
                     Quitar foto
                   </button>
                 )}
+                <span className="block text-[10px] text-slate-500">
+                  Wi-Fi o Red Bluetooth la agregan sola al tomar foto; en Windows (.exe) también puedes recibir por Bluetooth clásico automáticamente.
+                </span>
               </div>
             </div>
           </div>

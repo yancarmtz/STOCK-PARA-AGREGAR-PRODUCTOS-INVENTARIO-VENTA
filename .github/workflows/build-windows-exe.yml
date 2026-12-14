@@ -68,7 +68,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $tag = "v1.0.${{ github.run_number }}"
+          $tag = "v1.2.${{ github.run_number }}"
           gh release create $tag `
             "Instalador\StockProWindows_Instalador.exe" `
             "Publicacion\StockProWindows_Portable.zip" `

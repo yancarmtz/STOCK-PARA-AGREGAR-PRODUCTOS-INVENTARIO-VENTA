@@ -31,10 +31,10 @@ export function sanitizeExcelSheetName(rawName: string, usedNames: Set<string>):
   return candidate;
 }
 
-export async function exportInventoryToExcel(
+export async function buildInventoryWorkbook(
   productos: Producto[],
   movimientos: MovimientoVenta[]
-): Promise<void> {
+): Promise<ExcelJS.Workbook> {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'StockPro Windows';
   workbook.created = new Date();
@@ -236,7 +236,7 @@ export async function exportInventoryToExcel(
         row.getCell(2).value = mov.cantidadVendida;
         row.getCell(3).value = mov.precioUnitario;
         row.getCell(4).value = { formula: `B${mRow}*C${mRow}` };
-        row.getCell(5).value = mov.metodoPago === 'Tarjeta' ? 'Tarjeta' : 'Efectivo';
+        row.getCell(5).value = mov.metodoPago || 'Efectivo';
 
         row.getCell(2).numFmt = '#,##0';
         row.getCell(3).numFmt = '$#,##0.00 "MXN"';
@@ -309,7 +309,7 @@ export async function exportInventoryToExcel(
       m.precioUnitario,
       m.ganancia,
       m.fechaHora,
-      m.metodoPago === 'Tarjeta' ? 'Tarjeta' : 'Efectivo',
+      m.metodoPago || 'Efectivo',
       m.folioVenta ?? `V-${String(m.id).padStart(5, '0')}`,
       m.montoRecibido ?? subtotal,
       m.cambioEntregado ?? 0,
@@ -334,6 +334,14 @@ export async function exportInventoryToExcel(
     { width: 16 },
   ];
 
+  return workbook;
+}
+
+export async function exportInventoryToExcel(
+  productos: Producto[],
+  movimientos: MovimientoVenta[]
+): Promise<void> {
+  const workbook = await buildInventoryWorkbook(productos, movimientos);
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -587,7 +595,13 @@ export async function importInventoryFromExcel(
       );
 
       if (!yaExiste) {
-        const metodoPago = metodoRaw.includes('tarjeta') ? 'Tarjeta' : 'Efectivo';
+        const metodoPago = metodoRaw.includes('tarjeta')
+          ? 'Tarjeta'
+          : metodoRaw.includes('transferencia')
+            ? 'Transferencia'
+            : metodoRaw.includes('mixto')
+              ? 'Pago Mixto'
+              : 'Efectivo';
         const movId = nextMovId++;
         nextMovimientos.push({
           id: movId,

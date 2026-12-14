@@ -35,6 +35,8 @@ public class ConfiguracionEscaneo
     public bool ServidorWifiHabilitado { get; set; } = true;
     public int PuertoHttpWifi { get; set; } = 5842;
     public int PuertoHttpsWifi { get; set; } = 5843;
+    public bool AutoImportarFotosBluetooth { get; set; } = true;
+    public string CarpetaFotosBluetooth { get; set; } = string.Empty;
 }
 
 public sealed record LecturaEscaneo(

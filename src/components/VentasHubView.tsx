@@ -127,7 +127,7 @@ export function VentasHubView({
                   </tr>
                 ) : (
                   movimientos.map((m) => {
-                    const prod = productos.find((p) => p.id === m.productoId);
+                    const metodo = m.metodoPago || 'Efectivo';
                     return (
                       <tr key={m.id} className="hover:bg-slate-50">
                         <td className="py-3 px-3 font-mono font-bold text-[#0F6CBD]">{m.folioVenta || `V-${m.id}`}</td>
@@ -135,15 +135,25 @@ export function VentasHubView({
                           {new Date(m.fechaHora).toLocaleString('es-MX')}
                         </td>
                         <td className="py-3 px-3 font-medium">
-                          <span className={`px-2 py-0.5 rounded text-[11px] ${m.metodoPago === 'Tarjeta' ? 'bg-blue-100 text-[#0F6CBD]' : 'bg-emerald-100 text-emerald-800'}`}>
-                            {m.metodoPago || 'Efectivo'}
+                          <span
+                            className={`px-2 py-0.5 rounded text-[11px] ${
+                              metodo === 'Tarjeta'
+                                ? 'bg-blue-100 text-[#0F6CBD]'
+                                : metodo === 'Transferencia'
+                                  ? 'bg-violet-100 text-violet-800'
+                                  : metodo === 'Pago Mixto'
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : 'bg-emerald-100 text-emerald-800'
+                            }`}
+                          >
+                            {metodo}
                           </span>
                         </td>
                         <td className="py-3 px-3 text-right font-bold text-slate-900 tabular-nums">
                           ${(m.cantidadVendida * m.precioUnitario).toFixed(2)}
                         </td>
                         <td className="py-3 px-3 text-right tabular-nums text-slate-600">
-                          {m.metodoPago === 'Tarjeta'
+                          {metodo !== 'Efectivo'
                             ? 'Pago exacto'
                             : `Pagó: $${montoForm(m.montoRecibido)} · Cambio: $${montoForm(m.cambioEntregado)}`}
                         </td>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeftRight, CheckCircle2, History, Plus } from 'lucide-react';
 import { MovimientoStock, Producto, TipoMovimientoStock } from '../types/inventory';
 
@@ -20,13 +20,19 @@ export function MovimientosStockView({
   movimientosStock,
   onRegistrarMovimiento,
 }: MovimientosStockViewProps) {
-  const [productoId, setProductoId] = useState<number>(productos[0]?.id ?? 1);
+  const [productoId, setProductoId] = useState<number>(productos[0]?.id ?? 0);
   const [tipo, setTipo] = useState<TipoMovimientoStock>('Ajuste');
   const [cantidad, setCantidad] = useState('1');
   const [motivo, setMotivo] = useState('');
   const [almacenOrigen, setAlmacenOrigen] = useState('Almacén Principal');
   const [almacenDestino, setAlmacenDestino] = useState('Tienda Sucursal');
   const [msg, setMsg] = useState<{ text: string; isError: boolean } | null>(null);
+
+  useEffect(() => {
+    if (productos.length > 0 && !productos.some((p) => p.id === productoId)) {
+      setProductoId(productos[0].id);
+    }
+  }, [productos, productoId]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Building2, Plus, ShoppingCart, CheckCircle2, Phone, Mail, MapPin } from 'lucide-react';
 import { Compra, Producto, Proveedor } from '../types/inventory';
 
@@ -28,12 +28,24 @@ export function ProveedoresView({
   const [editingProvId, setEditingProvId] = useState<number | undefined>(undefined);
 
   // Nueva compra form
-  const [compraProveedorId, setCompraProveedorId] = useState<number>(proveedores[0]?.id ?? 1);
+  const [compraProveedorId, setCompraProveedorId] = useState<number>(proveedores[0]?.id ?? 0);
   const [compraItems, setCompraItems] = useState<Array<{ productoId: number; cantidad: number; costoUnitario: number }>>([]);
-  const [selectedProdId, setSelectedProdId] = useState<number>(productos[0]?.id ?? 1);
+  const [selectedProdId, setSelectedProdId] = useState<number>(productos[0]?.id ?? 0);
   const [cantidadCompra, setCantidadCompra] = useState('10');
   const [costoCompra, setCostoCompra] = useState('0');
   const [msg, setMsg] = useState<{ text: string; isError: boolean } | null>(null);
+
+  useEffect(() => {
+    if (proveedores.length > 0 && !proveedores.some((p) => p.id === compraProveedorId)) {
+      setCompraProveedorId(proveedores[0].id);
+    }
+  }, [proveedores, compraProveedorId]);
+
+  useEffect(() => {
+    if (productos.length > 0 && !productos.some((p) => p.id === selectedProdId)) {
+      setSelectedProdId(productos[0].id);
+    }
+  }, [productos, selectedProdId]);
 
   const handleSaveProvSubmit = (e: React.FormEvent) => {
     e.preventDefault();

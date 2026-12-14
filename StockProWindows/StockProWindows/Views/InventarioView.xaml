@@ -20,11 +20,11 @@
                         <TextBlock Text="1. INFORMACIÓN DEL PRODUCTO" FontWeight="Bold" FontSize="11" Foreground="#475569" />
                     </Border>
 
-                    <TextBlock Text="Código de Barras (Lector USB / COM)" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                    <TextBlock Text="Código de barras *" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
                     <ui:TextBox x:Name="CodigoBox"
                                 Text="{Binding CodigoBarras, UpdateSourceTrigger=PropertyChanged}"
                                 KeyDown="CodigoBox_KeyDown"
-                                PlaceholderText="Escanea con tu lector o escribe el código..."
+                                PlaceholderText="Escanea o escribe el código de barras"
                                 Margin="0,0,0,8" />
 
                     <ui:Button Content="Generar código interno"
@@ -132,13 +132,22 @@
 
                         <StackPanel Grid.Column="2" VerticalAlignment="Center">
                             <ui:Button Content="Cargar / Cambiar Foto" HorizontalAlignment="Stretch" Margin="0,0,0,6" Command="{Binding SeleccionarFotoArchivoCommand}" />
+                            <ui:Button Content="Recibir por Bluetooth"
+                                       Appearance="Secondary"
+                                       HorizontalAlignment="Stretch"
+                                       Margin="0,0,0,6"
+                                       ToolTip="Abre el asistente Bluetooth de Windows para recibir una foto desde tu celular y agregarla sola aquí"
+                                       Command="{Binding RecibirFotoBluetoothCommand}" />
                             <ui:Button Content="Quitar Foto"
                                        Appearance="Secondary"
                                        HorizontalAlignment="Stretch"
                                        Margin="0,0,0,6"
                                        Visibility="{Binding RutaFoto, Converter={StaticResource NullToVisibilityConverter}}"
                                        Command="{Binding QuitarFotoCommand}" />
-                            <ui:Button Content="Detectar Escáneres Windows" HorizontalAlignment="Stretch" Appearance="Secondary" Command="{Binding DetectarEscaneresCommand}" />
+                            <TextBlock Text="Las fotos desde tu celular por Wi-Fi, Red Bluetooth o Bluetooth clásico se agregan solas aquí."
+                                       FontSize="10.5"
+                                       Foreground="#64748B"
+                                       TextWrapping="Wrap" />
                         </StackPanel>
                     </Grid>
 
@@ -211,7 +220,9 @@
                             <Border Width="10" Height="10" CornerRadius="2" Background="#10B981" VerticalAlignment="Center" Margin="0,0,5,0" />
                             <TextBlock Text="En existencia" FontSize="11" FontWeight="SemiBold" Foreground="#15803D" Margin="0,0,12,0" />
                             <Border Width="10" Height="10" CornerRadius="2" Background="#EF4444" VerticalAlignment="Center" Margin="0,0,5,0" />
-                            <TextBlock Text="Stock bajo" FontSize="11" FontWeight="SemiBold" Foreground="#DC2626" />
+                            <TextBlock Text="Stock bajo" FontSize="11" FontWeight="SemiBold" Foreground="#DC2626" Margin="0,0,12,0" />
+                            <Border Width="10" Height="10" CornerRadius="2" Background="#94A3B8" VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <TextBlock Text="Agotado" FontSize="11" FontWeight="SemiBold" Foreground="#475569" />
                         </StackPanel>
                         <TextBlock Text="Catálogo de Productos (MXN)" FontSize="18" FontWeight="Bold" Foreground="#0F172A" />
                     </DockPanel>
@@ -268,6 +279,12 @@
                                     <Setter Property="Background" Value="#FEE2E2" />
                                     <Setter Property="Foreground" Value="#991B1B" />
                                     <Setter Property="BorderBrush" Value="#EF4444" />
+                                    <Setter Property="BorderThickness" Value="4,0,0,1" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Agotado}" Value="True">
+                                    <Setter Property="Background" Value="#F1F5F9" />
+                                    <Setter Property="Foreground" Value="#475569" />
+                                    <Setter Property="BorderBrush" Value="#94A3B8" />
                                     <Setter Property="BorderThickness" Value="4,0,0,1" />
                                 </DataTrigger>
                                 <DataTrigger Value="True">
@@ -395,6 +412,9 @@
                                                             <DataTrigger Binding="{Binding StockBajo}" Value="True">
                                                                 <Setter Property="Foreground" Value="#DC2626" />
                                                             </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Agotado}" Value="True">
+                                                                <Setter Property="Foreground" Value="#64748B" />
+                                                            </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
                                                 </TextBlock.Style>
@@ -408,6 +428,10 @@
                                                             <DataTrigger Binding="{Binding StockBajo}" Value="True">
                                                                 <Setter Property="Text" Value="Stock bajo" />
                                                                 <Setter Property="Foreground" Value="#DC2626" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Agotado}" Value="True">
+                                                                <Setter Property="Text" Value="Agotado" />
+                                                                <Setter Property="Foreground" Value="#475569" />
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>

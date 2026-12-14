@@ -15,6 +15,7 @@ public partial class InventarioViewModel : ObservableObject
     private readonly AppDbContext _db;
     private readonly IBarcodeLookupService _lookupService;
     private readonly IBarcodeScannerService _scannerService;
+    private readonly IBluetoothPhotoWatcherService _bluetoothPhotoWatcher;
 
     [ObservableProperty]
     private int productoIdEditando;
@@ -74,15 +75,25 @@ public partial class InventarioViewModel : ObservableObject
     public InventarioViewModel(
         AppDbContext db,
         IBarcodeLookupService lookupService,
-        IBarcodeScannerService scannerService)
+        IBarcodeScannerService scannerService,
+        IBluetoothPhotoWatcherService bluetoothPhotoWatcher)
     {
         _db = db;
         _lookupService = lookupService;
         _scannerService = scannerService;
+        _bluetoothPhotoWatcher = bluetoothPhotoWatcher;
 
         _scannerService.DispositivosActualizados += list =>
         {
-            ResumenEscaneres = $"{list.Count} dispositivo(s) / receptor(es) detectado(s) en Windows";
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher is null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+                return;
+
+            void Apply() => ResumenEscaneres = $"{list.Count} dispositivo(s) / receptor(es) detectado(s) en Windows";
+            if (dispatcher.CheckAccess())
+                Apply();
+            else
+                dispatcher.BeginInvoke(Apply);
         };
     }
 
@@ -280,6 +291,70 @@ public partial class InventarioViewModel : ObservableObject
 
     [RelayCommand]
     public void QuitarFoto() => RutaFoto = null;
+
+    public async Task AplicarFotoDesdeMovilAsync(string rutaRelativa, string? codigoSugerido)
+    {
+        if (string.IsNullOrWhiteSpace(rutaRelativa))
+            return;
+
+        string? codeClean = string.IsNullOrWhiteSpace(codigoSugerido) ? null : codigoSugerido.Trim();
+        if (!string.IsNullOrWhiteSpace(codeClean))
+        {
+            var prodExistente = await _db.Productos.FirstOrDefaultAsync(p => p.CodigoBarras == codeClean);
+            if (prodExistente is not null)
+            {
+                prodExistente.RutaFoto = rutaRelativa;
+                await _db.SaveChangesAsync();
+                if (ProductoIdEditando == prodExistente.Id || string.Equals(CodigoBarras.Trim(), codeClean, StringComparison.Ordinal))
+                {
+                    RutaFoto = rutaRelativa;
+                }
+                MensajeEstado = $"Foto recibida desde el celular y asignada a '{prodExistente.Nombre}'.";
+                EsErrorEstado = false;
+                await CargarProductosAsync();
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(CodigoBarras))
+            {
+                CodigoBarras = codeClean;
+            }
+        }
+
+        RutaFoto = rutaRelativa;
+        MensajeEstado = "Foto tomada desde el celular agregada automáticamente al formulario.";
+        EsErrorEstado = false;
+    }
+
+    public Task AplicarFotoDesdeBluetoothAsync(string rutaRelativa, string nombreArchivo)
+    {
+        if (string.IsNullOrWhiteSpace(rutaRelativa))
+            return Task.CompletedTask;
+
+        RutaFoto = rutaRelativa;
+        MensajeEstado = ProductoIdEditando != 0
+            ? $"Foto '{nombreArchivo}' recibida por Bluetooth y agregada al producto en edición. Presiona Guardar Producto para conservarla."
+            : $"Foto '{nombreArchivo}' recibida por Bluetooth y agregada automáticamente al formulario.";
+        EsErrorEstado = false;
+        return Task.CompletedTask;
+    }
+
+    [RelayCommand]
+    public void RecibirFotoBluetooth()
+    {
+        bool ok = _bluetoothPhotoWatcher.AbrirAsistenteRecibirBluetooth();
+        if (ok)
+        {
+            MensajeEstado =
+                $"Receptor Bluetooth abierto (vigilando '{_bluetoothPhotoWatcher.CarpetaVigilada}'). Envía la foto desde tu celular y guárdala en esa carpeta: se agregará sola aquí.";
+            EsErrorEstado = false;
+        }
+        else
+        {
+            MensajeEstado =
+                "No se pudo abrir el asistente Bluetooth de Windows. Verifica que el Bluetooth esté encendido o usa Red por Bluetooth en Administración → Dispositivos.";
+            EsErrorEstado = true;
+        }
+    }
 
     [RelayCommand]
     public async Task CambiarFotoProductoAsync(Producto? producto)

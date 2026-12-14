@@ -14,13 +14,17 @@ public partial class SplashWindow : Window
     private static readonly SolidColorBrush BrushTextoActivo = new(Color.FromRgb(0x0F, 0x17, 0x2A));
     private static readonly SolidColorBrush BrushTextoGris = new(Color.FromRgb(0x64, 0x74, 0x8B));
 
+    private bool _isClosed;
+
     public SplashWindow()
     {
         InitializeComponent();
+        Closed += (_, _) => _isClosed = true;
     }
 
     public void ActualizarProgreso(int porcentaje, string mensaje)
     {
+        if (_isClosed) return;
         int clamped = Math.Clamp(porcentaje, 0, 100);
         if (!Dispatcher.CheckAccess())
         {
@@ -35,6 +39,7 @@ public partial class SplashWindow : Window
 
     public void ActualizarPaso(int numeroPaso, string estado, string? detalle = null)
     {
+        if (_isClosed) return;
         if (!Dispatcher.CheckAccess())
         {
             Dispatcher.Invoke(() => ActualizarPaso(numeroPaso, estado, detalle));
@@ -77,9 +82,10 @@ public partial class SplashWindow : Window
 
     public async Task CerrarConDesvanecimientoAsync()
     {
+        if (_isClosed) return;
         if (!IsLoaded)
         {
-            Close();
+            try { Close(); } catch { }
             return;
         }
 
@@ -87,7 +93,10 @@ public partial class SplashWindow : Window
         var fade = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(180));
         fade.Completed += (_, _) => tcs.TrySetResult();
         BeginAnimation(OpacityProperty, fade);
-        await tcs.Task;
-        Close();
+        await Task.WhenAny(tcs.Task, Task.Delay(350));
+        if (!_isClosed)
+        {
+            try { Close(); } catch { }
+        }
     }
 }

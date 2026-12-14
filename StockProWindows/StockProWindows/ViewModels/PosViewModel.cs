@@ -59,7 +59,7 @@ public partial class PosViewModel : ObservableObject
     private bool modoReabastecer;
 
     [ObservableProperty]
-    private bool abrirPantallaAlEscanear = true;
+    private bool abrirPantallaAlEscanear = false;
 
     [ObservableProperty]
     private EscanerDetectado? escanerSeleccionado;
@@ -196,10 +196,37 @@ public partial class PosViewModel : ObservableObject
         _serviceProvider = serviceProvider;
 
         _scannerService.DispositivosActualizados += ActualizarListaEscaneres;
-        _scannerService.EstadoCambiado += msg => EstadoEscaner = msg;
+        _scannerService.EstadoCambiado += msg => EjecutarEnUi(() => EstadoEscaner = msg);
 
         DetectarEscaneres();
         _ = CargarVentasRegistradasAsync();
+    }
+
+    private static void EjecutarEnUi(Action accion)
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+            return;
+
+        if (dispatcher.CheckAccess())
+            accion();
+        else
+            dispatcher.BeginInvoke(accion);
+    }
+
+    private static bool PuedeMostrarModal(out Window? owner)
+    {
+        owner = null;
+        var app = Application.Current;
+        var dispatcher = app?.Dispatcher;
+        if (app is null || dispatcher is null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+            return false;
+
+        var mainWin = app.MainWindow;
+        if (mainWin is not null && mainWin.IsLoaded && mainWin.IsVisible && mainWin.WindowState != WindowState.Minimized)
+            owner = mainWin;
+
+        return true;
     }
 
     [RelayCommand]
@@ -279,11 +306,14 @@ public partial class PosViewModel : ObservableObject
 
     private void ActualizarListaEscaneres(IReadOnlyList<EscanerDetectado> dispositivos)
     {
-        EscaneresDetectados.Clear();
-        foreach (var d in dispositivos)
-            EscaneresDetectados.Add(d);
+        EjecutarEnUi(() =>
+        {
+            EscaneresDetectados.Clear();
+            foreach (var d in dispositivos)
+                EscaneresDetectados.Add(d);
 
-        EscanerSeleccionado ??= EscaneresDetectados.FirstOrDefault();
+            EscanerSeleccionado ??= EscaneresDetectados.FirstOrDefault();
+        });
     }
 
     [RelayCommand]
@@ -356,12 +386,16 @@ public partial class PosViewModel : ObservableObject
                 : $"[{origenTexto}] El producto con código '{code}' no existe en la base de datos.";
             EsAlertaError = true;
 
+            if (!PuedeMostrarModal(out var owner))
+                return;
+
             var modalVm = _serviceProvider.GetRequiredService<NuevoProductoModalViewModel>();
             modalVm.InicializarConCodigo(code);
-            var modal = new NuevoProductoWindow(modalVm)
-            {
-                Owner = Application.Current.MainWindow
-            };
+            var modal = new NuevoProductoWindow(modalVm);
+            if (owner is not null)
+                modal.Owner = owner;
+            else
+                modal.WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
             if (modal.ShowDialog() == true && modalVm.ProductoGuardado is not null)
             {
@@ -389,12 +423,16 @@ public partial class PosViewModel : ObservableObject
         // Abrir pantalla emergente dedicada de Venta Rápida al escanear
         if (AbrirPantallaAlEscanear)
         {
+            if (!PuedeMostrarModal(out var ownerVenta))
+                return;
+
             var ventaVm = _serviceProvider.GetRequiredService<VentaRapidaModalViewModel>();
             ventaVm.CargarProducto(producto);
-            var win = new VentaRapidaWindow(ventaVm)
-            {
-                Owner = Application.Current.MainWindow
-            };
+            var win = new VentaRapidaWindow(ventaVm);
+            if (ownerVenta is not null)
+                win.Owner = ownerVenta;
+            else
+                win.WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
             bool? dialogResult = win.ShowDialog();
             if (ventaVm.FotoActualizada)

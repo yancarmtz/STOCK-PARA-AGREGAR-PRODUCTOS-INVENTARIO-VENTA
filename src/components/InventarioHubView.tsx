@@ -11,11 +11,13 @@ interface InventarioHubViewProps {
   sesionesFisicas: InventarioFisicoSesion[];
   externalScanEvent?: { code: string; seq: number } | null;
   locatedProductEvent?: { productId: number; seq: number } | null;
+  mobilePhotoEvent?: { dataUrl: string; barcode?: string; fileName?: string; seq: number } | null;
   onSaveProducto: (data: Omit<Producto, 'id' | 'vendidosTotales'>, editingId?: number) => { ok: boolean; message: string };
   onDeleteProducto: (id: number) => void;
   onUpdateFoto?: (productId: number, rutaFoto: string | null) => void;
   onConsumeExternalScan?: () => void;
   onConsumeLocatedProduct?: () => void;
+  onConsumeMobilePhoto?: () => void;
   onRegistrarMovimientoStock: (data: {
     productoId: number;
     tipo: TipoMovimientoStock;
@@ -33,11 +35,13 @@ export function InventarioHubView({
   sesionesFisicas,
   externalScanEvent,
   locatedProductEvent,
+  mobilePhotoEvent,
   onSaveProducto,
   onDeleteProducto,
   onUpdateFoto,
   onConsumeExternalScan,
   onConsumeLocatedProduct,
+  onConsumeMobilePhoto,
   onRegistrarMovimientoStock,
   onAplicarAjustesFisicos,
 }: InventarioHubViewProps) {
@@ -88,6 +92,8 @@ export function InventarioHubView({
           onConsumeExternalScan={onConsumeExternalScan}
           locatedProductEvent={locatedProductEvent}
           onConsumeLocatedProduct={onConsumeLocatedProduct}
+          mobilePhotoEvent={mobilePhotoEvent}
+          onConsumeMobilePhoto={onConsumeMobilePhoto}
         />
       )}
 

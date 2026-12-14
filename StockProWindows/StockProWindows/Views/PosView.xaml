@@ -26,7 +26,8 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                         <CheckBox Content="Pantalla al escanear"
                                   IsChecked="{Binding AbrirPantallaAlEscanear}"
-                                  FontWeight="SemiBold" />
+                                  FontWeight="SemiBold"
+                                  ToolTip="Opcional: si está activado abre una ventana emergente por cada producto escaneado; desactivado agrega directo al carrito para cobrar más rápido." />
                     </StackPanel>
                     <StackPanel>
                         <TextBlock Text="Punto de Venta (MXN)" FontSize="22" FontWeight="Bold" Foreground="#0F172A" />

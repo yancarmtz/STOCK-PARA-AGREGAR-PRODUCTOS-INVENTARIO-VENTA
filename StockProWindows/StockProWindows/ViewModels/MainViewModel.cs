@@ -11,6 +11,7 @@ namespace StockProWindows.ViewModels;
 public partial class MainViewModel : ObservableObject
 {
     private readonly IBarcodeScannerService _scannerService;
+    private readonly IBluetoothPhotoWatcherService _bluetoothPhotoWatcher;
     private readonly SemaphoreSlim _procesamientoLock = new(1, 1);
 
     [ObservableProperty]
@@ -27,6 +28,10 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(DispositivosAppearance))]
     [NotifyPropertyChangedFor(nameof(RespaldosAppearance))]
     [NotifyPropertyChangedFor(nameof(AyudaAppearance))]
+    [NotifyPropertyChangedFor(nameof(EsSeccionAdministracion))]
+    [NotifyPropertyChangedFor(nameof(SubRespaldosAppearance))]
+    [NotifyPropertyChangedFor(nameof(SubDispositivosAppearance))]
+    [NotifyPropertyChangedFor(nameof(SubAyudaAppearance))]
     private string seccionActiva = "Inicio";
 
     public ControlAppearance InicioAppearance => SeccionActiva == "Inicio" ? ControlAppearance.Primary : ControlAppearance.Transparent;
@@ -34,7 +39,11 @@ public partial class MainViewModel : ObservableObject
     public ControlAppearance InventarioAppearance => SeccionActiva == "Inventario" ? ControlAppearance.Primary : ControlAppearance.Transparent;
     public ControlAppearance ComprasAppearance => SeccionActiva == "Compras" ? ControlAppearance.Primary : ControlAppearance.Transparent;
     public ControlAppearance ReportesAppearance => SeccionActiva == "Reportes" ? ControlAppearance.Primary : ControlAppearance.Transparent;
-    public ControlAppearance AdministracionAppearance => (SeccionActiva == "Administracion" || SeccionActiva == "Dispositivos" || SeccionActiva == "Respaldos" || SeccionActiva == "Ayuda") ? ControlAppearance.Primary : ControlAppearance.Transparent;
+    public bool EsSeccionAdministracion => SeccionActiva is "Administracion" or "Dispositivos" or "Respaldos" or "Ayuda";
+    public ControlAppearance AdministracionAppearance => EsSeccionAdministracion ? ControlAppearance.Primary : ControlAppearance.Transparent;
+    public ControlAppearance SubRespaldosAppearance => (SeccionActiva is "Administracion" or "Respaldos") ? ControlAppearance.Primary : ControlAppearance.Secondary;
+    public ControlAppearance SubDispositivosAppearance => SeccionActiva == "Dispositivos" ? ControlAppearance.Primary : ControlAppearance.Secondary;
+    public ControlAppearance SubAyudaAppearance => SeccionActiva == "Ayuda" ? ControlAppearance.Primary : ControlAppearance.Secondary;
     public ControlAppearance PosAppearance => VentasAppearance;
     public ControlAppearance DispositivosAppearance => AdministracionAppearance;
     public ControlAppearance RespaldosAppearance => AdministracionAppearance;
@@ -66,7 +75,8 @@ public partial class MainViewModel : ObservableObject
         ReportesViewModel reportesVM,
         RespaldosViewModel respaldosVM,
         AyudaViewModel ayudaVM,
-        IBarcodeScannerService scannerService)
+        IBarcodeScannerService scannerService,
+        IBluetoothPhotoWatcherService bluetoothPhotoWatcher)
     {
         DashboardVM = dashboardVM;
         InventarioVM = inventarioVM;
@@ -76,6 +86,7 @@ public partial class MainViewModel : ObservableObject
         RespaldosVM = respaldosVM;
         AyudaVM = ayudaVM;
         _scannerService = scannerService;
+        _bluetoothPhotoWatcher = bluetoothPhotoWatcher;
 
         AyudaVM.SolicitarNavegacion += async destino => await NavegarAsync(destino);
         DashboardVM.ProductoSeleccionadoParaInventario += async prod =>
@@ -88,6 +99,16 @@ public partial class MainViewModel : ObservableObject
         _scannerService.LecturaUniversalRecibida += async lectura =>
         {
             await ProcesarLecturaUniversalAsync(lectura);
+        };
+
+        _scannerService.FotoMovilRecibida += async (rutaRelativa, codigoSugerido) =>
+        {
+            await InventarioVM.AplicarFotoDesdeMovilAsync(rutaRelativa, codigoSugerido);
+        };
+
+        _bluetoothPhotoWatcher.FotoBluetoothRecibida += async (rutaRelativa, nombreArchivo) =>
+        {
+            await InventarioVM.AplicarFotoDesdeBluetoothAsync(rutaRelativa, nombreArchivo);
         };
 
         PosVM.VentaCompletada += async () =>
@@ -122,6 +143,19 @@ public partial class MainViewModel : ObservableObject
             FechaHoraActual = FormatearFechaHora(DateTime.Now);
         };
         _clockTimer.Start();
+    }
+
+    public void DetenerEnCierre()
+    {
+        try
+        {
+            _clockTimer.Stop();
+            _bluetoothPhotoWatcher.Detener();
+        }
+        catch
+        {
+            // Ignorar al cerrar
+        }
     }
 
     private async Task ProcesarLecturaUniversalAsync(LecturaEscaneo lectura)

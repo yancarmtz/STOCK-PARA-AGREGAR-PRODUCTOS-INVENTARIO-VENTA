@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Code2, HelpCircle, Save, Settings, ShieldCheck } from 'lucide-react';
 import { ConfiguracionNegocio, Usuario } from '../types/inventory';
 import { ScannerConfig, ScannerDeviceInfo, ScannerLogEntry } from '../types/scanner';
@@ -7,6 +7,8 @@ import { RespaldosView } from './RespaldosView';
 import { ConfiguracionView } from './ConfiguracionView';
 import { AyudaView } from './AyudaView';
 import { DotNetProjectView } from './DotNetProjectView';
+
+export type AdminSubTab = 'config' | 'respaldos' | 'dispositivos' | 'ayuda' | 'dotnet';
 
 interface AdministracionHubViewProps {
   devices: ScannerDeviceInfo[];
@@ -27,6 +29,7 @@ interface AdministracionHubViewProps {
   onSaveConfig: (next: ConfiguracionNegocio) => void;
   onSaveUsuario: (user: Omit<Usuario, 'id'>, editingId?: number) => void;
   onNavigateAyuda: (target: string) => void;
+  requestedSubTab?: { tab: AdminSubTab; seq: number } | null;
 }
 
 export function AdministracionHubView({
@@ -48,8 +51,15 @@ export function AdministracionHubView({
   onSaveConfig,
   onSaveUsuario,
   onNavigateAyuda,
+  requestedSubTab,
 }: AdministracionHubViewProps) {
-  const [subTab, setSubTab] = useState<'config' | 'respaldos' | 'dispositivos' | 'ayuda' | 'dotnet'>('config');
+  const [subTab, setSubTab] = useState<AdminSubTab>(requestedSubTab?.tab ?? 'config');
+
+  useEffect(() => {
+    if (requestedSubTab) {
+      setSubTab(requestedSubTab.tab);
+    }
+  }, [requestedSubTab]);
 
   return (
     <div className="space-y-4">

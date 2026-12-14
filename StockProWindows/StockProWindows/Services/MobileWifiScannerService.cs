@@ -53,6 +53,7 @@ public class MobileWifiScannerService : IMobileWifiScannerService
     private X509Certificate2? _localCert;
     private byte[]? _zxingBundleBytes;
     private System.Timers.Timer? _heartbeatTimer;
+    private volatile bool _disposed;
 
     public bool EstaActivo { get; private set; }
     public bool HttpsActivo { get; private set; }
@@ -148,8 +149,8 @@ public class MobileWifiScannerService : IMobileWifiScannerService
     {
         EstaActivo = false;
         HttpsActivo = false;
-        _heartbeatTimer?.Stop();
-        _heartbeatTimer?.Dispose();
+        try { _heartbeatTimer?.Stop(); } catch { }
+        try { _heartbeatTimer?.Dispose(); } catch { }
         _heartbeatTimer = null;
 
         try { _cts?.Cancel(); } catch { }
@@ -162,7 +163,7 @@ public class MobileWifiScannerService : IMobileWifiScannerService
         }
         _wsSessions.Clear();
 
-        _cts?.Dispose();
+        try { _cts?.Dispose(); } catch { }
         _cts = null;
         _httpListener = null;
         _httpsListener = null;
@@ -178,6 +179,7 @@ public class MobileWifiScannerService : IMobileWifiScannerService
 
     private void RevisarHeartbeats()
     {
+        if (_disposed || !EstaActivo) return;
         var limite = DateTime.UtcNow.AddSeconds(-35);
         foreach (var kv in _ultimoHeartbeatUtc)
         {
@@ -438,7 +440,7 @@ public class MobileWifiScannerService : IMobileWifiScannerService
                 if (alreadyReadBody > 0)
                     bodyMs.Write(current, bodyStart, alreadyReadBody);
 
-                while (bodyMs.Length < contentLength && bodyMs.Length < 1_048_576)
+                while (bodyMs.Length < contentLength && bodyMs.Length < 4_194_304)
                 {
                     int bRead = await stream.ReadAsync(buffer, ct);
                     if (bRead <= 0) break;
@@ -536,6 +538,48 @@ public class MobileWifiScannerService : IMobileWifiScannerService
             var resultado = await ProcesarLecturaMovilAsync(code, devId, devName, format);
             string json = JsonSerializer.Serialize(resultado);
             await EnviarRespuestaHttpAsync(stream, "200 OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json));
+            return;
+        }
+
+        if (req.Method == "POST" && req.Path.Equals("/api/photo", StringComparison.OrdinalIgnoreCase))
+        {
+            var payload = DeserializarJsonSeguro(req.Body);
+            string imageDataUrl = ExtraerCampo(payload, "imageDataUrl", "");
+            string barcode = ExtraerCampo(payload, "barcode", "");
+            string devId = ExtraerCampo(payload, "deviceId", $"ANDROID-{remoteIp}");
+            string devName = ExtraerCampo(payload, "deviceName", $"Teléfono Android ({remoteIp})");
+
+            RegistrarTelefono(devId, devName, remoteIp);
+            if (_scannerService.EsDispositivoBloqueado(devId))
+            {
+                string blockedJson = JsonSerializer.Serialize(new
+                {
+                    accepted = false,
+                    blocked = true,
+                    rutaFoto = (string?)null,
+                    message = "Este teléfono fue desconectado desde la PC."
+                });
+                await EnviarRespuestaHttpAsync(stream, "403 Forbidden", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(blockedJson));
+                return;
+            }
+
+            bool ok = _scannerService.RecibirFotoMovil(
+                imageDataUrl,
+                devId,
+                devName,
+                string.IsNullOrWhiteSpace(barcode) ? null : barcode,
+                out string? rutaRelativa);
+            string json = JsonSerializer.Serialize(new
+            {
+                accepted = ok,
+                blocked = false,
+                rutaFoto = rutaRelativa,
+                message = ok
+                    ? "Fotografía enviada y agregada automáticamente en la PC."
+                    : "La fotografía está vacía o supera el tamaño permitido (4 MB)."
+            });
+            await EnviarRespuestaHttpAsync(stream, ok ? "200 OK" : "400 Bad Request",
+                "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json));
             return;
         }
 
@@ -725,6 +769,21 @@ public class MobileWifiScannerService : IMobileWifiScannerService
                         payload = ack
                     }));
                 }
+                else if (msgType.Equals("photo", StringComparison.OrdinalIgnoreCase))
+                {
+                    string imageDataUrl = ExtraerCampo(payload, "imageDataUrl", "");
+                    string barcode = ExtraerCampo(payload, "barcode", "");
+                    RegistrarTelefono(curId, curName, remoteIp);
+                    bool ok = !_scannerService.EsDispositivoBloqueado(curId) &&
+                              _scannerService.RecibirFotoMovil(imageDataUrl, curId, curName,
+                                  string.IsNullOrWhiteSpace(barcode) ? null : barcode, out string? rutaRelativa);
+                    await EnviarTextoWebSocketAsync(session, JsonSerializer.Serialize(new
+                    {
+                        type = "photo_ack",
+                        accepted = ok,
+                        rutaFoto = rutaRelativa
+                    }));
+                }
             }
         }
         catch
@@ -769,7 +828,7 @@ public class MobileWifiScannerService : IMobileWifiScannerService
                 len = (len << 8) | ext[i];
         }
 
-        if (len > 1_048_576) return (0x8, null);
+        if (len > 4_194_304) return (0x8, null);
 
         byte[] maskKey = new byte[4];
         if (masked && !await LeerExactoAsync(stream, maskKey, 4, ct))
@@ -897,7 +956,7 @@ public class MobileWifiScannerService : IMobileWifiScannerService
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-<title>Escáner Android Wi-Fi — StockPro Windows</title>
+<title>Escáner Android Wi-Fi / Red Bluetooth — StockPro Windows</title>
 <style>
   * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   body { margin: 0; background: #0f172a; color: #f8fafc; min-height: 100vh; display: flex; flex-direction: column; }
@@ -931,7 +990,7 @@ public class MobileWifiScannerService : IMobileWifiScannerService
 <body>
 <header>
   <div>
-    <h1>Escáner Android Wi-Fi</h1>
+    <h1>Escáner Android (Wi-Fi / Bluetooth)</h1>
     <div id="devIdLabel" class="meta"></div>
   </div>
   <span id="connBadge" class="badge">Conectando...</span>
@@ -966,6 +1025,22 @@ public class MobileWifiScannerService : IMobileWifiScannerService
     </div>
   </div>
 
+  <div class="card">
+    <label>Foto de producto (se guarda copia en este celular y se agrega sola en PC)</label>
+    <div class="row">
+      <button id="takeProductPhotoBtn" type="button" class="ok">Tomar Foto del Producto</button>
+      <button id="pickProductPhotoBtn" type="button" class="sec">Cámara / Galería</button>
+    </div>
+    <input id="productPhotoUpload" type="file" accept="image/*" capture="environment" style="display:none;" />
+    <div id="productPhotoPreviewWrap" style="display:none; margin-top:10px;">
+      <img id="productPhotoPreview" alt="Vista previa" style="width:100%; max-height:180px; object-fit:contain; border-radius:8px; background:#0f172a; border:1px solid #334155;" />
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:6px;">
+        <span id="productPhotoName" class="meta"></span>
+        <a id="productPhotoDownloadLink" href="#" download="producto.jpg" style="color:#38bdf8; font-size:12px; font-weight:700; text-decoration:none;">Descargar copia</a>
+      </div>
+    </div>
+  </div>
+
   <div id="feedback" class="flash"></div>
 
   <div class="card">
@@ -978,7 +1053,7 @@ public class MobileWifiScannerService : IMobileWifiScannerService
 
   <div class="card meta">
     Formatos soportados: EAN-13, EAN-8, UPC-A, UPC-E, Code 128, Code 39 y QR.<br />
-    Cada lectura se envía automáticamente al punto de venta o inventario en Windows.
+    Funciona por Wi-Fi local o Red Bluetooth (Anclaje Bluetooth). Cada lectura o fotografía se envía automáticamente a StockPro Windows.
   </div>
 </main>
 
@@ -1235,6 +1310,99 @@ public class MobileWifiScannerService : IMobileWifiScannerService
     location.href = 'https://' + location.hostname + ':' + httpsPort + '/scanner';
   });
 
+  const takeProductPhotoBtn = document.getElementById('takeProductPhotoBtn');
+  const pickProductPhotoBtn = document.getElementById('pickProductPhotoBtn');
+  const productPhotoUpload = document.getElementById('productPhotoUpload');
+  const productPhotoPreviewWrap = document.getElementById('productPhotoPreviewWrap');
+  const productPhotoPreview = document.getElementById('productPhotoPreview');
+  const productPhotoName = document.getElementById('productPhotoName');
+  const productPhotoDownloadLink = document.getElementById('productPhotoDownloadLink');
+
+  function compressToJpegDataUrl(source, srcW, srcH) {
+    const maxDim = 900;
+    const scale = Math.min(1, maxDim / Math.max(srcW || 1, srcH || 1));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round((srcW || 640) * scale));
+    canvas.height = Math.max(1, Math.round((srcH || 480) * scale));
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.82);
+  }
+
+  async function saveToPhoneAndSendPhoto(dataUrl) {
+    const codePart = (lastSentCode || 'producto').replace(/[^a-zA-Z0-9_-]/g, '');
+    const fileName = 'StockPro_' + codePart + '_' + Date.now() + '.jpg';
+
+    productPhotoPreview.src = dataUrl;
+    productPhotoName.textContent = fileName;
+    productPhotoDownloadLink.href = dataUrl;
+    productPhotoDownloadLink.download = fileName;
+    productPhotoPreviewWrap.style.display = 'block';
+
+    try {
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch {}
+
+    try {
+      const res = await fetch('/api/photo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          deviceId,
+          deviceName: getDeviceName(),
+          barcode: lastSentCode || '',
+          imageDataUrl: dataUrl
+        })
+      });
+      const json = await res.json();
+      if (res.status === 403 || json.blocked) {
+        showFeedback('err', json.message || 'Dispositivo desconectado desde la PC.');
+        return;
+      }
+      if (json.accepted) {
+        showFeedback('found', '✓ Foto guardada en celular y agregada sola en la PC.');
+      } else {
+        showFeedback('err', json.message || 'No se pudo enviar la fotografía a la PC.');
+      }
+    } catch {
+      showFeedback('err', 'Error al enviar fotografía a la PC por Wi-Fi.');
+    }
+  }
+
+  takeProductPhotoBtn.addEventListener('click', () => {
+    if (activeStream && videoEl.readyState >= 2) {
+      const dataUrl = compressToJpegDataUrl(videoEl, videoEl.videoWidth, videoEl.videoHeight);
+      saveToPhoneAndSendPhoto(dataUrl);
+    } else {
+      productPhotoUpload.click();
+    }
+  });
+
+  pickProductPhotoBtn.addEventListener('click', () => productPhotoUpload.click());
+
+  productPhotoUpload.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const objUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const dataUrl = compressToJpegDataUrl(img, img.naturalWidth, img.naturalHeight);
+      URL.revokeObjectURL(objUrl);
+      saveToPhoneAndSendPhoto(dataUrl);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+      showFeedback('err', 'No se pudo leer la imagen seleccionada.');
+    };
+    img.src = objUrl;
+    productPhotoUpload.value = '';
+  });
+
   photoCaptureInput.addEventListener('change', async (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file || !window.ZXing) return;
@@ -1266,8 +1434,10 @@ public class MobileWifiScannerService : IMobileWifiScannerService
 
     public void Dispose()
     {
-        Detener();
-        _scannerService.PingDispositivoRemotoSolicitado -= OnPingSolicitadoAsync;
-        _localCert?.Dispose();
+        if (_disposed) return;
+        _disposed = true;
+        try { _scannerService.PingDispositivoRemotoSolicitado -= OnPingSolicitadoAsync; } catch { }
+        try { Detener(); } catch { }
+        try { _localCert?.Dispose(); } catch { }
     }
 }

@@ -13,6 +13,7 @@ public partial class MainWindow : FluentWindow
     private readonly IBarcodeScannerService _scannerService;
     private readonly MainViewModel _viewModel;
     private HwndSource? _hwndSource;
+    private bool _isClosing;
 
     public MainWindow(MainViewModel viewModel, IBarcodeScannerService scannerService)
     {
@@ -22,6 +23,8 @@ public partial class MainWindow : FluentWindow
         DataContext = viewModel;
 
         SourceInitialized += MainWindow_SourceInitialized;
+        Closing += MainWindow_Closing;
+        Closed += MainWindow_Closed;
         PreviewTextInput += MainWindow_PreviewTextInput;
         PreviewKeyDown += MainWindow_PreviewKeyDown;
     }
@@ -37,8 +40,32 @@ public partial class MainWindow : FluentWindow
         }
     }
 
+    private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        _isClosing = true;
+        _viewModel.DetenerEnCierre();
+    }
+
+    private void MainWindow_Closed(object? sender, EventArgs e)
+    {
+        _isClosing = true;
+        try
+        {
+            _hwndSource?.RemoveHook(WndProc);
+        }
+        catch
+        {
+            // Ignorar al cerrar ventana
+        }
+        finally
+        {
+            _hwndSource = null;
+        }
+    }
+
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (_isClosing || WindowState == WindowState.Minimized) return IntPtr.Zero;
         if (_scannerService.ProcesarMensajeVentana(msg, wParam, lParam))
             handled = true;
         return IntPtr.Zero;
@@ -54,6 +81,7 @@ public partial class MainWindow : FluentWindow
 
     private void MainWindow_PreviewTextInput(object sender, TextCompositionEventArgs e)
     {
+        if (_isClosing || WindowState == WindowState.Minimized) return;
         bool hayTextBoxEnfocado = Keyboard.FocusedElement is System.Windows.Controls.TextBox;
 
         // Si el foco está en un TextBox NO destinado a escaneo (ej. buscador o efectivo recibido),
@@ -73,6 +101,7 @@ public partial class MainWindow : FluentWindow
 
     private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (_isClosing || WindowState == WindowState.Minimized) return;
         bool esEnter = e.Key == Key.Return || e.Key == Key.Enter;
         bool esTab = e.Key == Key.Tab;
 

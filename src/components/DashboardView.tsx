@@ -160,6 +160,9 @@ export function DashboardView({
     const tarjetaPeriodo = rows
       .filter((r) => r.metodoPago === 'Tarjeta')
       .reduce((acc, r) => acc + r.total, 0);
+    const otrosPeriodo = rows
+      .filter((r) => r.metodoPago === 'Transferencia' || r.metodoPago === 'Pago Mixto')
+      .reduce((acc, r) => acc + r.total, 0);
 
     return {
       rows,
@@ -168,6 +171,7 @@ export function DashboardView({
       unidadesPeriodo,
       efectivoPeriodo,
       tarjetaPeriodo,
+      otrosPeriodo,
     };
   }, [movimientos, productos, periodoCorte]);
 
@@ -500,6 +504,7 @@ export function DashboardView({
               </span>
               <span className="text-[11px] text-slate-500 mt-1 block tabular-nums">
                 Efectivo: ${formatMoney(movimientosCorte.efectivoPeriodo)} · Tarjeta: ${formatMoney(movimientosCorte.tarjetaPeriodo)}
+                {movimientosCorte.otrosPeriodo > 0 && ` · Transf./Mixto: $${formatMoney(movimientosCorte.otrosPeriodo)}`}
               </span>
             </div>
             <div className="bg-white border border-slate-200 rounded-lg p-4">
@@ -538,7 +543,7 @@ export function DashboardView({
                   </thead>
                   <tbody className="divide-y divide-slate-200 text-sm">
                     {movimientosCorte.rows.map((mov) => {
-                      const metodo = mov.metodoPago === 'Tarjeta' ? 'Tarjeta' : 'Efectivo';
+                      const metodo = mov.metodoPago || 'Efectivo';
                       return (
                       <tr key={mov.id} className="hover:bg-slate-50">
                         <td className="py-2.5 px-4 text-xs text-slate-600 whitespace-nowrap">
@@ -555,7 +560,11 @@ export function DashboardView({
                             className={`inline-block px-2 py-0.5 text-[11px] font-bold rounded ${
                               metodo === 'Tarjeta'
                                 ? 'bg-blue-50 text-[#0F6CBD] border border-blue-200'
-                                : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                : metodo === 'Transferencia'
+                                  ? 'bg-violet-50 text-violet-800 border border-violet-200'
+                                  : metodo === 'Pago Mixto'
+                                    ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                    : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                             }`}
                           >
                             {metodo}

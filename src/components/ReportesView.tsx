@@ -314,7 +314,9 @@ export function ReportesView({ productos, movimientos, onImportExcel }: Reportes
                       </td>
                     </tr>
                   ) : (
-                    selectedProductEntry.movs.map((m) => (
+                    selectedProductEntry.movs.map((m) => {
+                      const metodo = m.metodoPago || 'Efectivo';
+                      return (
                       <tr key={m.id}>
                         <td className="py-2.5 px-4 text-slate-700 tabular-nums">
                           {new Date(m.fechaHora).toLocaleString('es-MX')}
@@ -322,12 +324,16 @@ export function ReportesView({ productos, movimientos, onImportExcel }: Reportes
                         <td className="py-2.5 px-4">
                           <span
                             className={`inline-block px-2 py-0.5 text-[11px] font-bold rounded ${
-                              m.metodoPago === 'Tarjeta'
+                              metodo === 'Tarjeta'
                                 ? 'bg-blue-50 text-[#0F6CBD] border border-blue-200'
-                                : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                : metodo === 'Transferencia'
+                                  ? 'bg-violet-50 text-violet-800 border border-violet-200'
+                                  : metodo === 'Pago Mixto'
+                                    ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                    : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                             }`}
                           >
-                            {m.metodoPago === 'Tarjeta' ? 'Tarjeta' : 'Efectivo'}
+                            {metodo}
                           </span>
                         </td>
                         <td className="py-2.5 px-4 text-right tabular-nums">
@@ -340,7 +346,8 @@ export function ReportesView({ productos, movimientos, onImportExcel }: Reportes
                           ${(m.cantidadVendida * m.precioUnitario).toFixed(2)}
                         </td>
                       </tr>
-                    ))
+                    );
+                    })
                   )}
                 </tbody>
               </table>

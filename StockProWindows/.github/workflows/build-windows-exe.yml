@@ -4,6 +4,9 @@ on:
   workflow_dispatch:
   push:
 
+permissions:
+  contents: write
+
 jobs:
   build-windows:
     runs-on: windows-latest
@@ -39,7 +42,22 @@ jobs:
         shell: cmd
         run: call InstallerSrc\BuildInstaller.bat
 
+      - name: Publicar ejecutables en Releases (Lanzamientos)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "v1.2.${{ github.run_number }}"
+          gh release create $tag `
+            "Instalador\StockProWindows_Instalador.exe" `
+            "Publicacion\StockProWindows_Portable.zip" `
+            --repo "${{ github.repository }}" `
+            --title "StockPro Windows $tag" `
+            --notes "Instalador nativo actualizado (StockProWindows_Instalador.exe) y versión portátil (StockProWindows_Portable.zip)." `
+            --latest
+
       - name: Subir ejecutables (.exe) para descarga directa
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: StockProWindows-Executables

@@ -177,6 +177,16 @@ public partial class App : Application
 
             try
             {
+                var btPhotoWatcher = Services.GetRequiredService<IBluetoothPhotoWatcherService>();
+                btPhotoWatcher.Iniciar();
+            }
+            catch (Exception btEx)
+            {
+                SystemLogService.Advertencia("BluetoothFotos", $"No se pudo iniciar vigilante Bluetooth: {btEx.Message}");
+            }
+
+            try
+            {
                 var backupService = Services.GetRequiredService<IBackupService>();
                 var autoRespaldo = await backupService.EjecutarRespaldoAutomaticoSiCorrespondeAsync();
                 if (autoRespaldo is not null)
@@ -251,6 +261,15 @@ public partial class App : Application
 
     private void App_DispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
+        if (Dispatcher.HasShutdownStarted ||
+            Dispatcher.HasShutdownFinished ||
+            e.Exception is OperationCanceledException or TaskCanceledException)
+        {
+            SystemLogService.Info("UI-Cierre", $"Excepción omitida durante el cierre de ventana: {e.Exception.Message}");
+            e.Handled = true;
+            return;
+        }
+
         SystemLogService.Error("UI", "Excepción no controlada en interfaz gráfica.", e.Exception);
         MessageBox.Show(
             $"Ocurrió un error inesperado y el detalle se guardó en el registro del sistema.\n\nDetalle: {e.Exception.Message}",
@@ -276,6 +295,7 @@ public partial class App : Application
         services.AddSingleton<IBarcodeLookupService, BarcodeLookupService>();
         services.AddSingleton<IBarcodeScannerService, BarcodeScannerService>();
         services.AddSingleton<IMobileWifiScannerService, MobileWifiScannerService>();
+        services.AddSingleton<IBluetoothPhotoWatcherService, BluetoothPhotoWatcherService>();
         services.AddTransient<IExcelExportService, ExcelExportService>();
         services.AddSingleton<IBackupService, BackupService>();
 
@@ -295,9 +315,21 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        Services.GetService<IMobileWifiScannerService>()?.Dispose();
-        Services.GetService<IBarcodeScannerService>()?.Dispose();
-        Services.Dispose();
+        try
+        {
+            if (Services is not null)
+            {
+                try { Services.GetService<MainViewModel>()?.DetenerEnCierre(); } catch { }
+                try { Services.GetService<IBluetoothPhotoWatcherService>()?.Dispose(); } catch { }
+                try { Services.GetService<IMobileWifiScannerService>()?.Dispose(); } catch { }
+                try { Services.GetService<IBarcodeScannerService>()?.Dispose(); } catch { }
+                try { Services.Dispose(); } catch { }
+            }
+        }
+        catch
+        {
+            // Garantizar salida limpia sin mensajes de error al cerrar con X
+        }
         base.OnExit(e);
     }
 }
