@@ -774,9 +774,10 @@ public class MobileWifiScannerService : IMobileWifiScannerService
                     string imageDataUrl = ExtraerCampo(payload, "imageDataUrl", "");
                     string barcode = ExtraerCampo(payload, "barcode", "");
                     RegistrarTelefono(curId, curName, remoteIp);
+                    string? rutaRelativa = null;
                     bool ok = !_scannerService.EsDispositivoBloqueado(curId) &&
                               _scannerService.RecibirFotoMovil(imageDataUrl, curId, curName,
-                                  string.IsNullOrWhiteSpace(barcode) ? null : barcode, out string? rutaRelativa);
+                                  string.IsNullOrWhiteSpace(barcode) ? null : barcode, out rutaRelativa);
                     await EnviarTextoWebSocketAsync(session, JsonSerializer.Serialize(new
                     {
                         type = "photo_ack",

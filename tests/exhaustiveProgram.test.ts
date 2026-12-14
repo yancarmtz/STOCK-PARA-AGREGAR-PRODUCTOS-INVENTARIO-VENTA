@@ -122,6 +122,23 @@ test('A. Auditoría estructural Windows WPF: minimizar, maximizar, cerrar (X), D
     }
   }
   assert.deepEqual(missingResources, []);
+
+  // 9. Verificar que ningún archivo .cs declare inline `out <tipo> <var>` tras `&&` o `||` dentro de una asignación booleana (evitar CS0165)
+  const csFiles = readAllFiles(WPF_APP_DIR, ['.cs']);
+  const riskyOutDecls: string[] = [];
+  for (const csFile of csFiles) {
+    const src = fs.readFileSync(csFile, 'utf8');
+    if (/\b(?:bool|var)\s+[A-Za-z0-9_]+\s*=[^;{}]*(?:&&|\|\|)[^;{}]*\bout\s+(?:var|[A-Za-z0-9_]+\??)\s+[A-Za-z0-9_]+/.test(src)) {
+      riskyOutDecls.push(path.basename(csFile));
+    }
+  }
+  assert.deepEqual(riskyOutDecls, []);
+
+  const mobileWifiCs = fs.readFileSync(
+    path.join(WPF_APP_DIR, 'Services', 'MobileWifiScannerService.cs'),
+    'utf8'
+  );
+  assert.match(mobileWifiCs, /string\?\s+rutaRelativa\s*=\s*null;/);
 });
 
 test('B. Alta de productos, código interno EAN-13, prevención de duplicados, edición y eliminación en cascada', () => {
