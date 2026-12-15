@@ -838,10 +838,10 @@ public partial class InventarioViewModel : ObservableObject
         var confirm = System.Windows.MessageBox.Show(
             $"¿Eliminar '{producto.Nombre}' y su historial de ventas?",
             "Confirmar eliminación",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
+            System.Windows.MessageBoxButton.YesNo,
+            System.Windows.MessageBoxImage.Warning);
 
-        if (confirm != MessageBoxResult.Yes)
+        if (confirm != System.Windows.MessageBoxResult.Yes)
             return;
 
         var entity = await _db.Productos.FirstOrDefaultAsync(p => p.Id == producto.Id);

@@ -177,9 +177,9 @@ public partial class ConfiguracionViewModel : ObservableObject
         var confirm = System.Windows.MessageBox.Show(
             $"¿Eliminar al usuario '{usuario.Nombre}' (@{usuario.NombreUsuario})?",
             "Confirmar eliminación",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
-        if (confirm != MessageBoxResult.Yes) return;
+            System.Windows.MessageBoxButton.YesNo,
+            System.Windows.MessageBoxImage.Warning);
+        if (confirm != System.Windows.MessageBoxResult.Yes) return;
 
         var entity = await _db.Usuarios.FirstOrDefaultAsync(u => u.Id == usuario.Id);
         if (entity is not null)

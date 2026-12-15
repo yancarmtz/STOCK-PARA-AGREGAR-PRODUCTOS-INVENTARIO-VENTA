@@ -239,9 +239,9 @@ public partial class ComprasViewModel : ObservableObject
         var res = System.Windows.MessageBox.Show(
             $"¿Eliminar al proveedor '{prov.NombreComercial}'?",
             "Confirmar eliminación",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
-        if (res != MessageBoxResult.Yes) return;
+            System.Windows.MessageBoxButton.YesNo,
+            System.Windows.MessageBoxImage.Warning);
+        if (res != System.Windows.MessageBoxResult.Yes) return;
 
         var entity = await _db.Proveedores.FirstOrDefaultAsync(p => p.Id == prov.Id);
         if (entity is not null)
