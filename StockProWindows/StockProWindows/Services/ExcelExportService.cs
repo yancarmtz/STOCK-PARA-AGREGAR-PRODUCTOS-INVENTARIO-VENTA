@@ -226,9 +226,7 @@ public class ExcelExportService : IExcelExportService
                         wsProd.Cell(mRow, 2).Value = mov.CantidadVendida;
                         wsProd.Cell(mRow, 3).Value = mov.PrecioUnitario;
                         wsProd.Cell(mRow, 4).FormulaA1 = $"=B{mRow}*C{mRow}";
-                        wsProd.Cell(mRow, 5).Value = string.Equals(mov.MetodoPago, "Tarjeta", StringComparison.OrdinalIgnoreCase)
-                            ? "Tarjeta"
-                            : "Efectivo";
+                        wsProd.Cell(mRow, 5).Value = NormalizarMetodoPagoExcel(mov.MetodoPago);
 
                         wsProd.Cell(mRow, 2).Style.NumberFormat.Format = "#,##0";
                         wsProd.Cell(mRow, 3).Style.NumberFormat.Format = "$#,##0.00 \"MXN\"";
@@ -482,11 +480,12 @@ public class ExcelExportService : IExcelExportService
                 if (!yaExiste)
                 {
                     decimal subtotal = cantInt * precioUnit.Value;
-                    string metodoFinal = metodoRaw.Contains("tarjeta") ? "Tarjeta" : "Efectivo";
-                    decimal montoRecibidoFinal = metodoFinal == "Tarjeta"
+                    string metodoFinal = NormalizarMetodoPagoExcel(metodoRaw);
+                    bool esEfectivo = metodoFinal == "Efectivo";
+                    decimal montoRecibidoFinal = !esEfectivo
                         ? subtotal
                         : (recibidoCell.HasValue && recibidoCell.Value >= subtotal ? recibidoCell.Value : subtotal);
-                    decimal cambioFinal = metodoFinal == "Tarjeta"
+                    decimal cambioFinal = !esEfectivo
                         ? 0m
                         : (cambioCell.HasValue && cambioCell.Value >= 0m
                             ? cambioCell.Value
@@ -559,6 +558,15 @@ public class ExcelExportService : IExcelExportService
                 sb.Append(c);
         }
         return sb.ToString().ToLowerInvariant().Trim();
+    }
+
+    private static string NormalizarMetodoPagoExcel(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "Efectivo";
+        if (raw.Contains("tarjeta", StringComparison.OrdinalIgnoreCase)) return "Tarjeta";
+        if (raw.Contains("transfer", StringComparison.OrdinalIgnoreCase)) return "Transferencia";
+        if (raw.Contains("mixto", StringComparison.OrdinalIgnoreCase)) return "Pago Mixto";
+        return "Efectivo";
     }
 
     private static string GenerarNombrePestanaUnico(string nombreProducto, HashSet<string> usados)

@@ -10,6 +10,7 @@ using StockProWindows.Services;
 namespace StockProWindows.ViewModels;
 
 public record ResumenProductoReporte(
+    int ProductoId,
     string CodigoBarras,
     string Nombre,
     string Categoria,
@@ -39,7 +40,31 @@ public partial class ReportesViewModel : ObservableObject
     [ObservableProperty]
     private bool esError;
 
+    [ObservableProperty]
+    private int totalStock;
+
+    [ObservableProperty]
+    private int totalVendidos;
+
+    [ObservableProperty]
+    private decimal ingresosTotales;
+
+    [ObservableProperty]
+    private decimal gananciaTotalNeta;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HayProductoSeleccionado))]
+    private ResumenProductoReporte? productoReporteSeleccionado;
+
+    public bool HayProductoSeleccionado => ProductoReporteSeleccionado is not null;
+
+    partial void OnProductoReporteSeleccionadoChanged(ResumenProductoReporte? value)
+    {
+        _ = CargarHistorialProductoSeleccionadoAsync(value);
+    }
+
     public ObservableCollection<ResumenProductoReporte> ResumenProductos { get; } = [];
+    public ObservableCollection<MovimientoVenta> HistorialProductoSeleccionado { get; } = [];
     public ObservableCollection<MovimientoVenta> UltimosMovimientos { get; } = [];
 
     public event Action? InventarioActualizadoDesdeExcel;
@@ -62,10 +87,25 @@ public partial class ReportesViewModel : ObservableObject
             .OrderBy(p => p.Nombre, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
 
+        int prevSelectedId = ProductoReporteSeleccionado?.ProductoId ?? 0;
+
         ResumenProductos.Clear();
+        int sumStock = 0;
+        int sumVendidos = 0;
+        decimal sumIngresos = 0m;
+        decimal sumGanancia = 0m;
+
         foreach (var p in productos)
         {
+            decimal ingresos = p.Movimientos.Sum(m => m.CantidadVendida * m.PrecioUnitario);
+            decimal ganancia = p.Movimientos.Sum(m => m.Ganancia);
+            sumStock += p.StockActual;
+            sumVendidos += p.VendidosTotales;
+            sumIngresos += ingresos;
+            sumGanancia += ganancia;
+
             ResumenProductos.Add(new ResumenProductoReporte(
+                p.Id,
                 p.CodigoBarras,
                 p.Nombre,
                 p.Categoria,
@@ -75,9 +115,14 @@ public partial class ReportesViewModel : ObservableObject
                 p.StockMinimo,
                 p.StockMaximo,
                 p.VendidosTotales,
-                p.Movimientos.Sum(m => m.CantidadVendida * m.PrecioUnitario),
-                p.Movimientos.Sum(m => m.Ganancia)));
+                ingresos,
+                ganancia));
         }
+
+        TotalStock = sumStock;
+        TotalVendidos = sumVendidos;
+        IngresosTotales = sumIngresos;
+        GananciaTotalNeta = sumGanancia;
 
         var recientes = await _db.MovimientosVenta
             .Include(m => m.Producto)
@@ -89,6 +134,25 @@ public partial class ReportesViewModel : ObservableObject
         UltimosMovimientos.Clear();
         foreach (var m in recientes)
             UltimosMovimientos.Add(m);
+
+        ProductoReporteSeleccionado = prevSelectedId > 0
+            ? ResumenProductos.FirstOrDefault(r => r.ProductoId == prevSelectedId)
+            : ResumenProductos.FirstOrDefault();
+    }
+
+    private async Task CargarHistorialProductoSeleccionadoAsync(ResumenProductoReporte? seleccionado)
+    {
+        HistorialProductoSeleccionado.Clear();
+        if (seleccionado is null) return;
+
+        var movs = await _db.MovimientosVenta
+            .Where(m => m.ProductoId == seleccionado.ProductoId)
+            .OrderByDescending(m => m.FechaHora)
+            .AsNoTracking()
+            .ToListAsync();
+
+        foreach (var m in movs)
+            HistorialProductoSeleccionado.Add(m);
     }
 
     [RelayCommand]

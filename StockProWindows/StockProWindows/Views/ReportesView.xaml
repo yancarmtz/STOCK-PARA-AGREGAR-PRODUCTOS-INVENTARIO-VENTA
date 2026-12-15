@@ -6,10 +6,12 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="195" />
         </Grid.RowDefinitions>
 
-        <DockPanel Grid.Row="0" Margin="0,0,0,16">
+        <DockPanel Grid.Row="0" Margin="0,0,0,14">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                 <ui:Button Content="Subir Excel Modificado (.xlsx)"
                            Appearance="Secondary"
@@ -23,40 +25,118 @@
             </StackPanel>
 
             <StackPanel>
-                <TextBlock Text="Respaldo y Sincronización en Excel (.xlsx)" FontSize="24" FontWeight="Bold" Foreground="#0F172A" />
-                <TextBlock Text="Descarga tu inventario en Excel, edita precios o existencias y súbelo para actualizar la base de datos SQLite."
+                <TextBlock Text="Reportes y Sincronización en Excel (.xlsx)" FontSize="24" FontWeight="Bold" Foreground="#0F172A" />
+                <TextBlock Text="Resumen de utilidades, historial por producto y respaldo editable en Excel conectado a SQLite."
                            FontSize="13" Foreground="#64748B" Margin="0,2,0,0" />
             </StackPanel>
         </DockPanel>
 
-        <TextBlock Grid.Row="1"
+        <!-- Tarjetas de métricas -->
+        <Grid Grid.Row="1" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14">
+                <StackPanel>
+                    <TextBlock Text="Stock Total" FontSize="11.5" Foreground="#64748B" />
+                    <TextBlock Text="{Binding TotalStock}" FontSize="20" FontWeight="Bold" Foreground="#0F172A" Margin="0,3,0,0" />
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14">
+                <StackPanel>
+                    <TextBlock Text="Unidades Vendidas" FontSize="11.5" Foreground="#64748B" />
+                    <TextBlock Text="{Binding TotalVendidos}" FontSize="20" FontWeight="Bold" Foreground="#0F6CBD" Margin="0,3,0,0" />
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="4" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14">
+                <StackPanel>
+                    <TextBlock Text="Ingresos Totales (MXN)" FontSize="11.5" Foreground="#64748B" />
+                    <TextBlock Text="{Binding IngresosTotales, StringFormat='{}{0:C2}'}" FontSize="20" FontWeight="Bold" Foreground="#0F172A" Margin="0,3,0,0" />
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="6" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14">
+                <StackPanel>
+                    <TextBlock Text="Ganancia Neta (MXN)" FontSize="11.5" Foreground="#15803D" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding GananciaTotalNeta, StringFormat='{}{0:C2}'}" FontSize="20" FontWeight="Bold" Foreground="#16A34A" Margin="0,3,0,0" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <TextBlock Grid.Row="2"
                    Text="{Binding MensajeEstado}"
                    FontSize="13"
                    FontWeight="SemiBold"
                    Foreground="#0F6CBD"
-                   Margin="0,0,0,12" />
+                   Margin="0,0,0,10" />
 
-        <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12">
-            <DataGrid ItemsSource="{Binding ResumenProductos}"
-                      AutoGenerateColumns="False"
-                      IsReadOnly="True"
-                      CanUserAddRows="False"
-                      RowHeight="42"
-                      BorderThickness="0"
-                      Background="Transparent">
-                <DataGrid.Columns>
-                    <DataGridTextColumn Header="Código" Binding="{Binding CodigoBarras}" Width="140" FontFamily="Consolas" />
-                    <DataGridTextColumn Header="Nombre" Binding="{Binding Nombre}" Width="*" FontWeight="SemiBold" />
-                    <DataGridTextColumn Header="Categoría" Binding="{Binding Categoria}" Width="130" />
-                    <DataGridTextColumn Header="Costo (MXN)" Binding="{Binding PrecioCosto, StringFormat='{}{0:C2}'}" Width="105" />
-                    <DataGridTextColumn Header="Venta (MXN)" Binding="{Binding PrecioVenta, StringFormat='{}{0:C2}'}" Width="105" />
-                    <DataGridTextColumn Header="Disponible" Binding="{Binding StockActual}" Width="85" />
-                    <DataGridTextColumn Header="Mín / Máx" Binding="{Binding LimitesTexto}" Width="115" />
-                    <DataGridTextColumn Header="Vendidos" Binding="{Binding VendidosTotales}" Width="85" />
-                    <DataGridTextColumn Header="Ingresos (MXN)" Binding="{Binding TotalIngresos, StringFormat='{}{0:C2}'}" Width="125" />
-                    <DataGridTextColumn Header="Ganancia (MXN)" Binding="{Binding GananciaNeta, StringFormat='{}{0:C2}'}" Width="125" FontWeight="Bold" />
-                </DataGrid.Columns>
-            </DataGrid>
+        <Border Grid.Row="3" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,12">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBlock Grid.Row="0" Text="Resumen General de Inventario (haz clic en un producto para ver su historial)" FontSize="13" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,8" />
+                <DataGrid Grid.Row="1"
+                          ItemsSource="{Binding ResumenProductos}"
+                          SelectedItem="{Binding ProductoReporteSeleccionado}"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          CanUserAddRows="False"
+                          RowHeight="40"
+                          BorderThickness="0"
+                          Background="Transparent">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Código" Binding="{Binding CodigoBarras}" Width="140" FontFamily="Consolas" />
+                        <DataGridTextColumn Header="Nombre" Binding="{Binding Nombre}" Width="*" FontWeight="SemiBold" />
+                        <DataGridTextColumn Header="Categoría" Binding="{Binding Categoria}" Width="135" />
+                        <DataGridTextColumn Header="Costo (MXN)" Binding="{Binding PrecioCosto, StringFormat='{}{0:C2}'}" Width="105" />
+                        <DataGridTextColumn Header="Venta (MXN)" Binding="{Binding PrecioVenta, StringFormat='{}{0:C2}'}" Width="105" />
+                        <DataGridTextColumn Header="Disponible" Binding="{Binding StockActual}" Width="85" />
+                        <DataGridTextColumn Header="Mín / Máx" Binding="{Binding LimitesTexto}" Width="115" />
+                        <DataGridTextColumn Header="Vendidos" Binding="{Binding VendidosTotales}" Width="85" />
+                        <DataGridTextColumn Header="Ingresos (MXN)" Binding="{Binding TotalIngresos, StringFormat='{}{0:C2}'}" Width="125" />
+                        <DataGridTextColumn Header="Ganancia (MXN)" Binding="{Binding GananciaNeta, StringFormat='{}{0:C2}'}" Width="125" FontWeight="Bold" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Grid>
+        </Border>
+
+        <!-- Historial del producto seleccionado -->
+        <Border Grid.Row="4" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                    <TextBlock Text="{Binding ProductoReporteSeleccionado.Nombre, StringFormat='Historial del producto: {0}', TargetNullValue='Selecciona un producto de la tabla superior para ver su historial'}"
+                               FontSize="13" FontWeight="Bold" Foreground="#0F6CBD" />
+                </DockPanel>
+                <DataGrid Grid.Row="1"
+                          ItemsSource="{Binding HistorialProductoSeleccionado}"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          CanUserAddRows="False"
+                          RowHeight="34"
+                          BorderThickness="0"
+                          Background="Transparent">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Folio" Binding="{Binding FolioVenta}" Width="90" FontFamily="Consolas" />
+                        <DataGridTextColumn Header="Fecha / Hora" Binding="{Binding FechaHora, StringFormat='{}{0:dd/MM/yyyy HH:mm}'}" Width="140" />
+                        <DataGridTextColumn Header="Método de Pago" Binding="{Binding MetodoPago}" Width="130" FontWeight="Bold" />
+                        <DataGridTextColumn Header="Cantidad" Binding="{Binding CantidadVendida}" Width="90" />
+                        <DataGridTextColumn Header="Precio Unit. (MXN)" Binding="{Binding PrecioUnitario, StringFormat='{}{0:C2}'}" Width="135" />
+                        <DataGridTextColumn Header="Subtotal (MXN)" Binding="{Binding Subtotal, StringFormat='{}{0:C2}'}" Width="130" FontWeight="Bold" />
+                        <DataGridTextColumn Header="Ganancia (MXN)" Binding="{Binding Ganancia, StringFormat='{}{0:C2}'}" Width="130" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Grid>
         </Border>
     </Grid>
 </UserControl>

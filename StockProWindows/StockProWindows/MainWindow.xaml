@@ -21,6 +21,9 @@
         <DataTemplate DataType="{x:Type vm:InventarioViewModel}">
             <views:InventarioView />
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ComprasViewModel}">
+            <views:ComprasView />
+        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:PosViewModel}">
             <views:PosView />
         </DataTemplate>
@@ -32,6 +35,9 @@
         </DataTemplate>
         <DataTemplate DataType="{x:Type vm:RespaldosViewModel}">
             <views:RespaldosView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ConfiguracionViewModel}">
+            <views:ConfiguracionView />
         </DataTemplate>
         <DataTemplate DataType="{x:Type vm:AyudaViewModel}">
             <views:AyudaView />
@@ -176,6 +182,11 @@
                                    Appearance="{Binding SubDispositivosAppearance}"
                                    Command="{Binding NavegarCommand}"
                                    CommandParameter="Dispositivos" />
+                        <ui:Button Content="Configuración y Usuarios"
+                                   Margin="0,0,6,0"
+                                   Appearance="{Binding SubConfiguracionAppearance}"
+                                   Command="{Binding NavegarCommand}"
+                                   CommandParameter="Configuracion" />
                         <ui:Button Content="Centro de Ayuda"
                                    Appearance="{Binding SubAyudaAppearance}"
                                    Command="{Binding NavegarCommand}"

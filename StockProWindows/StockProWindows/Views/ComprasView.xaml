@@ -1,0 +1,288 @@
+<UserControl x:Class="StockProWindows.Views.ComprasView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Cabecera y Sub-pestañas -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,12">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <ui:Button Content="Proveedores"
+                           Icon="{ui:SymbolIcon People24}"
+                           Margin="0,0,6,0"
+                           Appearance="{Binding TabProveedoresAppearance}"
+                           Command="{Binding CambiarTabCommand}"
+                           CommandParameter="Proveedores" />
+                <ui:Button Content="Historial de Compras"
+                           Icon="{ui:SymbolIcon History24}"
+                           Margin="0,0,6,0"
+                           Appearance="{Binding TabHistorialAppearance}"
+                           Command="{Binding CambiarTabCommand}"
+                           CommandParameter="Historial" />
+                <ui:Button Content="Registrar Compra"
+                           Icon="{ui:SymbolIcon Add24}"
+                           Appearance="{Binding TabNuevaAppearance}"
+                           Command="{Binding CambiarTabCommand}"
+                           CommandParameter="Nueva" />
+            </StackPanel>
+
+            <StackPanel>
+                <TextBlock Text="Proveedores y Compras" FontSize="24" FontWeight="Bold" Foreground="#0F172A" />
+                <TextBlock Text="Administra tus proveedores comerciales y registra órdenes de compra con recepción automática de existencias."
+                           FontSize="13" Foreground="#64748B" Margin="0,2,0,0" />
+            </StackPanel>
+        </DockPanel>
+
+        <!-- Mensaje de estado -->
+        <Border Grid.Row="1" CornerRadius="8" BorderThickness="1" Padding="12,8" Margin="0,0,0,12"
+                Visibility="{Binding MensajeEstado, Converter={StaticResource NullToVisibilityConverter}}">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Background" Value="#ECFDF5" />
+                    <Setter Property="BorderBrush" Value="#A7F3D0" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding EsErrorEstado}" Value="True">
+                            <Setter Property="Background" Value="#FEF2F2" />
+                            <Setter Property="BorderBrush" Value="#FECACA" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <TextBlock Text="{Binding MensajeEstado}" FontSize="12.5" FontWeight="SemiBold" Foreground="#0F172A" />
+        </Border>
+
+        <!-- TAB 1: PROVEEDORES -->
+        <Grid Grid.Row="2" Visibility="{Binding EsTabProveedores, Converter={StaticResource BoolToVisibilityConverter}}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="360" />
+                <ColumnDefinition Width="14" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="Datos del Proveedor" FontSize="17" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,12" />
+
+                        <TextBlock Text="Nombre Comercial *" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                        <ui:TextBox Text="{Binding NombreComercial, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Ej. Distribuidora del Centro" Margin="0,0,0,10" />
+
+                        <TextBlock Text="Razón Social" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                        <ui:TextBox Text="{Binding RazonSocial, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Ej. Comercializadora S.A. de C.V." Margin="0,0,0,10" />
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="RFC" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                <ui:TextBox Text="{Binding Rfc, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="XAXX010101000" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Teléfono" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                <ui:TextBox Text="{Binding Telefono, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="5512345678" />
+                            </StackPanel>
+                        </Grid>
+
+                        <TextBlock Text="Correo Electrónico" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                        <ui:TextBox Text="{Binding Correo, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="ventas@proveedor.com" Margin="0,0,0,10" />
+
+                        <TextBlock Text="Dirección" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                        <ui:TextBox Text="{Binding Direccion, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Calle, Colonia, Ciudad" Margin="0,0,0,14" />
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ui:Button Grid.Column="0" Content="Guardar Proveedor" Appearance="Primary" Height="40" HorizontalAlignment="Stretch" Command="{Binding GuardarProveedorCommand}" />
+                            <ui:Button Grid.Column="2" Content="Limpiar" Height="40" Command="{Binding LimpiarFormularioProveedorCommand}" />
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <Border Grid.Column="2" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Text="Directorio de Proveedores" FontSize="16" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,10" />
+                    <DataGrid Grid.Row="1"
+                              ItemsSource="{Binding Proveedores}"
+                              AutoGenerateColumns="False"
+                              IsReadOnly="True"
+                              CanUserAddRows="False"
+                              RowHeight="44"
+                              BorderThickness="0"
+                              Background="Transparent">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Nombre Comercial" Binding="{Binding NombreComercial}" Width="*" FontWeight="SemiBold" />
+                            <DataGridTextColumn Header="RFC" Binding="{Binding Rfc}" Width="125" FontFamily="Consolas" />
+                            <DataGridTextColumn Header="Teléfono" Binding="{Binding Telefono}" Width="115" />
+                            <DataGridTextColumn Header="Correo" Binding="{Binding Correo}" Width="180" />
+                            <DataGridTemplateColumn Header="Acciones" Width="140">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <ui:Button Content="Editar" Margin="0,0,6,0"
+                                                       Command="{Binding DataContext.EditarProveedorCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                       CommandParameter="{Binding}" />
+                                            <ui:Button Content="Borrar" Appearance="Danger"
+                                                       Command="{Binding DataContext.EliminarProveedorCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                       CommandParameter="{Binding}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- TAB 2: HISTORIAL DE COMPRAS -->
+        <Border Grid.Row="2"
+                Background="#FFFFFF"
+                BorderBrush="#E2E8F0"
+                BorderThickness="1"
+                CornerRadius="10"
+                Padding="16"
+                Visibility="{Binding EsTabHistorial, Converter={StaticResource BoolToVisibilityConverter}}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBlock Grid.Row="0" Text="Historial de Compras y Recepción de Mercancía" FontSize="16" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,10" />
+                <DataGrid Grid.Row="1"
+                          ItemsSource="{Binding Compras}"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          CanUserAddRows="False"
+                          RowHeight="40"
+                          BorderThickness="0"
+                          Background="Transparent">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Folio" Binding="{Binding Folio}" Width="110" FontFamily="Consolas" FontWeight="Bold" />
+                        <DataGridTextColumn Header="Fecha y Hora" Binding="{Binding FechaHora, StringFormat='{}{0:dd/MM/yyyy HH:mm}'}" Width="150" />
+                        <DataGridTextColumn Header="Proveedor" Binding="{Binding ProveedorNombre}" Width="*" FontWeight="SemiBold" />
+                        <DataGridTextColumn Header="Total (MXN)" Binding="{Binding Total, StringFormat='{}{0:C2}'}" Width="130" FontWeight="Bold" />
+                        <DataGridTextColumn Header="Estado" Binding="{Binding Estado}" Width="110" FontWeight="Bold" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Grid>
+        </Border>
+
+        <!-- TAB 3: NUEVA ORDEN DE COMPRA -->
+        <Border Grid.Row="2"
+                Background="#FFFFFF"
+                BorderBrush="#E2E8F0"
+                BorderThickness="1"
+                CornerRadius="10"
+                Padding="20"
+                Visibility="{Binding EsTabNueva, Converter={StaticResource BoolToVisibilityConverter}}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <StackPanel Grid.Row="0" Margin="0,0,0,14">
+                    <TextBlock Text="Registrar Compra y Recepción de Mercancía" FontSize="18" FontWeight="Bold" Foreground="#0F172A" />
+                    <TextBlock Text="Selecciona el proveedor y agrega los productos recibidos para incrementar su stock automáticamente."
+                               FontSize="12" Foreground="#64748B" Margin="0,2,0,0" />
+                </StackPanel>
+
+                <Border Grid.Row="1" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,14">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="220" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="95" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="115" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Proveedor" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <ComboBox ItemsSource="{Binding Proveedores}"
+                                      SelectedItem="{Binding ProveedorSeleccionadoCompra}"
+                                      DisplayMemberPath="NombreComercial"
+                                      Height="36" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Producto" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <ComboBox ItemsSource="{Binding ProductosDisponibles}"
+                                      SelectedItem="{Binding ProductoSeleccionadoCompra}"
+                                      DisplayMemberPath="Nombre"
+                                      Height="36" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="4">
+                            <TextBlock Text="Cantidad" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <ui:TextBox Text="{Binding CantidadCompra, UpdateSourceTrigger=PropertyChanged}" Height="36" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="6">
+                            <TextBlock Text="Costo Unit. (MXN)" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <ui:TextBox Text="{Binding CostoCompraTexto, UpdateSourceTrigger=PropertyChanged}" Height="36" />
+                        </StackPanel>
+                        <ui:Button Grid.Column="8" Content="Agregar a Orden" Appearance="Primary" Height="36" VerticalAlignment="Bottom" Command="{Binding AgregarItemCompraCommand}" />
+                    </Grid>
+                </Border>
+
+                <DataGrid Grid.Row="2"
+                          ItemsSource="{Binding ItemsOrdenCompra}"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          CanUserAddRows="False"
+                          RowHeight="40"
+                          BorderThickness="1"
+                          BorderBrush="#E2E8F0"
+                          Background="Transparent"
+                          Margin="0,0,0,14">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Código" Binding="{Binding CodigoBarras}" Width="140" FontFamily="Consolas" />
+                        <DataGridTextColumn Header="Producto" Binding="{Binding ProductoNombre}" Width="*" FontWeight="SemiBold" />
+                        <DataGridTextColumn Header="Cantidad" Binding="{Binding Cantidad}" Width="95" />
+                        <DataGridTextColumn Header="Costo Unitario" Binding="{Binding CostoUnitario, StringFormat='{}{0:C2}'}" Width="125" />
+                        <DataGridTextColumn Header="Subtotal" Binding="{Binding Subtotal, StringFormat='{}{0:C2}'}" Width="125" FontWeight="Bold" />
+                        <DataGridTemplateColumn Header="" Width="65">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <ui:Button Content="X" Appearance="Danger"
+                                               Command="{Binding DataContext.QuitarItemCompraCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                               CommandParameter="{Binding}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <DockPanel Grid.Row="3">
+                    <ui:Button DockPanel.Dock="Right"
+                               Content="Confirmar Compra y Actualizar Stock"
+                               Appearance="Primary"
+                               Height="42"
+                               Command="{Binding ConfirmarCompraCommand}" />
+                    <TextBlock Text="{Binding TotalOrdenCompra, StringFormat='Total de la Orden: {0:C2} MXN'}"
+                               FontSize="18" FontWeight="Bold" Foreground="#0F6CBD" VerticalAlignment="Center" />
+                </DockPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

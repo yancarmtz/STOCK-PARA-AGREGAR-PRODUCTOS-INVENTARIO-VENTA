@@ -135,23 +135,40 @@
             <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14">
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="6" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="8" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <ui:Button Grid.Column="0"
+                        <ui:Button Grid.Row="0" Grid.Column="0"
                                    Content="Efectivo"
                                    HorizontalAlignment="Stretch"
                                    Appearance="{Binding BotonEfectivoAppearance}"
                                    Command="{Binding SeleccionarMetodoPagoCommand}"
                                    CommandParameter="Efectivo" />
-                        <ui:Button Grid.Column="2"
+                        <ui:Button Grid.Row="0" Grid.Column="2"
                                    Content="Tarjeta"
                                    HorizontalAlignment="Stretch"
                                    Appearance="{Binding BotonTarjetaAppearance}"
                                    Command="{Binding SeleccionarMetodoPagoCommand}"
                                    CommandParameter="Tarjeta" />
+                        <ui:Button Grid.Row="2" Grid.Column="0"
+                                   Content="Transferencia"
+                                   HorizontalAlignment="Stretch"
+                                   Appearance="{Binding BotonTransferenciaAppearance}"
+                                   Command="{Binding SeleccionarMetodoPagoCommand}"
+                                   CommandParameter="Transferencia" />
+                        <ui:Button Grid.Row="2" Grid.Column="2"
+                                   Content="Pago Mixto"
+                                   HorizontalAlignment="Stretch"
+                                   Appearance="{Binding BotonMixtoAppearance}"
+                                   Command="{Binding SeleccionarMetodoPagoCommand}"
+                                   CommandParameter="Pago Mixto" />
                     </Grid>
 
                     <WrapPanel Visibility="{Binding EsPagoEfectivo, Converter={StaticResource BoolToVisibilityConverter}}" Margin="0,0,0,8">
@@ -179,8 +196,8 @@
                             <TextBlock Text="¿Con cuánto paga? (MXN)" FontSize="11" Foreground="#64748B" Margin="0,0,0,4" />
                             <ui:TextBox Text="{Binding PagoRecibidoTexto, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Ej. 500.00" FontWeight="Bold" />
                         </StackPanel>
-                        <StackPanel Grid.Column="2" Visibility="{Binding EsPagoTarjeta, Converter={StaticResource BoolToVisibilityConverter}}" VerticalAlignment="Center">
-                            <TextBlock Text="Pago con Tarjeta" FontSize="12" FontWeight="Bold" Foreground="#0F6CBD" />
+                        <StackPanel Grid.Column="2" Visibility="{Binding EsPagoNoEfectivo, Converter={StaticResource BoolToVisibilityConverter}}" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding MetodoPago}" FontSize="12" FontWeight="Bold" Foreground="#0F6CBD" />
                             <TextBlock Text="Importe exacto" FontSize="11" Foreground="#64748B" />
                         </StackPanel>
                         <StackPanel Grid.Column="4">

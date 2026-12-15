@@ -107,6 +107,142 @@ public partial class App : Application
                     }
                 }
 
+                string[] createTablesSql =
+                [
+                    @"CREATE TABLE IF NOT EXISTS ""Proveedores"" (
+                        ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_Proveedores"" PRIMARY KEY AUTOINCREMENT,
+                        ""NombreComercial"" TEXT NOT NULL DEFAULT '',
+                        ""RazonSocial"" TEXT NOT NULL DEFAULT '',
+                        ""Rfc"" TEXT NOT NULL DEFAULT '',
+                        ""Telefono"" TEXT NOT NULL DEFAULT '',
+                        ""Correo"" TEXT NOT NULL DEFAULT '',
+                        ""Direccion"" TEXT NOT NULL DEFAULT '',
+                        ""Activo"" INTEGER NOT NULL DEFAULT 1
+                    );",
+                    @"CREATE TABLE IF NOT EXISTS ""Compras"" (
+                        ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_Compras"" PRIMARY KEY AUTOINCREMENT,
+                        ""Folio"" TEXT NOT NULL DEFAULT '',
+                        ""FechaHora"" TEXT NOT NULL,
+                        ""ProveedorId"" INTEGER NOT NULL,
+                        ""ProveedorNombre"" TEXT NOT NULL DEFAULT '',
+                        ""Total"" TEXT NOT NULL DEFAULT '0',
+                        ""Estado"" TEXT NOT NULL DEFAULT 'Recibida'
+                    );",
+                    @"CREATE TABLE IF NOT EXISTS ""CompraItems"" (
+                        ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_CompraItems"" PRIMARY KEY AUTOINCREMENT,
+                        ""CompraId"" INTEGER NOT NULL,
+                        ""ProductoId"" INTEGER NOT NULL,
+                        ""ProductoNombre"" TEXT NOT NULL DEFAULT '',
+                        ""Cantidad"" INTEGER NOT NULL,
+                        ""CostoUnitario"" TEXT NOT NULL DEFAULT '0',
+                        CONSTRAINT ""FK_CompraItems_Compras_CompraId"" FOREIGN KEY (""CompraId"") REFERENCES ""Compras"" (""Id"") ON DELETE CASCADE
+                    );",
+                    @"CREATE TABLE IF NOT EXISTS ""MovimientosStock"" (
+                        ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_MovimientosStock"" PRIMARY KEY AUTOINCREMENT,
+                        ""ProductoId"" INTEGER NOT NULL,
+                        ""ProductoNombre"" TEXT NOT NULL DEFAULT '',
+                        ""FechaHora"" TEXT NOT NULL,
+                        ""Tipo"" TEXT NOT NULL DEFAULT 'Ajuste',
+                        ""Cantidad"" INTEGER NOT NULL,
+                        ""Motivo"" TEXT NOT NULL DEFAULT '',
+                        ""AlmacenOrigen"" TEXT NOT NULL DEFAULT '',
+                        ""AlmacenDestino"" TEXT NOT NULL DEFAULT '',
+                        ""Usuario"" TEXT NOT NULL DEFAULT 'Administrador'
+                    );",
+                    @"CREATE TABLE IF NOT EXISTS ""InventariosFisicos"" (
+                        ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_InventariosFisicos"" PRIMARY KEY AUTOINCREMENT,
+                        ""FechaHora"" TEXT NOT NULL,
+                        ""Responsable"" TEXT NOT NULL DEFAULT '',
+                        ""Estado"" TEXT NOT NULL DEFAULT 'Aplicada',
+                        ""TotalProductosAuditados"" INTEGER NOT NULL DEFAULT 0,
+                        ""TotalAjustesAplicados"" INTEGER NOT NULL DEFAULT 0
+                    );",
+                    @"CREATE TABLE IF NOT EXISTS ""CajaSesiones"" (
+                        ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_CajaSesiones"" PRIMARY KEY AUTOINCREMENT,
+                        ""FechaApertura"" TEXT NOT NULL,
+                        ""FechaCierre"" TEXT NULL,
+                        ""FondoInicial"" TEXT NOT NULL DEFAULT '0',
+                        ""VentasEfectivoTotal"" TEXT NOT NULL DEFAULT '0',
+                        ""VentasTarjetaTotal"" TEXT NOT NULL DEFAULT '0',
+                        ""VentasTransferenciaTotal"" TEXT NOT NULL DEFAULT '0',
+                        ""VentasMixtoTotal"" TEXT NOT NULL DEFAULT '0',
+                        ""GastosTotal"" TEXT NOT NULL DEFAULT '0',
+                        ""Estado"" TEXT NOT NULL DEFAULT 'Abierta',
+                        ""ObservacionesCierre"" TEXT NOT NULL DEFAULT ''
+                    );",
+                    @"CREATE TABLE IF NOT EXISTS ""GastosCaja"" (
+                        ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_GastosCaja"" PRIMARY KEY AUTOINCREMENT,
+                        ""CajaSesionId"" INTEGER NOT NULL,
+                        ""FechaHora"" TEXT NOT NULL,
+                        ""Descripcion"" TEXT NOT NULL DEFAULT '',
+                        ""Monto"" TEXT NOT NULL DEFAULT '0'
+                    );",
+                    @"CREATE TABLE IF NOT EXISTS ""ConfiguracionNegocio"" (
+                        ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_ConfiguracionNegocio"" PRIMARY KEY AUTOINCREMENT,
+                        ""NombreEmpresa"" TEXT NOT NULL DEFAULT 'StockPro Windows',
+                        ""Rfc"" TEXT NOT NULL DEFAULT '',
+                        ""Direccion"" TEXT NOT NULL DEFAULT '',
+                        ""Telefono"" TEXT NOT NULL DEFAULT '',
+                        ""MensajeTicket"" TEXT NOT NULL DEFAULT '',
+                        ""IvaPorcentaje"" TEXT NOT NULL DEFAULT '16'
+                    );",
+                    @"CREATE TABLE IF NOT EXISTS ""Usuarios"" (
+                        ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_Usuarios"" PRIMARY KEY AUTOINCREMENT,
+                        ""Nombre"" TEXT NOT NULL DEFAULT '',
+                        ""NombreUsuario"" TEXT NOT NULL DEFAULT '',
+                        ""Rol"" TEXT NOT NULL DEFAULT 'Cajero',
+                        ""Activo"" INTEGER NOT NULL DEFAULT 1
+                    );"
+                ];
+                foreach (string ddl in createTablesSql)
+                {
+                    await db.Database.ExecuteSqlRawAsync(ddl);
+                }
+
+                if (!await db.ConfiguracionNegocio.AnyAsync())
+                {
+                    db.ConfiguracionNegocio.Add(new StockProWindows.Models.ConfiguracionNegocio());
+                    await db.SaveChangesAsync();
+                }
+
+                if (!await db.Usuarios.AnyAsync())
+                {
+                    db.Usuarios.Add(new StockProWindows.Models.Usuario
+                    {
+                        Nombre = "Administrador Principal",
+                        NombreUsuario = "admin",
+                        Rol = "Administrador",
+                        Activo = true
+                    });
+                    await db.SaveChangesAsync();
+                }
+
+                if (!await db.Proveedores.AnyAsync())
+                {
+                    db.Proveedores.Add(new StockProWindows.Models.Proveedor
+                    {
+                        NombreComercial = "Distribuidora Mayorista del Centro",
+                        RazonSocial = "Comercializadora Mayorista S.A. de C.V.",
+                        Rfc = "CMC210101ABC",
+                        Telefono = "5555001122",
+                        Correo = "pedidos@mayoristacentro.mx",
+                        Direccion = "Av. Central #140, Bodega 3",
+                        Activo = true
+                    });
+                    await db.SaveChangesAsync();
+                }
+
+                if (!await db.CajaSesiones.AnyAsync())
+                {
+                    db.CajaSesiones.Add(new StockProWindows.Models.CajaSesion
+                    {
+                        FechaApertura = DateTime.Now,
+                        FondoInicial = 500m,
+                        Estado = "Abierta"
+                    });
+                    await db.SaveChangesAsync();
+                }
+
                 using (var cmd = conn.CreateCommand())
                 {
                     cmd.CommandText = "PRAGMA integrity_check;";
@@ -213,6 +349,10 @@ public partial class App : Application
             await mainVm.DashboardVM.CargarDatosAsync();
             await mainVm.InventarioVM.CargarProductosAsync();
             mainVm.PosVM.DetectarEscaneres();
+            await mainVm.PosVM.CargarVentasRegistradasAsync();
+            await mainVm.PosVM.CargarCajaAsync();
+            await mainVm.ComprasVM.CargarDatosAsync();
+            await mainVm.ConfiguracionVM.CargarAsync();
             mainVm.DispositivosVM.ActualizarInfoWifi();
             await mainVm.ReportesVM.CargarReportesAsync();
             mainVm.RespaldosVM.CargarEstado();
@@ -301,10 +441,12 @@ public partial class App : Application
 
         services.AddSingleton<DashboardViewModel>();
         services.AddSingleton<InventarioViewModel>();
+        services.AddSingleton<ComprasViewModel>();
         services.AddSingleton<PosViewModel>();
         services.AddSingleton<DispositivosViewModel>();
         services.AddSingleton<ReportesViewModel>();
         services.AddSingleton<RespaldosViewModel>();
+        services.AddSingleton<ConfiguracionViewModel>();
         services.AddSingleton<AyudaViewModel>();
         services.AddTransient<NuevoProductoModalViewModel>();
         services.AddTransient<VentaRapidaModalViewModel>();

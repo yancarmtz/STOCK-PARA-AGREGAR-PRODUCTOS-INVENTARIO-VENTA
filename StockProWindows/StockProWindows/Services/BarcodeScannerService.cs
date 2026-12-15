@@ -7,6 +7,7 @@ using System.Media;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading.Channels;
 using System.Windows;
 using Microsoft.Win32;
@@ -165,6 +166,45 @@ public class BarcodeScannerService : IBarcodeScannerService
         "ghia", "symcode", "inateck", "nadamoo", "alacrity", "wonenice", "yanzeo", "sunmi",
         "posiflex", "wasp", "cipherlab", "cino", "corescanner", "opos", "hid pos", "spp"
     ];
+
+    private static readonly HashSet<string> PnpClassesExcluidas = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Net", "NetService", "NetTrans", "NetClient", "System", "SoftwareComponent",
+        "AudioEndpoint", "MEDIA", "Display", "Battery", "DiskDrive", "Volume",
+        "Processor", "Printer", "PrintQueue", "Firmware", "Camera", "Monitor",
+        "SecurityDevices", "WSDPrintDevice", "USBDeviceHub"
+    };
+
+    private static readonly string[] PalabrasExcluidasSistema =
+    [
+        "wan miniport", "pppoe", "l2tp", "pptp", "sstp", "ikev2", "ras async",
+        "ndis", "tap-windows", "vpn", "ethernet", "wi-fi", "wifi", "wireless lan",
+        "collector", "telemetry", "telemetria", "diagnostic", "updater", "software protection",
+        "root hub", "realtek", "nvidia", "amd ", "radeon", "geforce", "intel(r) ",
+        "touchpad", "trackpad", "webcam", "microphone", "speaker", "headset"
+    ];
+
+    private static bool CoincidePalabraClaveEscaner(string? texto)
+    {
+        if (string.IsNullOrWhiteSpace(texto)) return false;
+        foreach (string kw in PalabrasClaveEscaner)
+        {
+            if (Regex.IsMatch(texto, $@"(?<![A-Za-z0-9]){Regex.Escape(kw)}(?![A-Za-z0-9])", RegexOptions.IgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool EsHardwareOServicioExcluido(params string?[] campos)
+    {
+        foreach (string? campo in campos)
+        {
+            if (string.IsNullOrWhiteSpace(campo)) continue;
+            if (PalabrasExcluidasSistema.Any(ex => campo.Contains(ex, StringComparison.OrdinalIgnoreCase)))
+                return true;
+        }
+        return false;
+    }
 
     public IReadOnlyList<EscanerDetectado> EscaneresDetectados { get; private set; } = [];
 
@@ -1034,13 +1074,16 @@ public class BarcodeScannerService : IBarcodeScannerService
                     !string.IsNullOrEmpty(sig) &&
                     w.DeviceId.Contains(sig, StringComparison.OrdinalIgnoreCase));
 
-                bool coincideDescriptor = wmiMatch is not null && (
-                    PalabrasClaveEscaner.Any(k =>
-                        wmiMatch.Name.Contains(k, StringComparison.OrdinalIgnoreCase) ||
-                        wmiMatch.Manufacturer.Contains(k, StringComparison.OrdinalIgnoreCase) ||
-                        wmiMatch.Description.Contains(k, StringComparison.OrdinalIgnoreCase)));
+                bool hardwareExcluido = wmiMatch is not null && (
+                    (!string.IsNullOrWhiteSpace(wmiMatch.PnpClass) && PnpClassesExcluidas.Contains(wmiMatch.PnpClass)) ||
+                    EsHardwareOServicioExcluido(wmiMatch.Name, wmiMatch.Description, wmiMatch.Service, wmiMatch.Manufacturer));
 
-                if (esHidPosBarcode || marca is not null || esBluetooth || esCalibrado || aprendidoMatch is not null || coincideDescriptor)
+                bool coincideDescriptor = !hardwareExcluido && wmiMatch is not null && (
+                    CoincidePalabraClaveEscaner(wmiMatch.Name) ||
+                    CoincidePalabraClaveEscaner(wmiMatch.Manufacturer) ||
+                    CoincidePalabraClaveEscaner(wmiMatch.Description));
+
+                if (!hardwareExcluido && (esHidPosBarcode || marca is not null || esBluetooth || esCalibrado || aprendidoMatch is not null || coincideDescriptor))
                 {
                     string nombreHardware = wmiMatch?.Name ?? string.Empty;
                     string nombre = esHidPosBarcode
@@ -1085,11 +1128,17 @@ public class BarcodeScannerService : IBarcodeScannerService
         {
             if (string.IsNullOrWhiteSpace(obj.Name)) continue;
 
-            bool coincidePalabra = PalabrasClaveEscaner.Any(k =>
-                obj.Name.Contains(k, StringComparison.OrdinalIgnoreCase) ||
-                obj.Service.Contains(k, StringComparison.OrdinalIgnoreCase) ||
-                obj.Manufacturer.Contains(k, StringComparison.OrdinalIgnoreCase) ||
-                obj.Description.Contains(k, StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrWhiteSpace(obj.PnpClass) && PnpClassesExcluidas.Contains(obj.PnpClass))
+                continue;
+
+            if (EsHardwareOServicioExcluido(obj.Name, obj.Service, obj.Manufacturer, obj.Description, obj.DeviceId))
+                continue;
+
+            bool coincidePalabra =
+                CoincidePalabraClaveEscaner(obj.Name) ||
+                CoincidePalabraClaveEscaner(obj.Service) ||
+                CoincidePalabraClaveEscaner(obj.Manufacturer) ||
+                CoincidePalabraClaveEscaner(obj.Description);
 
             bool esClasePosOImagen =
                 obj.PnpClass.Equals("POSBarcodeScanner", StringComparison.OrdinalIgnoreCase) ||
@@ -1136,9 +1185,10 @@ public class BarcodeScannerService : IBarcodeScannerService
                 string display = srv["DisplayName"]?.ToString() ?? "";
                 string state = srv["State"]?.ToString() ?? "";
 
-                if (PalabrasClaveEscaner.Any(k =>
-                    name.Contains(k, StringComparison.OrdinalIgnoreCase) ||
-                    display.Contains(k, StringComparison.OrdinalIgnoreCase)))
+                if (EsHardwareOServicioExcluido(name, display))
+                    continue;
+
+                if (CoincidePalabraClaveEscaner(name) || CoincidePalabraClaveEscaner(display))
                 {
                     lista.Add(new EscanerDetectado(
                         $"Software/Servicio: {display}",

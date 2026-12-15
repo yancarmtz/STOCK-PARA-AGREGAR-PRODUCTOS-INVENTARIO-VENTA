@@ -69,8 +69,11 @@ public partial class VentaRapidaModalViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EsPagoEfectivo))]
     [NotifyPropertyChangedFor(nameof(EsPagoTarjeta))]
+    [NotifyPropertyChangedFor(nameof(EsPagoNoEfectivo))]
     [NotifyPropertyChangedFor(nameof(BotonEfectivoAppearance))]
     [NotifyPropertyChangedFor(nameof(BotonTarjetaAppearance))]
+    [NotifyPropertyChangedFor(nameof(BotonTransferenciaAppearance))]
+    [NotifyPropertyChangedFor(nameof(BotonMixtoAppearance))]
     [NotifyPropertyChangedFor(nameof(TextoBotonCobrar))]
     [NotifyPropertyChangedFor(nameof(Cambio))]
     [NotifyPropertyChangedFor(nameof(FaltaPorCubrir))]
@@ -82,8 +85,12 @@ public partial class VentaRapidaModalViewModel : ObservableObject
 
     public bool EsPagoEfectivo => MetodoPago == "Efectivo";
     public bool EsPagoTarjeta => MetodoPago == "Tarjeta";
-    public ControlAppearance BotonEfectivoAppearance => EsPagoEfectivo ? ControlAppearance.Primary : ControlAppearance.Secondary;
-    public ControlAppearance BotonTarjetaAppearance => EsPagoTarjeta ? ControlAppearance.Primary : ControlAppearance.Secondary;
+    public bool EsPagoNoEfectivo => !EsPagoEfectivo;
+
+    public ControlAppearance BotonEfectivoAppearance => MetodoPago == "Efectivo" ? ControlAppearance.Primary : ControlAppearance.Secondary;
+    public ControlAppearance BotonTarjetaAppearance => MetodoPago == "Tarjeta" ? ControlAppearance.Primary : ControlAppearance.Secondary;
+    public ControlAppearance BotonTransferenciaAppearance => MetodoPago == "Transferencia" ? ControlAppearance.Primary : ControlAppearance.Secondary;
+    public ControlAppearance BotonMixtoAppearance => MetodoPago == "Pago Mixto" ? ControlAppearance.Primary : ControlAppearance.Secondary;
     public string TextoBotonCobrar => $"Cobrar en {MetodoPago}";
 
     [ObservableProperty]
@@ -93,7 +100,7 @@ public partial class VentaRapidaModalViewModel : ObservableObject
     public decimal GananciaEstimada => Cantidad * (Producto.PrecioVenta - Producto.PrecioCosto);
     public int StockRestante => Math.Max(0, Producto.StockActual - Cantidad);
     public bool StockRestanteBajo => StockRestante <= Producto.StockMinimo;
-    public decimal Cambio => EsPagoTarjeta ? 0m : (PagoRecibido > Subtotal ? PagoRecibido - Subtotal : 0m);
+    public decimal Cambio => EsPagoNoEfectivo ? 0m : (PagoRecibido > Subtotal ? PagoRecibido - Subtotal : 0m);
     public decimal FaltaPorCubrir =>
         EsPagoEfectivo && !string.IsNullOrWhiteSpace(PagoRecibidoTexto) && PagoRecibido < Subtotal
             ? Subtotal - PagoRecibido
@@ -105,7 +112,7 @@ public partial class VentaRapidaModalViewModel : ObservableObject
     {
         get
         {
-            if (EsPagoTarjeta) return "Importe exacto con tarjeta";
+            if (EsPagoNoEfectivo) return $"Importe exacto ({MetodoPago})";
             if (string.IsNullOrWhiteSpace(PagoRecibidoTexto))
                 return "Ingresa con cuánto paga el cliente";
             if (EfectivoInsuficiente)
@@ -143,13 +150,16 @@ public partial class VentaRapidaModalViewModel : ObservableObject
     [RelayCommand]
     public void SeleccionarMetodoPago(string metodo)
     {
-        MetodoPago = string.Equals(metodo, "Tarjeta", StringComparison.OrdinalIgnoreCase)
-            ? "Tarjeta"
-            : "Efectivo";
-        if (EsPagoTarjeta)
+        MetodoPago = PosViewModel.NormalizarMetodoPago(metodo);
+        if (EsPagoNoEfectivo)
         {
             PagoRecibido = Subtotal;
             PagoRecibidoTexto = Subtotal.ToString("0.00", CultureInfo.InvariantCulture);
+        }
+        else if (PagoRecibidoTexto == Subtotal.ToString("0.00", CultureInfo.InvariantCulture))
+        {
+            PagoRecibido = 0m;
+            PagoRecibidoTexto = string.Empty;
         }
         MensajeError = string.Empty;
     }
@@ -214,7 +224,7 @@ public partial class VentaRapidaModalViewModel : ObservableObject
         }
         MensajeError = string.Empty;
         Cantidad = nueva;
-        if (EsPagoTarjeta)
+        if (EsPagoNoEfectivo)
             PagoRecibidoTexto = Subtotal.ToString("0.00", CultureInfo.InvariantCulture);
     }
 
@@ -224,7 +234,7 @@ public partial class VentaRapidaModalViewModel : ObservableObject
         if (Cantidad <= 1) return;
         MensajeError = string.Empty;
         Cantidad -= 1;
-        if (EsPagoTarjeta)
+        if (EsPagoNoEfectivo)
             PagoRecibidoTexto = Subtotal.ToString("0.00", CultureInfo.InvariantCulture);
     }
 
@@ -253,8 +263,8 @@ public partial class VentaRapidaModalViewModel : ObservableObject
         int maxId = await _db.MovimientosVenta.Select(m => (int?)m.Id).MaxAsync() ?? 0;
         string folio = $"V-{maxId + 1:D5}";
         bool hayEfectivoCapturado = !string.IsNullOrWhiteSpace(PagoRecibidoTexto);
-        decimal recibido = EsPagoTarjeta ? Subtotal : (hayEfectivoCapturado ? PagoRecibido : Subtotal);
-        decimal cambio = EsPagoTarjeta ? 0m : Math.Max(0m, recibido - Subtotal);
+        decimal recibido = EsPagoNoEfectivo ? Subtotal : (hayEfectivoCapturado ? PagoRecibido : Subtotal);
+        decimal cambio = EsPagoNoEfectivo ? 0m : Math.Max(0m, recibido - Subtotal);
         PagoRecibido = recibido;
 
         prodDb.StockActual -= Cantidad;

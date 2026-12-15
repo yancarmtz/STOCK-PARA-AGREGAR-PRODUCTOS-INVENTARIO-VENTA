@@ -139,6 +139,47 @@ test('A. Auditoría estructural Windows WPF: minimizar, maximizar, cerrar (X), D
     'utf8'
   );
   assert.match(mobileWifiCs, /string\?\s+rutaRelativa\s*=\s*null;/);
+
+  // 10. Paridad de navegación, DI, DataTemplates, 4 métodos de pago, filtros de escáner y tablas SQLite
+  const appCs = fs.readFileSync(path.join(WPF_APP_DIR, 'App.xaml.cs'), 'utf8');
+  for (const dtMatch of mainXaml.matchAll(/DataType="\{x:Type\s+vm:([A-Za-z0-9_]+)\}"/g)) {
+    assert.match(appCs, new RegExp(`AddSingleton<${dtMatch[1]}>\\(\\)`));
+  }
+
+  const mainVmCs = fs.readFileSync(path.join(WPF_APP_DIR, 'ViewModels', 'MainViewModel.cs'), 'utf8');
+  assert.match(mainVmCs, /case\s+"Compras":\s*[\r\n]+\s*VistaActual\s*=\s*ComprasVM;/);
+  assert.match(mainVmCs, /case\s+"Configuracion":\s*[\r\n]+\s*VistaActual\s*=\s*ConfiguracionVM;/);
+
+  assert.match(scannerServiceCs, /PnpClassesExcluidas/);
+  assert.match(scannerServiceCs, /"Net"/);
+  assert.match(scannerServiceCs, /"collector"/);
+  assert.match(scannerServiceCs, /"wan miniport"/);
+  assert.match(scannerServiceCs, /CoincidePalabraClaveEscaner/);
+
+  const posViewXaml = fs.readFileSync(path.join(WPF_APP_DIR, 'Views', 'PosView.xaml'), 'utf8');
+  const ventaRapidaXaml = fs.readFileSync(path.join(WPF_APP_DIR, 'Views', 'VentaRapidaWindow.xaml'), 'utf8');
+  const ventaRapidaVmCs = fs.readFileSync(path.join(WPF_APP_DIR, 'ViewModels', 'VentaRapidaModalViewModel.cs'), 'utf8');
+  const excelServiceCs = fs.readFileSync(path.join(WPF_APP_DIR, 'Services', 'ExcelExportService.cs'), 'utf8');
+
+  for (const fileText of [posViewXaml, posVmCs, ventaRapidaXaml, ventaRapidaVmCs, excelServiceCs]) {
+    for (const metodo of ['Efectivo', 'Tarjeta', 'Transferencia', 'Pago Mixto']) {
+      assert.ok(fileText.includes(metodo), `Falta método de pago '${metodo}' en archivo Windows`);
+    }
+  }
+
+  for (const tabla of [
+    'Proveedores',
+    'Compras',
+    'CompraItems',
+    'MovimientosStock',
+    'InventariosFisicos',
+    'CajaSesiones',
+    'GastosCaja',
+    'ConfiguracionNegocio',
+    'Usuarios',
+  ]) {
+    assert.match(appCs, new RegExp(`CREATE TABLE IF NOT EXISTS\\s+"+${tabla}"+`));
+  }
 });
 
 test('B. Alta de productos, código interno EAN-13, prevención de duplicados, edición y eliminación en cascada', () => {

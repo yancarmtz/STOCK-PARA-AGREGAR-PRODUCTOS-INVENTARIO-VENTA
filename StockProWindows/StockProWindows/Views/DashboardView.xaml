@@ -128,6 +128,26 @@
                                            VerticalAlignment="Center" />
                             </DockPanel>
 
+                            <Border Grid.Row="1"
+                                    Background="#F8FAFC"
+                                    BorderBrush="#CBD5E1"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="24"
+                                    Margin="8,16"
+                                    VerticalAlignment="Top"
+                                    Visibility="{Binding CatalogoVacio, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="Tu base de datos local SQLite aún no tiene productos registrados" FontSize="15" FontWeight="Bold" Foreground="#0F172A" HorizontalAlignment="Center" />
+                                    <TextBlock Text="Puedes registrar tus propios artículos en 'Productos e inventario', subir un archivo en 'Reportes' (.xlsx), o cargar un catálogo de demostración."
+                                               FontSize="12" Foreground="#64748B" Margin="0,4,0,14" TextWrapping="Wrap" TextAlignment="Center" />
+                                    <ui:Button Content="Cargar catálogo de ejemplo (8 productos)"
+                                               Appearance="Primary"
+                                               HorizontalAlignment="Center"
+                                               Command="{Binding CargarCatalogoEjemploCommand}" />
+                                </StackPanel>
+                            </Border>
+
                             <DataGrid Grid.Row="1"
                                       ItemsSource="{Binding ProductosFiltrados}"
                                       AutoGenerateColumns="False"
@@ -187,8 +207,8 @@
                                     </DataGridTemplateColumn>
                                     <DataGridTextColumn Header="Código de Barras" Binding="{Binding CodigoBarras}" Width="145" FontFamily="Consolas" />
                                     <DataGridTextColumn Header="Nombre del Producto" Binding="{Binding Nombre}" Width="*" FontWeight="SemiBold" />
-                                    <DataGridTextColumn Header="Categoría" Binding="{Binding Categoria}" Width="140" />
-                                    <DataGridTextColumn Header="Precio Venta (MXN)" Binding="{Binding PrecioVenta, StringFormat='{}{0:C2} MXN'}" Width="125" />
+                                    <DataGridTextColumn Header="Categoría" Binding="{Binding Categoria}" Width="145" />
+                                    <DataGridTextColumn Header="Precio Venta (MXN)" Binding="{Binding PrecioVenta, StringFormat='{}{0:C2} MXN'}" Width="155" />
                                     <DataGridTemplateColumn Header="Disponible" Width="120">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
@@ -223,8 +243,8 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="Límites (Mín / Máx)" Binding="{Binding LimitesTexto}" Width="130" />
-                                    <DataGridTextColumn Header="Vendidos" Binding="{Binding VendidosTotales}" Width="80" />
+                                    <DataGridTextColumn Header="Límites (Mín / Máx)" Binding="{Binding LimitesTexto}" Width="140" />
+                                    <DataGridTextColumn Header="Vendidos" Binding="{Binding VendidosTotales}" Width="90" />
                                 </DataGrid.Columns>
                             </DataGrid>
                         </Grid>

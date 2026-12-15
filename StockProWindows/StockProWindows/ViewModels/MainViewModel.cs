@@ -27,10 +27,12 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(PosAppearance))]
     [NotifyPropertyChangedFor(nameof(DispositivosAppearance))]
     [NotifyPropertyChangedFor(nameof(RespaldosAppearance))]
+    [NotifyPropertyChangedFor(nameof(ConfiguracionAppearance))]
     [NotifyPropertyChangedFor(nameof(AyudaAppearance))]
     [NotifyPropertyChangedFor(nameof(EsSeccionAdministracion))]
     [NotifyPropertyChangedFor(nameof(SubRespaldosAppearance))]
     [NotifyPropertyChangedFor(nameof(SubDispositivosAppearance))]
+    [NotifyPropertyChangedFor(nameof(SubConfiguracionAppearance))]
     [NotifyPropertyChangedFor(nameof(SubAyudaAppearance))]
     private string seccionActiva = "Inicio";
 
@@ -39,14 +41,16 @@ public partial class MainViewModel : ObservableObject
     public ControlAppearance InventarioAppearance => SeccionActiva == "Inventario" ? ControlAppearance.Primary : ControlAppearance.Transparent;
     public ControlAppearance ComprasAppearance => SeccionActiva == "Compras" ? ControlAppearance.Primary : ControlAppearance.Transparent;
     public ControlAppearance ReportesAppearance => SeccionActiva == "Reportes" ? ControlAppearance.Primary : ControlAppearance.Transparent;
-    public bool EsSeccionAdministracion => SeccionActiva is "Administracion" or "Dispositivos" or "Respaldos" or "Ayuda";
+    public bool EsSeccionAdministracion => SeccionActiva is "Administracion" or "Dispositivos" or "Respaldos" or "Configuracion" or "Ayuda";
     public ControlAppearance AdministracionAppearance => EsSeccionAdministracion ? ControlAppearance.Primary : ControlAppearance.Transparent;
     public ControlAppearance SubRespaldosAppearance => (SeccionActiva is "Administracion" or "Respaldos") ? ControlAppearance.Primary : ControlAppearance.Secondary;
     public ControlAppearance SubDispositivosAppearance => SeccionActiva == "Dispositivos" ? ControlAppearance.Primary : ControlAppearance.Secondary;
+    public ControlAppearance SubConfiguracionAppearance => SeccionActiva == "Configuracion" ? ControlAppearance.Primary : ControlAppearance.Secondary;
     public ControlAppearance SubAyudaAppearance => SeccionActiva == "Ayuda" ? ControlAppearance.Primary : ControlAppearance.Secondary;
     public ControlAppearance PosAppearance => VentasAppearance;
     public ControlAppearance DispositivosAppearance => AdministracionAppearance;
     public ControlAppearance RespaldosAppearance => AdministracionAppearance;
+    public ControlAppearance ConfiguracionAppearance => AdministracionAppearance;
     public ControlAppearance AyudaAppearance => AdministracionAppearance;
 
     private static readonly CultureInfo MxCulture = new("es-MX");
@@ -61,29 +65,35 @@ public partial class MainViewModel : ObservableObject
 
     public DashboardViewModel DashboardVM { get; }
     public InventarioViewModel InventarioVM { get; }
+    public ComprasViewModel ComprasVM { get; }
     public PosViewModel PosVM { get; }
     public DispositivosViewModel DispositivosVM { get; }
     public ReportesViewModel ReportesVM { get; }
     public RespaldosViewModel RespaldosVM { get; }
+    public ConfiguracionViewModel ConfiguracionVM { get; }
     public AyudaViewModel AyudaVM { get; }
 
     public MainViewModel(
         DashboardViewModel dashboardVM,
         InventarioViewModel inventarioVM,
+        ComprasViewModel comprasVM,
         PosViewModel posVM,
         DispositivosViewModel dispositivosVM,
         ReportesViewModel reportesVM,
         RespaldosViewModel respaldosVM,
+        ConfiguracionViewModel configuracionVM,
         AyudaViewModel ayudaVM,
         IBarcodeScannerService scannerService,
         IBluetoothPhotoWatcherService bluetoothPhotoWatcher)
     {
         DashboardVM = dashboardVM;
         InventarioVM = inventarioVM;
+        ComprasVM = comprasVM;
         PosVM = posVM;
         DispositivosVM = dispositivosVM;
         ReportesVM = reportesVM;
         RespaldosVM = respaldosVM;
+        ConfiguracionVM = configuracionVM;
         AyudaVM = ayudaVM;
         _scannerService = scannerService;
         _bluetoothPhotoWatcher = bluetoothPhotoWatcher;
@@ -94,6 +104,26 @@ public partial class MainViewModel : ObservableObject
             SeccionActiva = "Inventario";
             VistaActual = InventarioVM;
             await InventarioVM.MostrarProductoDesdeInicioAsync(prod);
+        };
+        DashboardVM.CatalogoEjemploCargado += async () =>
+        {
+            await InventarioVM.CargarProductosAsync();
+            await ReportesVM.CargarReportesAsync();
+            await ComprasVM.CargarDatosAsync();
+        };
+
+        InventarioVM.InventarioActualizado += async () =>
+        {
+            await DashboardVM.CargarDatosAsync();
+            await ReportesVM.CargarReportesAsync();
+            await ComprasVM.CargarDatosAsync();
+        };
+
+        ComprasVM.CompraRegistrada += async () =>
+        {
+            await DashboardVM.CargarDatosAsync();
+            await InventarioVM.CargarProductosAsync();
+            await ReportesVM.CargarReportesAsync();
         };
 
         _scannerService.LecturaUniversalRecibida += async lectura =>
@@ -115,6 +145,7 @@ public partial class MainViewModel : ObservableObject
         {
             await DashboardVM.CargarDatosAsync();
             await InventarioVM.CargarProductosAsync();
+            await ReportesVM.CargarReportesAsync();
         };
 
         ReportesVM.InventarioActualizadoDesdeExcel += async () =>
@@ -122,6 +153,7 @@ public partial class MainViewModel : ObservableObject
             await DashboardVM.CargarDatosAsync();
             await InventarioVM.CargarProductosAsync();
             await PosVM.CargarVentasRegistradasAsync();
+            await ComprasVM.CargarDatosAsync();
         };
 
         RespaldosVM.RespaldoRestaurado += async () =>
@@ -129,7 +161,10 @@ public partial class MainViewModel : ObservableObject
             await DashboardVM.CargarDatosAsync();
             await InventarioVM.CargarProductosAsync();
             await PosVM.CargarVentasRegistradasAsync();
+            await PosVM.CargarCajaAsync();
+            await ComprasVM.CargarDatosAsync();
             await ReportesVM.CargarReportesAsync();
+            await ConfiguracionVM.CargarAsync();
         };
 
         vistaActual = DashboardVM;
@@ -200,20 +235,24 @@ public partial class MainViewModel : ObservableObject
                 VistaActual = PosVM;
                 PosVM.DetectarEscaneres();
                 await PosVM.CargarVentasRegistradasAsync();
+                await PosVM.CargarCajaAsync();
                 break;
             case "Inventario":
                 VistaActual = InventarioVM;
                 await InventarioVM.CargarProductosAsync();
+                await InventarioVM.CargarKardexAsync();
+                await InventarioVM.CargarInventarioFisicoAsync();
                 break;
             case "Compras":
-                VistaActual = InventarioVM;
-                await InventarioVM.CargarProductosAsync();
+                VistaActual = ComprasVM;
+                await ComprasVM.CargarDatosAsync();
                 break;
             case "Reportes":
                 VistaActual = ReportesVM;
                 await ReportesVM.CargarReportesAsync();
                 break;
             case "Administracion":
+            case "Respaldos":
                 VistaActual = RespaldosVM;
                 RespaldosVM.CargarEstado();
                 break;
@@ -221,9 +260,9 @@ public partial class MainViewModel : ObservableObject
                 VistaActual = DispositivosVM;
                 DispositivosVM.Refrescar();
                 break;
-            case "Respaldos":
-                VistaActual = RespaldosVM;
-                RespaldosVM.CargarEstado();
+            case "Configuracion":
+                VistaActual = ConfiguracionVM;
+                await ConfiguracionVM.CargarAsync();
                 break;
             case "Ayuda":
                 VistaActual = AyudaVM;

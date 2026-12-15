@@ -7,8 +7,31 @@ using Microsoft.Win32;
 using StockProWindows.Data;
 using StockProWindows.Models;
 using StockProWindows.Services;
+using Wpf.Ui.Controls;
 
 namespace StockProWindows.ViewModels;
+
+public partial class InventarioFisicoFilaViewModel : ObservableObject
+{
+    public int ProductoId { get; init; }
+    public string CodigoBarras { get; init; } = string.Empty;
+    public string Nombre { get; init; } = string.Empty;
+    public string Categoria { get; init; } = string.Empty;
+    public int StockSistema { get; init; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Diferencia))]
+    [NotifyPropertyChangedFor(nameof(DiferenciaTexto))]
+    private int conteoFisico;
+
+    public int Diferencia => ConteoFisico - StockSistema;
+
+    public string DiferenciaTexto => Diferencia > 0
+        ? $"+{Diferencia} (Sobrante)"
+        : Diferencia < 0
+            ? $"{Diferencia} (Faltante)"
+            : "0 (Exacto)";
+}
 
 public partial class InventarioViewModel : ObservableObject
 {
@@ -16,6 +39,75 @@ public partial class InventarioViewModel : ObservableObject
     private readonly IBarcodeLookupService _lookupService;
     private readonly IBarcodeScannerService _scannerService;
     private readonly IBluetoothPhotoWatcherService _bluetoothPhotoWatcher;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EsSubTabCatalogo))]
+    [NotifyPropertyChangedFor(nameof(EsSubTabMovimientos))]
+    [NotifyPropertyChangedFor(nameof(EsSubTabFisico))]
+    [NotifyPropertyChangedFor(nameof(TabCatalogoAppearance))]
+    [NotifyPropertyChangedFor(nameof(TabMovimientosAppearance))]
+    [NotifyPropertyChangedFor(nameof(TabFisicoAppearance))]
+    private string subTabActiva = "Catalogo";
+
+    public bool EsSubTabCatalogo => SubTabActiva == "Catalogo";
+    public bool EsSubTabMovimientos => SubTabActiva == "Movimientos";
+    public bool EsSubTabFisico => SubTabActiva == "Fisico";
+    public ControlAppearance TabCatalogoAppearance => EsSubTabCatalogo ? ControlAppearance.Primary : ControlAppearance.Secondary;
+    public ControlAppearance TabMovimientosAppearance => EsSubTabMovimientos ? ControlAppearance.Primary : ControlAppearance.Secondary;
+    public ControlAppearance TabFisicoAppearance => EsSubTabFisico ? ControlAppearance.Primary : ControlAppearance.Secondary;
+
+    // Kardex / Movimientos de Stock
+    public IReadOnlyList<string> TiposMovimiento { get; } = ["Entrada", "Salida", "Ajuste", "Devolucion", "Traspaso"];
+
+    [ObservableProperty]
+    private Producto? kardexProductoSeleccionado;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EsKardexTraspaso))]
+    private string kardexTipo = "Ajuste";
+
+    public bool EsKardexTraspaso => KardexTipo == "Traspaso";
+
+    [ObservableProperty]
+    private int kardexCantidad = 1;
+
+    [ObservableProperty]
+    private string kardexMotivo = string.Empty;
+
+    [ObservableProperty]
+    private string kardexAlmacenOrigen = "Almacén Principal";
+
+    [ObservableProperty]
+    private string kardexAlmacenDestino = "Tienda Sucursal";
+
+    [ObservableProperty]
+    private string mensajeKardex = string.Empty;
+
+    [ObservableProperty]
+    private bool esErrorKardex;
+
+    public ObservableCollection<MovimientoStock> MovimientosKardex { get; } = [];
+    public ObservableCollection<Producto> ProductosSelector { get; } = [];
+
+    // Inventario Físico
+    private List<InventarioFisicoFilaViewModel> _todasFilasFisicas = [];
+
+    [ObservableProperty]
+    private string responsableConteo = "Encargado de Inventarios";
+
+    [ObservableProperty]
+    private string filtroFisico = string.Empty;
+
+    partial void OnFiltroFisicoChanged(string value) => FiltrarInventarioFisico();
+
+    [ObservableProperty]
+    private string mensajeFisico = string.Empty;
+
+    [ObservableProperty]
+    private bool esErrorFisico;
+
+    public ObservableCollection<InventarioFisicoFilaViewModel> FilasInventarioFisico { get; } = [];
+    public ObservableCollection<InventarioFisicoSesion> SesionesInventarioFisico { get; } = [];
 
     [ObservableProperty]
     private int productoIdEditando;
@@ -71,6 +163,7 @@ public partial class InventarioViewModel : ObservableObject
 
     public event Action<Producto>? ProductoResaltadoSolicitado;
     public event Action? EdicionSolicitada;
+    public event Func<Task>? InventarioActualizado;
 
     public InventarioViewModel(
         AppDbContext db,
@@ -95,6 +188,236 @@ public partial class InventarioViewModel : ObservableObject
             else
                 dispatcher.BeginInvoke(Apply);
         };
+    }
+
+    [RelayCommand]
+    public async Task CambiarSubTabAsync(string tab)
+    {
+        SubTabActiva = tab switch
+        {
+            "Movimientos" => "Movimientos",
+            "Fisico" => "Fisico",
+            _ => "Catalogo"
+        };
+
+        await CargarProductosAsync();
+        if (SubTabActiva == "Movimientos")
+            await CargarKardexAsync();
+        else if (SubTabActiva == "Fisico")
+            await CargarInventarioFisicoAsync();
+    }
+
+    public async Task CargarKardexAsync()
+    {
+        try
+        {
+            var list = await _db.MovimientosStock
+                .OrderByDescending(m => m.FechaHora)
+                .ThenByDescending(m => m.Id)
+                .AsNoTracking()
+                .Take(200)
+                .ToListAsync();
+
+            MovimientosKardex.Clear();
+            foreach (var item in list)
+                MovimientosKardex.Add(item);
+        }
+        catch
+        {
+            // Tabla pendiente de inicialización
+        }
+    }
+
+    public async Task CargarInventarioFisicoAsync()
+    {
+        _todasFilasFisicas = _todosLosProductos.Select(p => new InventarioFisicoFilaViewModel
+        {
+            ProductoId = p.Id,
+            CodigoBarras = p.CodigoBarras,
+            Nombre = p.Nombre,
+            Categoria = p.Categoria,
+            StockSistema = p.StockActual,
+            ConteoFisico = p.StockActual
+        }).ToList();
+
+        FiltrarInventarioFisico();
+
+        try
+        {
+            var sesiones = await _db.InventariosFisicos
+                .OrderByDescending(s => s.FechaHora)
+                .ThenByDescending(s => s.Id)
+                .AsNoTracking()
+                .Take(30)
+                .ToListAsync();
+
+            SesionesInventarioFisico.Clear();
+            foreach (var s in sesiones)
+                SesionesInventarioFisico.Add(s);
+        }
+        catch
+        {
+            // Tabla pendiente de inicialización
+        }
+    }
+
+    private void FiltrarInventarioFisico()
+    {
+        IEnumerable<InventarioFisicoFilaViewModel> q = _todasFilasFisicas;
+        if (!string.IsNullOrWhiteSpace(FiltroFisico))
+        {
+            string term = FiltroFisico.Trim();
+            q = q.Where(f =>
+                f.Nombre.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                f.CodigoBarras.Contains(term, StringComparison.OrdinalIgnoreCase));
+        }
+
+        FilasInventarioFisico.Clear();
+        foreach (var f in q)
+            FilasInventarioFisico.Add(f);
+    }
+
+    [RelayCommand]
+    public async Task RegistrarMovimientoStockAsync()
+    {
+        if (KardexProductoSeleccionado is null)
+        {
+            MensajeKardex = "Selecciona un producto primero.";
+            EsErrorKardex = true;
+            return;
+        }
+
+        if (KardexCantidad <= 0)
+        {
+            MensajeKardex = "La cantidad debe ser mayor a cero.";
+            EsErrorKardex = true;
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(KardexMotivo))
+        {
+            MensajeKardex = "El motivo del movimiento es obligatorio.";
+            EsErrorKardex = true;
+            return;
+        }
+
+        var prodDb = await _db.Productos.FirstOrDefaultAsync(p => p.Id == KardexProductoSeleccionado.Id);
+        if (prodDb is null)
+        {
+            MensajeKardex = "El producto seleccionado no existe en la base de datos.";
+            EsErrorKardex = true;
+            return;
+        }
+
+        if (KardexTipo == "Salida" && prodDb.StockActual < KardexCantidad)
+        {
+            MensajeKardex = $"Stock insuficiente para '{prodDb.Nombre}' (Disponible: {prodDb.StockActual}).";
+            EsErrorKardex = true;
+            return;
+        }
+
+        int anterior = prodDb.StockActual;
+        switch (KardexTipo)
+        {
+            case "Entrada":
+            case "Devolucion":
+                prodDb.StockActual += KardexCantidad;
+                break;
+            case "Salida":
+                prodDb.StockActual = Math.Max(0, prodDb.StockActual - KardexCantidad);
+                break;
+            case "Ajuste":
+                prodDb.StockActual = KardexCantidad;
+                break;
+            case "Traspaso":
+                // Registro de traspaso entre almacenes manteniendo auditoría
+                break;
+        }
+
+        _db.MovimientosStock.Add(new MovimientoStock
+        {
+            ProductoId = prodDb.Id,
+            ProductoNombre = prodDb.Nombre,
+            FechaHora = DateTime.Now,
+            Tipo = KardexTipo,
+            Cantidad = KardexCantidad,
+            Motivo = KardexMotivo.Trim(),
+            AlmacenOrigen = EsKardexTraspaso ? KardexAlmacenOrigen.Trim() : string.Empty,
+            AlmacenDestino = EsKardexTraspaso ? KardexAlmacenDestino.Trim() : string.Empty,
+            Usuario = "Administrador"
+        });
+
+        await _db.SaveChangesAsync();
+        KardexMotivo = string.Empty;
+        KardexCantidad = 1;
+        MensajeKardex = $"Movimiento '{KardexTipo}' aplicado a '{prodDb.Nombre}' ({anterior} → {prodDb.StockActual} uds.).";
+        EsErrorKardex = false;
+
+        await CargarProductosAsync();
+        await CargarKardexAsync();
+        if (InventarioActualizado is not null)
+            await InventarioActualizado.Invoke();
+    }
+
+    [RelayCommand]
+    public async Task AplicarAjustesInventarioFisicoAsync()
+    {
+        if (_todasFilasFisicas.Count == 0)
+        {
+            MensajeFisico = "No hay productos en el catálogo para auditar.";
+            EsErrorFisico = true;
+            return;
+        }
+
+        int ajustes = 0;
+        string resp = string.IsNullOrWhiteSpace(ResponsableConteo) ? "Encargado" : ResponsableConteo.Trim();
+
+        foreach (var fila in _todasFilasFisicas)
+        {
+            int fisico = Math.Max(0, fila.ConteoFisico);
+            if (fisico != fila.StockSistema)
+            {
+                var prodDb = await _db.Productos.FirstOrDefaultAsync(p => p.Id == fila.ProductoId);
+                if (prodDb is null) continue;
+
+                int diff = fisico - prodDb.StockActual;
+                prodDb.StockActual = fisico;
+
+                _db.MovimientosStock.Add(new MovimientoStock
+                {
+                    ProductoId = prodDb.Id,
+                    ProductoNombre = prodDb.Nombre,
+                    FechaHora = DateTime.Now,
+                    Tipo = "Ajuste",
+                    Cantidad = fisico,
+                    Motivo = $"Inventario físico ({(diff >= 0 ? "+" : "")}{diff} uds.)",
+                    Usuario = resp
+                });
+                ajustes++;
+            }
+        }
+
+        _db.InventariosFisicos.Add(new InventarioFisicoSesion
+        {
+            FechaHora = DateTime.Now,
+            Responsable = resp,
+            Estado = "Aplicada",
+            TotalProductosAuditados = _todasFilasFisicas.Count,
+            TotalAjustesAplicados = ajustes
+        });
+
+        await _db.SaveChangesAsync();
+
+        MensajeFisico = ajustes > 0
+            ? $"Inventario físico aplicado: {ajustes} ajuste(s) guardados en SQLite y Kardex."
+            : "Inventario físico guardado sin diferencias contra el sistema.";
+        EsErrorFisico = false;
+
+        await CargarProductosAsync();
+        await CargarInventarioFisicoAsync();
+        await CargarKardexAsync();
+        if (InventarioActualizado is not null)
+            await InventarioActualizado.Invoke();
     }
 
     public bool EsTerminadorValido(bool esEnter, bool esTab) =>
@@ -163,6 +486,16 @@ public partial class InventarioViewModel : ObservableObject
         _todosLosProductos = (await _db.Productos.AsNoTracking().ToListAsync())
             .OrderBy(p => p.Nombre, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
+
+        int? prevKardexId = KardexProductoSeleccionado?.Id;
+        ProductosSelector.Clear();
+        foreach (var p in _todosLosProductos)
+            ProductosSelector.Add(p);
+
+        KardexProductoSeleccionado = prevKardexId.HasValue
+            ? ProductosSelector.FirstOrDefault(p => p.Id == prevKardexId.Value) ?? ProductosSelector.FirstOrDefault()
+            : ProductosSelector.FirstOrDefault();
+
         FiltrarProductos();
     }
 
@@ -186,6 +519,7 @@ public partial class InventarioViewModel : ObservableObject
 
     public async Task MostrarProductoDesdeInicioAsync(Producto prod)
     {
+        SubTabActiva = "Catalogo";
         await CargarProductosAsync();
         LimpiarCamposInterno();
 
@@ -469,6 +803,8 @@ public partial class InventarioViewModel : ObservableObject
         EsErrorEstado = false;
         LimpiarCamposInterno();
         await CargarProductosAsync();
+        if (InventarioActualizado is not null)
+            await InventarioActualizado.Invoke();
     }
 
     [RelayCommand]
@@ -476,6 +812,7 @@ public partial class InventarioViewModel : ObservableObject
     {
         if (producto is null) return;
 
+        SubTabActiva = "Catalogo";
         ProductoResaltadoId = 0;
         MostrarBadgeDuplicado = false;
         ProductoIdEditando = producto.Id;
@@ -517,6 +854,8 @@ public partial class InventarioViewModel : ObservableObject
             await CargarProductosAsync();
             MensajeEstado = "Producto eliminado.";
             EsErrorEstado = false;
+            if (InventarioActualizado is not null)
+                await InventarioActualizado.Invoke();
         }
     }
 
