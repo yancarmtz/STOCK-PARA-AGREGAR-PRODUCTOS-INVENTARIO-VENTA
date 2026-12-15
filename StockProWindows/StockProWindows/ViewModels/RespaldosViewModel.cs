@@ -240,17 +240,17 @@ public partial class RespaldosViewModel : ObservableObject
                   $"• Ventas registradas: {check.Manifest.SaleCount}\n" +
                   $"• Versión del respaldo: {check.Manifest.AppVersion}";
 
-            var confirm = MessageBox.Show(
+            var confirm = System.Windows.MessageBox.Show(
                 $"¿Confirmas que deseas restaurar el respaldo '{displayName}'?\n\n" +
                 $"{detalleContenido}\n\n" +
                 "ADVERTENCIA: La base de datos e imágenes actuales se reemplazarán con este respaldo.\n" +
                 "Para tu seguridad, primero se guardará una copia automática (PreRestauracion) del estado actual.",
                 "Confirmar restauración de datos — StockPro Windows",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning,
-                MessageBoxResult.No);
+                System.Windows.MessageBoxButton.YesNo,
+                System.Windows.MessageBoxImage.Warning,
+                System.Windows.MessageBoxResult.No);
 
-            if (confirm != MessageBoxResult.Yes)
+            if (confirm != System.Windows.MessageBoxResult.Yes)
             {
                 EsError = false;
                 MensajeEstado = "Restauración cancelada por el usuario. Tus datos actuales no fueron modificados.";

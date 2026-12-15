@@ -147,6 +147,7 @@ public class BarcodeScannerService : IBarcodeScannerService
         ["1504"] = "Bixolon / POS",
         ["04B8"] = "Epson POS",
         ["0AA7"] = "Wasp Barcode",
+        ["2017"] = "Inateck Barcode Scanner",
         ["0483"] = "STMicroelectronics (Escáner OEM / Virtual COM)",
         ["04D9"] = "Holtek HID (Escáner Genérico / OEM)",
         ["27DD"] = "Escáner OEM / Netum / Tera",
@@ -164,7 +165,11 @@ public class BarcodeScannerService : IBarcodeScannerService
         "motorola", "datalogic", "newland", "opticon", "intermec", "unitech", "metrologic",
         "eyoyo", "netum", "munbyn", "tera", "steren", "epcom", "ec line", "ecline", "3nstar",
         "ghia", "symcode", "inateck", "nadamoo", "alacrity", "wonenice", "yanzeo", "sunmi",
-        "posiflex", "wasp", "cipherlab", "cino", "corescanner", "opos", "hid pos", "spp"
+        "posiflex", "wasp", "cipherlab", "cino", "corescanner", "opos", "hid pos", "spp",
+        "socket mobile", "socketscan", "ring scanner", "handheld scanner", "laser scanner",
+        "2d scanner", "1d scanner", "qr scanner", "code reader", "imager", "ccd scanner",
+        "ds2278", "ds2208", "cs6080", "li4278", "voyager", "xenon", "granit", "hyperion",
+        "bcst", "c750", "e800", "hw0002", "hw0005", "ct10x", "ct20", "taohorse"
     ];
 
     private static readonly HashSet<string> PnpClassesExcluidas = new(StringComparer.OrdinalIgnoreCase)
@@ -640,13 +645,21 @@ public class BarcodeScannerService : IBarcodeScannerService
                 DesconectarPuertoCom();
                 dev.Estado = EstadoDispositivoEscaneo.Desconectado;
                 _dispositivosBloqueados[dev.Id] = true;
-                EstadoCambiado?.Invoke($"Puerto {dev.PuertoOId} desconectado.");
+                EstadoCambiado?.Invoke($"Escáner / Puerto '{dev.Nombre}' ({dev.PuertoOId}) desconectado. Puedes volver a conectarlo en cualquier momento.");
             }
             else
             {
                 _dispositivosBloqueados.TryRemove(dev.Id, out _);
                 bool ok = ConectarPuertoCom(dev.PuertoOId);
                 dev.Estado = ok ? EstadoDispositivoEscaneo.Conectado : EstadoDispositivoEscaneo.Desconectado;
+                if (ok)
+                {
+                    EstadoCambiado?.Invoke($"Escáner conectado exitosamente: '{dev.Nombre}' ({dev.PuertoOId}).");
+                }
+                else
+                {
+                    EstadoCambiado?.Invoke($"No se pudo conectar el escáner '{dev.Nombre}'. Verifica que esté encendido y emparejado.");
+                }
             }
             NotificarDispositivosUniversales();
             return;
@@ -658,13 +671,13 @@ public class BarcodeScannerService : IBarcodeScannerService
             {
                 _dispositivosBloqueados[dev.Id] = true;
                 dev.Estado = EstadoDispositivoEscaneo.Desconectado;
-                EstadoCambiado?.Invoke($"Teléfono '{dev.Nombre}' desconectado manualmente.");
+                EstadoCambiado?.Invoke($"Celular / Teléfono '{dev.Nombre}' desconectado.");
             }
             else
             {
                 _dispositivosBloqueados.TryRemove(dev.Id, out _);
                 dev.Estado = EstadoDispositivoEscaneo.EsperandoConexion;
-                EstadoCambiado?.Invoke($"Teléfono '{dev.Nombre}' habilitado. Esperando siguiente lectura o ping.");
+                EstadoCambiado?.Invoke($"Celular / Teléfono '{dev.Nombre}' reconectado. Esperando lectura.");
             }
             NotificarDispositivosUniversales();
             return;
@@ -676,13 +689,13 @@ public class BarcodeScannerService : IBarcodeScannerService
             {
                 _dispositivosBloqueados[dev.Id] = true;
                 dev.Estado = EstadoDispositivoEscaneo.Desconectado;
-                EstadoCambiado?.Invoke($"Escáner HID '{dev.Nombre}' deshabilitado temporalmente.");
+                EstadoCambiado?.Invoke($"Escáner '{dev.Nombre}' desconectado. Puedes volver a conectarlo cuando desees.");
             }
             else
             {
                 _dispositivosBloqueados.TryRemove(dev.Id, out _);
                 dev.Estado = EstadoDispositivoEscaneo.Conectado;
-                EstadoCambiado?.Invoke($"Escáner HID '{dev.Nombre}' reconectado y activo.");
+                EstadoCambiado?.Invoke($"Escáner '{dev.Nombre}' reconectado y listo para escanear.");
             }
             NotificarDispositivosUniversales();
         }
@@ -827,12 +840,55 @@ public class BarcodeScannerService : IBarcodeScannerService
             var insertQuery = new WqlEventQuery(
                 "SELECT * FROM __InstanceCreationEvent WITHIN 2 WHERE TargetInstance ISA 'Win32_PnPEntity'");
             _plugInWatcher = new ManagementEventWatcher(insertQuery);
-            _plugInWatcher.EventArrived += (_, _) =>
+            _plugInWatcher.EventArrived += (sender, e) =>
             {
                 SafeBeginInvoke(() =>
                 {
+                    string infoDispositivo = "Dispositivo USB / Bluetooth";
+                    try
+                    {
+                        if (e.NewEvent?["TargetInstance"] is ManagementBaseObject target)
+                        {
+                            string rawName = target["Name"]?.ToString() ?? "";
+                            string rawId = target["DeviceID"]?.ToString() ?? "";
+                            string pnpClass = target["PNPClass"]?.ToString() ?? "";
+                            string desc = target["Description"]?.ToString() ?? "";
+
+                            bool esBt = EsRutaBluetooth(rawId) || pnpClass.Equals("Bluetooth", StringComparison.OrdinalIgnoreCase);
+                            bool esCelular = rawName.Contains("phone", StringComparison.OrdinalIgnoreCase) ||
+                                             rawName.Contains("celular", StringComparison.OrdinalIgnoreCase) ||
+                                             rawName.Contains("smartphone", StringComparison.OrdinalIgnoreCase) ||
+                                             rawName.Contains("android", StringComparison.OrdinalIgnoreCase) ||
+                                             rawName.Contains("iphone", StringComparison.OrdinalIgnoreCase);
+
+                            bool esScanner = CoincidePalabraClaveEscaner(rawName) ||
+                                             CoincidePalabraClaveEscaner(desc) ||
+                                             pnpClass.Contains("Scanner", StringComparison.OrdinalIgnoreCase);
+
+                            string label = !string.IsNullOrWhiteSpace(rawName) ? rawName : desc;
+                            if (esBt)
+                            {
+                                infoDispositivo = esCelular
+                                    ? $"Celular / Móvil Bluetooth '{label}'"
+                                    : $"Escáner Bluetooth '{label}'";
+                            }
+                            else if (esScanner)
+                            {
+                                infoDispositivo = $"Escáner USB '{label}'";
+                            }
+                            else if (!string.IsNullOrWhiteSpace(label))
+                            {
+                                infoDispositivo = $"Dispositivo '{label}'";
+                            }
+                        }
+                    }
+                    catch
+                    {
+                        // Fallback genérico
+                    }
+
                     DetectarEscaneresWindows();
-                    EstadoCambiado?.Invoke("Nuevo dispositivo USB/Bluetooth detectado en Windows. Lista actualizada.");
+                    EstadoCambiado?.Invoke($"Hardware conectado en Windows: {infoDispositivo}. Listo para escanear.");
                 });
             };
             _plugInWatcher.Start();
@@ -840,9 +896,25 @@ public class BarcodeScannerService : IBarcodeScannerService
             var removeQuery = new WqlEventQuery(
                 "SELECT * FROM __InstanceDeletionEvent WITHIN 2 WHERE TargetInstance ISA 'Win32_PnPEntity'");
             _unplugWatcher = new ManagementEventWatcher(removeQuery);
-            _unplugWatcher.EventArrived += (_, _) =>
+            _unplugWatcher.EventArrived += (sender, e) =>
             {
-                SafeBeginInvoke(() => DetectarEscaneresWindows());
+                SafeBeginInvoke(() =>
+                {
+                    string label = "Dispositivo";
+                    try
+                    {
+                        if (e.NewEvent?["TargetInstance"] is ManagementBaseObject target)
+                        {
+                            string rawName = target["Name"]?.ToString() ?? "";
+                            if (!string.IsNullOrWhiteSpace(rawName))
+                                label = rawName;
+                        }
+                    }
+                    catch { }
+
+                    DetectarEscaneresWindows();
+                    EstadoCambiado?.Invoke($"Dispositivo '{label}' desconectado de Windows. Lista actualizada.");
+                });
             };
             _unplugWatcher.Start();
         }
@@ -871,6 +943,19 @@ public class BarcodeScannerService : IBarcodeScannerService
 
         EscaneresDetectados = lista;
         SincronizarMapaUniversalConHardware(lista);
+
+        var bluetoothEncontrados = lista.Where(d => d.TipoConexion.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (bluetoothEncontrados.Count > 0)
+        {
+            var primerBt = bluetoothEncontrados.First();
+            bool esCelular = primerBt.Nombre.Contains("phone", StringComparison.OrdinalIgnoreCase) ||
+                             primerBt.Nombre.Contains("celular", StringComparison.OrdinalIgnoreCase) ||
+                             primerBt.Nombre.Contains("smartphone", StringComparison.OrdinalIgnoreCase) ||
+                             primerBt.Nombre.Contains("android", StringComparison.OrdinalIgnoreCase) ||
+                             primerBt.Nombre.Contains("iphone", StringComparison.OrdinalIgnoreCase);
+            string tipoBt = esCelular ? "Celular / Móvil Bluetooth" : "Escáner Bluetooth";
+            EstadoCambiado?.Invoke($"Dispositivo Bluetooth encontrado: {tipoBt} '{primerBt.Nombre}' ({primerBt.TipoConexion})");
+        }
 
         DispositivosActualizados?.Invoke(EscaneresDetectados);
         NotificarDispositivosUniversales();
@@ -1634,7 +1719,9 @@ public class BarcodeScannerService : IBarcodeScannerService
 
     private static bool EsRutaBluetooth(string path) =>
         path.Contains("BTH", StringComparison.OrdinalIgnoreCase) ||
-        path.Contains("00001812", StringComparison.OrdinalIgnoreCase);
+        path.Contains("BLUETOOTH", StringComparison.OrdinalIgnoreCase) ||
+        path.Contains("00001812", StringComparison.OrdinalIgnoreCase) ||
+        path.Contains("00001124", StringComparison.OrdinalIgnoreCase);
 
     public static void ReproducirBeepConfirmacion()
     {

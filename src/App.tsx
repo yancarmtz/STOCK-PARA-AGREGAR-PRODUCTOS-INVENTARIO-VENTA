@@ -195,7 +195,7 @@ function DesktopApp() {
     } catch {
       // fallback
     }
-    return sortProductosByName(INITIAL_PRODUCTOS);
+    return [];
   });
 
   const [movimientos, setMovimientos] = useState<MovimientoVenta[]>(() => {
@@ -205,7 +205,7 @@ function DesktopApp() {
     } catch {
       // fallback
     }
-    return INITIAL_MOVIMIENTOS;
+    return [];
   });
 
   const [proveedores, setProveedores] = useState<Proveedor[]>(() => {

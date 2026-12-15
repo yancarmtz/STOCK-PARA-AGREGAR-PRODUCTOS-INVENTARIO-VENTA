@@ -382,11 +382,11 @@ public partial class App : Application
         catch (Exception startupEx)
         {
             SystemLogService.Error("Arranque", "Error fatal durante el arranque de StockPro Windows.", startupEx);
-            MessageBox.Show(
+            System.Windows.MessageBox.Show(
                 $"No se pudo iniciar StockPro Windows correctamente.\n\nDetalle: {startupEx.Message}\n\nSe guardó un registro en:\n{AppStoragePaths.ErrorLogFilePath}",
                 "Error de arranque — StockPro Windows",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+                System.Windows.MessageBoxButton.OK,
+                System.Windows.MessageBoxImage.Error);
             Shutdown(1);
         }
         finally
@@ -411,11 +411,11 @@ public partial class App : Application
         }
 
         SystemLogService.Error("UI", "Excepción no controlada en interfaz gráfica.", e.Exception);
-        MessageBox.Show(
+        System.Windows.MessageBox.Show(
             $"Ocurrió un error inesperado y el detalle se guardó en el registro del sistema.\n\nDetalle: {e.Exception.Message}",
             "Error inesperado — StockPro Windows",
-            MessageBoxButton.OK,
-            MessageBoxImage.Warning);
+            System.Windows.MessageBoxButton.OK,
+            System.Windows.MessageBoxImage.Warning);
         e.Handled = true;
     }
 

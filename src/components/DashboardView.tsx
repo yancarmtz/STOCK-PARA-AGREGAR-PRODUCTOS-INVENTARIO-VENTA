@@ -207,6 +207,24 @@ export function DashboardView({
         )}
       </div>
 
+      {productos.length === 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-lg p-6 text-center space-y-3">
+          <p className="text-sm font-bold text-amber-900">
+            Aún no se han dado de alta productos.
+          </p>
+          <p className="text-xs text-amber-800">
+            Para dar de alta nuevos productos, dirígete a la sección <span className="font-semibold underline cursor-pointer" onClick={onGoToInventory}>Productos e inventario</span>.
+          </p>
+          <button
+            type="button"
+            onClick={onGoToInventory}
+            className="px-4 py-2 text-xs font-semibold text-white bg-[#0F6CBD] rounded-md hover:bg-[#0c5aa1] shadow-xs"
+          >
+            Ir a Productos e inventario
+          </button>
+        </div>
+      )}
+
       {/* 4 Tarjetas superiores: Hoy, Mes, Inventario, Ganancia Total */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="bg-white border border-slate-200 rounded-lg p-5">

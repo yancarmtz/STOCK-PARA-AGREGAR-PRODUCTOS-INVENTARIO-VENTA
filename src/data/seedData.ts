@@ -118,7 +118,6 @@ function makeTodayTimeIso(hoursAgo: number, minutesOffset = 0): string {
 function makeEarlierThisMonthIso(daysAgo: number, hour: number, minute: number): string {
   const now = new Date();
   const targetDay = Math.max(1, now.getDate() - daysAgo);
-  // Si hoy es día 1 del mes, mantenerlo en las primeras horas de hoy
   if (now.getDate() === 1) {
     return new Date(now.getFullYear(), now.getMonth(), 1, 0, Math.min(59, minute)).toISOString();
   }

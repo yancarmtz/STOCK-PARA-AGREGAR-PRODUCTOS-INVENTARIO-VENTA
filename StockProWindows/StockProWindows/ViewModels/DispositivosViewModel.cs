@@ -117,13 +117,20 @@ public partial class DispositivosViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public void Refrescar()
+    public async Task Refrescar()
     {
-        _scannerService.DetectarEscaneresWindows();
+        MensajeEstado = "Detectando hardware y dispositivos Bluetooth / USB en segundo plano...";
+        EsAlertaError = false;
+
+        await Task.Run(() =>
+        {
+            _scannerService.DetectarEscaneresWindows();
+        });
+
         SincronizarDispositivos();
         SincronizarErrores();
         ActualizarInfoWifi();
-        MensajeEstado = $"Escaneo de dispositivos actualizado ({Dispositivos.Count} dispositivo(s)).";
+        MensajeEstado = $"Escaneo de dispositivos actualizado ({Dispositivos.Count} dispositivo(s) detectado(s)).";
         EsAlertaError = false;
     }
 
