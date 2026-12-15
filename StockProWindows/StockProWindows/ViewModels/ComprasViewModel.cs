@@ -236,7 +236,7 @@ public partial class ComprasViewModel : ObservableObject
     public async Task EliminarProveedorAsync(Proveedor? prov)
     {
         if (prov is null) return;
-        var res = MessageBox.Show(
+        var res = System.Windows.MessageBox.Show(
             $"¿Eliminar al proveedor '{prov.NombreComercial}'?",
             "Confirmar eliminación",
             MessageBoxButton.YesNo,

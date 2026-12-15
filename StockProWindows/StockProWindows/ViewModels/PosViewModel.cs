@@ -76,7 +76,13 @@ public partial class PosViewModel : ObservableObject
     [ObservableProperty]
     private string textoBusquedaHistorial = string.Empty;
 
+    public IReadOnlyList<string> PeriodosFiltroHistorial { get; } = ["Todos", "Hoy", "Últimos 7 días", "Este Mes"];
+
+    [ObservableProperty]
+    private string filtroPeriodoHistorial = "Todos";
+
     partial void OnTextoBusquedaHistorialChanged(string value) => FiltrarHistorialVentas();
+    partial void OnFiltroPeriodoHistorialChanged(string value) => FiltrarHistorialVentas();
 
     // Control de Caja
     [ObservableProperty]

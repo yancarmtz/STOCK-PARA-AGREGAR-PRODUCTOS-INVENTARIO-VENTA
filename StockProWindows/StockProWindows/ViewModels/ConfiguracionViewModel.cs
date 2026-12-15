@@ -174,7 +174,7 @@ public partial class ConfiguracionViewModel : ObservableObject
             return;
         }
 
-        var confirm = MessageBox.Show(
+        var confirm = System.Windows.MessageBox.Show(
             $"¿Eliminar al usuario '{usuario.Nombre}' (@{usuario.NombreUsuario})?",
             "Confirmar eliminación",
             MessageBoxButton.YesNo,

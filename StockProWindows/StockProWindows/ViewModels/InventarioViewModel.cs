@@ -835,7 +835,7 @@ public partial class InventarioViewModel : ObservableObject
     {
         if (producto is null) return;
 
-        var confirm = MessageBox.Show(
+        var confirm = System.Windows.MessageBox.Show(
             $"¿Eliminar '{producto.Nombre}' y su historial de ventas?",
             "Confirmar eliminación",
             MessageBoxButton.YesNo,
