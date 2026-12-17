@@ -31,27 +31,41 @@ export function ConfiguracionView({
 
   const handleConfigSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const ivaNum = Number(ivaPorcentaje);
+    if (!Number.isFinite(ivaNum) || ivaNum < 0 || ivaNum > 100) {
+      setMsg({ text: 'El IVA debe ser un porcentaje válido entre 0% y 100%.', isError: true });
+      return;
+    }
     onSaveConfig({
       nombreEmpresa: nombreEmpresa.trim() || 'StockPro Windows',
       rfc: rfc.trim().toUpperCase(),
       direccion: direccion.trim(),
       telefono: telefono.trim(),
       mensajeTicket: mensajeTicket.trim(),
-      ivaPorcentaje: Math.max(0, Number(ivaPorcentaje) || 16),
+      ivaPorcentaje: ivaNum,
     });
     setMsg({ text: 'Configuración del negocio y tickets guardada correctamente.', isError: false });
   };
 
   const handleUserSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nombreUser.trim() || !username.trim()) {
+    const cleanName = nombreUser.trim();
+    const cleanLogin = username.trim().toLowerCase();
+    if (!cleanName || !cleanLogin) {
       setMsg({ text: 'El nombre y nombre de usuario son obligatorios.', isError: true });
+      return;
+    }
+    const loginDuplicate = usuarios.some(
+      (u) => u.usuario.trim().toLowerCase() === cleanLogin && u.id !== editingUserId
+    );
+    if (loginDuplicate) {
+      setMsg({ text: `Ya existe otro usuario registrado con el login '@${cleanLogin}'.`, isError: true });
       return;
     }
     onSaveUsuario(
       {
-        nombre: nombreUser.trim(),
-        usuario: username.trim().toLowerCase(),
+        nombre: cleanName,
+        usuario: cleanLogin,
         rol,
         activo: true,
       },

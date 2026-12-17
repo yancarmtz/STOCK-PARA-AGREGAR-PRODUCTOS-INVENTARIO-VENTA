@@ -146,8 +146,26 @@
                                     Background="#FFFFFF"
                                     BorderBrush="#CBD5E1"
                                     BorderThickness="1"
-                                    Command="{Binding SeleccionarFotoArchivoCommand}"
-                                    ToolTip="Haz clic para cargar o cambiar la foto">
+                                    ToolTipService.InitialShowDelay="120"
+                                    ToolTipService.ShowDuration="15000"
+                                    Command="{Binding SeleccionarFotoArchivoCommand}">
+                                <Button.ToolTip>
+                                    <ToolTip Padding="10" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1"
+                                             DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
+                                             Visibility="{Binding RutaFoto, Converter={StaticResource NullToVisibilityConverter}}">
+                                        <StackPanel Width="258">
+                                            <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="3">
+                                                <Image Source="{Binding RutaFoto, Converter={StaticResource PathToImageConverter}}"
+                                                       Width="250" Height="250" Stretch="Uniform"
+                                                       RenderOptions.BitmapScalingMode="HighQuality" />
+                                            </Border>
+                                            <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,8,0,0">
+                                                <TextBlock Text="{Binding NombreVistaPrevia}" FontWeight="Bold" FontSize="13" Foreground="#0F172A"
+                                                           TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
+                                            </Border>
+                                        </StackPanel>
+                                    </ToolTip>
+                                </Button.ToolTip>
                                 <Grid>
                                     <Image Source="{Binding RutaFoto, Converter={StaticResource PathToImageConverter}}"
                                            Stretch="Uniform"
@@ -164,24 +182,59 @@
 
                             <StackPanel Grid.Column="2" VerticalAlignment="Center">
                                 <ui:Button Content="Cargar / Cambiar Foto" HorizontalAlignment="Stretch" Margin="0,0,0,6" Command="{Binding SeleccionarFotoArchivoCommand}" />
-                                <ui:Button Content="Recibir por Bluetooth"
+                                <ui:Button Content="Sacar foto con celular"
                                            Appearance="Secondary"
                                            HorizontalAlignment="Stretch"
                                            Margin="0,0,0,6"
-                                           ToolTip="Abre el asistente Bluetooth de Windows para recibir una foto desde tu celular y agregarla sola aquí"
-                                           Command="{Binding RecibirFotoBluetoothCommand}" />
+                                           ToolTip="Envía este producto al celular conectado por Wi-Fi o Red Bluetooth para sacar o actualizar su foto"
+                                           Command="{Binding SacarFotoConCelularCommand}" />
                                 <ui:Button Content="Quitar Foto"
                                            Appearance="Secondary"
                                            HorizontalAlignment="Stretch"
                                            Margin="0,0,0,6"
                                            Visibility="{Binding RutaFoto, Converter={StaticResource NullToVisibilityConverter}}"
                                            Command="{Binding QuitarFotoCommand}" />
-                                <TextBlock Text="Las fotos desde tu celular por Wi-Fi, Red Bluetooth o Bluetooth clásico se agregan solas aquí."
+                                <TextBlock Text="Escanea el QR de abajo con tu teléfono o usa 'Sacar foto con celular' para actualizar este producto automáticamente."
                                            FontSize="10.5"
                                            Foreground="#64748B"
                                            TextWrapping="Wrap" />
                             </StackPanel>
                         </Grid>
+
+                        <Border Background="#FFFFFF"
+                                BorderBrush="#BFDBFE"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="8"
+                                Margin="0,0,0,12"
+                                Visibility="{Binding QrMovilImagen, Converter={StaticResource NullToVisibilityConverter}}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="4" Background="#FFFFFF">
+                                    <Image Source="{Binding QrMovilImagen}" Width="86" Height="86" Stretch="Uniform" />
+                                </Border>
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                    <TextBlock Text="QR para tomar foto desde celular"
+                                               FontSize="11.5"
+                                               FontWeight="Bold"
+                                               Foreground="#0F172A" />
+                                    <TextBlock Text="Escanea este código con tu teléfono para abrir el escáner y subir la foto directamente sin salir de aquí."
+                                               FontSize="10.5"
+                                               Foreground="#64748B"
+                                               TextWrapping="Wrap"
+                                               Margin="0,2,0,4" />
+                                    <TextBlock Text="{Binding UrlMovilQr}"
+                                               FontSize="10"
+                                               FontFamily="Consolas"
+                                               Foreground="#0F6CBD"
+                                               TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
 
                         <Border CornerRadius="6"
                                 BorderThickness="1"
@@ -343,9 +396,27 @@
                                                 Background="#FFFFFF"
                                                 BorderBrush="#CBD5E1"
                                                 BorderThickness="1"
-                                                ToolTip="Haz clic para agregar o cambiar la imagen de este producto"
+                                                ToolTipService.InitialShowDelay="120"
+                                                ToolTipService.ShowDuration="15000"
                                                 Command="{Binding DataContext.CambiarFotoProductoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 CommandParameter="{Binding}">
+                                            <Button.ToolTip>
+                                                <ToolTip Padding="10" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1"
+                                                         DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
+                                                         Visibility="{Binding RutaFoto, Converter={StaticResource NullToVisibilityConverter}}">
+                                                    <StackPanel Width="258">
+                                                        <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="3">
+                                                            <Image Source="{Binding RutaFoto, Converter={StaticResource PathToImageConverter}}"
+                                                                   Width="250" Height="250" Stretch="Uniform"
+                                                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                                                        </Border>
+                                                        <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,8,0,0">
+                                                            <TextBlock Text="{Binding Nombre}" FontWeight="Bold" FontSize="13" Foreground="#0F172A"
+                                                                       TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                </ToolTip>
+                                            </Button.ToolTip>
                                             <Grid>
                                                 <Image Source="{Binding RutaFoto, Converter={StaticResource PathToImageConverter}}"
                                                        Stretch="Uniform"
@@ -458,10 +529,14 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="Acciones" Width="142">
+                            <DataGridTemplateColumn Header="Acciones" Width="205">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <ui:Button Content="Foto" Margin="0,0,6,0"
+                                                       ToolTip="Sacar foto con el celular para actualizar este producto"
+                                                       Command="{Binding DataContext.SacarFotoProductoConCelularCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                       CommandParameter="{Binding}" />
                                             <ui:Button Content="Editar" Margin="0,0,6,0"
                                                        Command="{Binding DataContext.CargarParaEditarCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                        CommandParameter="{Binding}" />

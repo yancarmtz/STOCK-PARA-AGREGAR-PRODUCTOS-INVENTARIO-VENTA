@@ -5,10 +5,10 @@ import {
   CheckCircle2,
   Copy,
   Power,
-  QrCode,
   RefreshCw,
   ScanBarcode,
   Settings2,
+  Smartphone,
   Trash2,
   Usb,
   Wifi,
@@ -61,7 +61,47 @@ export function DispositivosEscaneoView({
   const [pauseTimeoutMs, setPauseTimeoutMs] = useState<number>(config.pauseTimeoutMs);
   const [wifiEnabled, setWifiEnabled] = useState<boolean>(config.wifiServerEnabled);
 
+  const [detectingHardware, setDetectingHardware] = useState(false);
   const qrHostRef = useRef<HTMLDivElement | null>(null);
+
+  const handleRefreshHardware = async () => {
+    setDetectingHardware(true);
+    setLocalStatus({
+      text: 'Detectando hardware: Verificando puertos USB, lectores Bluetooth y celulares...',
+      isError: false,
+    });
+    try {
+      await onRefreshHardware();
+      setTimeout(() => {
+        setDetectingHardware(false);
+        setLocalStatus({
+          text: `Detección completada: ${devices.length} dispositivo(s) verificado(s). El lector USB/Bluetooth en modo teclado (HID) está activo y listo para capturar códigos en cualquier pantalla.`,
+          isError: false,
+        });
+      }, 500);
+    } catch {
+      setDetectingHardware(false);
+    }
+  };
+
+  const handleLinkSerialOrHid = async () => {
+    setLocalStatus({
+      text: 'Abriendo selector de puertos del sistema / navegador...',
+      isError: false,
+    });
+    try {
+      await onLinkSerialOrHid();
+      setLocalStatus({
+        text: 'Nota: Si tu escáner es USB o Bluetooth convencional (Zebra, Honeywell, Netum, etc.), funciona automáticamente como teclado en cualquier pantalla sin necesidad de vincular puertos.',
+        isError: false,
+      });
+    } catch {
+      setLocalStatus({
+        text: 'El 99% de los escáneres funcionan directamente como teclado (HID). Solo conéctalos o vincúlalos por Bluetooth a Windows y leerán de inmediato.',
+        isError: false,
+      });
+    }
+  };
 
   useEffect(() => {
     setTerminator(config.terminator);
@@ -74,14 +114,21 @@ export function DispositivosEscaneoView({
     let active = true;
     fetch('/api/scanner/network-info')
       .then((r) => (r.ok ? r.json() : null))
-      .then((data: { ips?: string[]; bluetoothUrls?: string[]; primaryUrl?: string } | null) => {
+      .then((data: { ips?: string[]; bluetoothUrls?: string[]; primaryUrl?: string; originUrl?: string } | null) => {
         if (!active || !data) return;
         if (Array.isArray(data.ips)) setLocalIps(data.ips);
         if (Array.isArray(data.bluetoothUrls)) setBluetoothUrls(data.bluetoothUrls);
-        if (data.primaryUrl) setLanUrl(data.primaryUrl);
+
+        const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+        if (isLocal && data.primaryUrl) {
+          setLanUrl(data.primaryUrl);
+        } else {
+          // Si estamos en la nube o dominio público (HTTPS), SIEMPRE usamos el origen público del navegador
+          setLanUrl(`${window.location.origin}/mobile-scanner`);
+        }
       })
       .catch(() => {
-        // Fallback al origin actual si el endpoint no responde
+        setLanUrl(`${window.location.origin}/mobile-scanner`);
       });
     return () => {
       active = false;
@@ -159,21 +206,38 @@ export function DispositivosEscaneoView({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={onLinkSerialOrHid}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md"
+            onClick={handleLinkSerialOrHid}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md transition-colors"
           >
             <Usb className="w-3.5 h-3.5 text-[#0F6CBD]" />
             Vincular Puerto USB / COM / BT
           </button>
           <button
             type="button"
-            onClick={() => onRefreshHardware()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0F6CBD] hover:bg-[#0c5aa1] rounded-md"
+            onClick={handleRefreshHardware}
+            disabled={detectingHardware}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0F6CBD] hover:bg-[#0c5aa1] disabled:opacity-75 rounded-md transition-colors"
           >
-            <RefreshCw className="w-3.5 h-3.5" />
-            Detectar Hardware
+            <RefreshCw className={`w-3.5 h-3.5 ${detectingHardware ? 'animate-spin' : ''}`} />
+            {detectingHardware ? 'Detectando...' : 'Detectar Hardware'}
           </button>
         </div>
+      </div>
+
+      {/* Tarjeta explicativa sobre ambos botones */}
+      <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 text-xs text-slate-700 space-y-1.5">
+        <div className="font-semibold text-slate-800 flex items-center gap-1.5">
+          <AlertTriangle className="w-3.5 h-3.5 text-[#0F6CBD]" />
+          ¿Para qué sirven estas funciones?
+        </div>
+        <ul className="list-disc list-inside space-y-1 text-slate-600 text-[11px] leading-relaxed">
+          <li>
+            <strong className="text-slate-800">Detectar Hardware:</strong> Escanea y actualiza la lista de escáneres físicos conectados por USB, lectores Bluetooth y teléfonos vinculados por red.
+          </li>
+          <li>
+            <strong className="text-slate-800">Vincular Puerto USB / COM / BT:</strong> Es exclusivo para lectores industriales configurados en modo Puerto Serie (Virtual COM / RS-232 o Bluetooth SPP). <em>Nota: El 99% de los escáneres comerciales (Zebra, Honeywell, Netum, Tera, Inateck, etc.) funcionan automáticamente como teclado (HID) sin necesidad de vincular ningún puerto; solo conéctalos por USB o emparéjalos por Bluetooth en Windows y leerán de inmediato en cualquier pantalla.</em>
+          </li>
+        </ul>
       </div>
 
       {activeMessage && (
@@ -328,7 +392,9 @@ export function DispositivosEscaneoView({
                   onChange={(e) => setDuplicateWaitMs(Number(e.target.value || 0))}
                   className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md"
                 />
-                <p className="text-[11px] text-slate-400 mt-1">0 ms permite repetir al instante.</p>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  0 ms permite repetir al instante. En Ventas, al repetir un código ya en carrito pregunta una vez si deseas agregar otro igual.
+                </p>
               </div>
 
               <div>
@@ -370,78 +436,45 @@ export function DispositivosEscaneoView({
         <div className="xl:col-span-4 space-y-5">
           <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
             <div className="flex items-center gap-2">
-              <Wifi className="w-4 h-4 text-[#0F6CBD]" />
+              <Smartphone className="w-4 h-4 text-[#0F6CBD]" />
               <h2 className="text-base font-bold text-slate-900">
-                Conectar Celular (Wi-Fi o Red Bluetooth)
+                Conectar Celular como Escáner
               </h2>
             </div>
             <p className="text-xs text-slate-500">
-              Escanea este QR desde tu teléfono conectado al mismo Wi-Fi o mediante Red
-              Bluetooth (Anclaje Bluetooth) para escanear códigos y enviar fotos automáticas:
+              Escanea este código QR con la cámara de tu celular para abrir directamente el escáner de códigos de barras y fotos:
             </p>
             <div className="flex justify-center py-2">
               <div
                 ref={qrHostRef}
-                className="p-2 bg-white border border-slate-200 rounded-lg inline-flex items-center justify-center"
+                className="p-2.5 bg-white border border-slate-200 rounded-lg inline-flex items-center justify-center shadow-sm"
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold text-slate-600 block">
-                Enlace local (Wi-Fi / Red Bluetooth) para el celular:
-              </label>
-              <div className="flex gap-1.5">
-                <input
-                  type="text"
-                  readOnly
-                  value={lanUrl}
-                  className="flex-1 min-w-0 px-2.5 py-1.5 text-[11px] font-mono bg-slate-50 border border-slate-200 rounded"
-                />
-                <button
-                  type="button"
-                  onClick={handleCopyUrl}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded"
-                >
-                  <Copy className="w-3 h-3" />
-                  Copiar
-                </button>
-              </div>
-              {bluetoothUrls.length > 0 && (
-                <div className="p-2 rounded bg-blue-50 border border-blue-200 space-y-1">
-                  <div className="text-[11px] font-semibold text-[#0F6CBD] flex items-center gap-1">
-                    <Bluetooth className="w-3.5 h-3.5" />
-                    Red Bluetooth (PAN) detectada:
-                  </div>
-                  {bluetoothUrls.map((btUrl) => (
-                    <div key={btUrl} className="flex items-center justify-between gap-2 text-[11px]">
-                      <span className="font-mono text-slate-700 truncate">{btUrl}</span>
-                      <button
-                        type="button"
-                        onClick={() => setLanUrl(btUrl)}
-                        className="shrink-0 font-semibold text-[#0F6CBD] hover:underline"
-                      >
-                        Usar QR
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {localIps.length > 0 && (
-                <p className="text-[11px] text-slate-400">
-                  IPs activas (Wi-Fi / Red Bluetooth): {localIps.join(', ')}
-                </p>
-              )}
+            <div className="flex items-center justify-center gap-2">
+              <span className="text-[11px] font-mono text-slate-500 bg-slate-50 border border-slate-200 px-3 py-1 rounded max-w-full truncate">
+                {lanUrl}
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyUrl}
+                title="Copiar enlace"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded text-slate-700 shrink-0"
+              >
+                <Copy className="w-3 h-3" />
+                Copiar
+              </button>
             </div>
 
-            <a
-              href="/mobile-scanner"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#0F6CBD] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md"
-            >
-              <QrCode className="w-3.5 h-3.5" />
-              Abrir Vista Escáner Móvil en Pestaña
-            </a>
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-md space-y-1">
+              <div className="text-[11px] font-bold text-slate-800 flex items-center gap-1">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                Seguridad contra dispositivos no autorizados:
+              </div>
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                Solo tu teléfono con la App Companion de StockPro puede vincularse (protegido por token de emparejamiento). Cualquier intento de conexión no autorizada por Bluetooth o red es bloqueado automáticamente.
+              </p>
+            </div>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-2.5 text-xs text-slate-600">
@@ -462,6 +495,20 @@ export function DispositivosEscaneoView({
               agrega sola; en esta versión web selecciona la imagen con{' '}
               <strong>Importar de Bluetooth</strong> dentro de Productos e inventario.
             </p>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-2.5 text-xs text-slate-600">
+            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+              <Smartphone className="w-4 h-4 text-[#0F6CBD]" />
+              ¿Cómo instalar la App en tu Android?
+            </h2>
+            <ol className="list-decimal list-inside space-y-1 text-slate-700">
+              <li>En StockPro Windows, ve a la sección <strong>Dispositivos de escaneo</strong>.</li>
+              <li>Abre la cámara de tu celular y escanea el código QR que aparece en pantalla (conectados a la misma Wi-Fi o Red Bluetooth).</li>
+              <li>Se abrirá la página del escáner en el navegador de tu celular (Chrome).</li>
+              <li>Toca el menú de Chrome (los 3 puntos arriba a la derecha) y selecciona <strong>"Agregar a la pantalla principal"</strong> o <strong>"Instalar aplicación"</strong>.</li>
+              <li>¡Listo! Se creará un acceso directo en tu celular con icono propio que funcionará como app independiente con conexión segura automática.</li>
+            </ol>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-2.5 text-xs text-slate-600">

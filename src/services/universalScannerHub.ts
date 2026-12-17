@@ -253,6 +253,7 @@ export class UniversalScannerHub {
     connectionMethod: string;
     format?: string;
     nowMs?: number;
+    bypassDuplicateWait?: boolean;
   }): { accepted: boolean; reason?: string; reading?: ScanReading } {
     const {
       rawCode,
@@ -262,6 +263,7 @@ export class UniversalScannerHub {
       connectionMethod,
       format = 'BARCODE',
       nowMs = Date.now(),
+      bypassDuplicateWait = false,
     } = params;
 
     if (this.blockedDevices.has(deviceId)) {
@@ -278,7 +280,7 @@ export class UniversalScannerHub {
     }
 
     const debounceMs = this.config.duplicateWaitMs;
-    if (debounceMs > 0) {
+    if (!bypassDuplicateWait && debounceMs > 0) {
       const key = `${deviceId}||${code}`;
       const prev = this.lastScanByKey.get(key);
       if (prev !== undefined && nowMs - prev < debounceMs) {

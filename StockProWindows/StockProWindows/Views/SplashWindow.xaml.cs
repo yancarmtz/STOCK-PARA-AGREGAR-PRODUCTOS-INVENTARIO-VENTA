@@ -13,6 +13,12 @@ public partial class SplashWindow : Window
     private static readonly SolidColorBrush BrushTextoOk = new(Color.FromRgb(0x06, 0x5F, 0x46));
     private static readonly SolidColorBrush BrushTextoActivo = new(Color.FromRgb(0x0F, 0x17, 0x2A));
     private static readonly SolidColorBrush BrushTextoGris = new(Color.FromRgb(0x64, 0x74, 0x8B));
+    private static readonly SolidColorBrush BrushFondoOk = new(Color.FromRgb(0xEC, 0xFD, 0xF5));
+    private static readonly SolidColorBrush BrushBordeOk = new(Color.FromRgb(0xA7, 0xF3, 0xD0));
+    private static readonly SolidColorBrush BrushFondoAzul = new(Color.FromRgb(0xEF, 0xF6, 0xFF));
+    private static readonly SolidColorBrush BrushBordeAzul = new(Color.FromRgb(0xBF, 0xDB, 0xFE));
+    private static readonly SolidColorBrush BrushFondoNeutro = new(Color.FromRgb(0xF8, 0xFA, 0xFC));
+    private static readonly SolidColorBrush BrushBordeNeutro = new(Color.FromRgb(0xE2, 0xE8, 0xF0));
 
     private bool _isClosed;
 
@@ -20,6 +26,106 @@ public partial class SplashWindow : Window
     {
         InitializeComponent();
         Closed += (_, _) => _isClosed = true;
+    }
+
+    public void ActualizarResumenEscaneres(
+        int usbDetectados,
+        string? primerUsb,
+        int wifiConectados,
+        bool redWifiActiva,
+        int bluetoothDetectados,
+        string? primerBluetooth,
+        bool celularQrListo)
+    {
+        if (_isClosed) return;
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.Invoke(() =>
+                ActualizarResumenEscaneres(
+                    usbDetectados,
+                    primerUsb,
+                    wifiConectados,
+                    redWifiActiva,
+                    bluetoothDetectados,
+                    primerBluetooth,
+                    celularQrListo));
+            return;
+        }
+
+        // USB físico
+        if (usbDetectados > 0)
+        {
+            CardUsb.Background = BrushFondoOk;
+            CardUsb.BorderBrush = BrushBordeOk;
+            TextoUsb.Text = usbDetectados == 1 && !string.IsNullOrWhiteSpace(primerUsb)
+                ? $"✓ {primerUsb}"
+                : $"✓ {usbDetectados} conectado(s)";
+            TextoUsb.Foreground = BrushTextoOk;
+        }
+        else
+        {
+            CardUsb.Background = BrushFondoNeutro;
+            CardUsb.BorderBrush = BrushBordeNeutro;
+            TextoUsb.Text = "Sin USB (HID listo)";
+            TextoUsb.Foreground = BrushTextoGris;
+        }
+
+        // Wi-Fi físico / red
+        if (wifiConectados > 0)
+        {
+            CardWifi.Background = BrushFondoOk;
+            CardWifi.BorderBrush = BrushBordeOk;
+            TextoWifi.Text = $"✓ {wifiConectados} en línea";
+            TextoWifi.Foreground = BrushTextoOk;
+        }
+        else if (redWifiActiva)
+        {
+            CardWifi.Background = BrushFondoAzul;
+            CardWifi.BorderBrush = BrushBordeAzul;
+            TextoWifi.Text = "Red lista";
+            TextoWifi.Foreground = BrushActivo;
+        }
+        else
+        {
+            CardWifi.Background = BrushFondoNeutro;
+            CardWifi.BorderBrush = BrushBordeNeutro;
+            TextoWifi.Text = "Sin red";
+            TextoWifi.Foreground = BrushTextoGris;
+        }
+
+        // Bluetooth físico
+        if (bluetoothDetectados > 0)
+        {
+            CardBluetooth.Background = BrushFondoOk;
+            CardBluetooth.BorderBrush = BrushBordeOk;
+            TextoBluetooth.Text = bluetoothDetectados == 1 && !string.IsNullOrWhiteSpace(primerBluetooth)
+                ? $"✓ {primerBluetooth}"
+                : $"✓ {bluetoothDetectados} conectado(s)";
+            TextoBluetooth.Foreground = BrushTextoOk;
+        }
+        else
+        {
+            CardBluetooth.Background = BrushFondoNeutro;
+            CardBluetooth.BorderBrush = BrushBordeNeutro;
+            TextoBluetooth.Text = "Sin detectar";
+            TextoBluetooth.Foreground = BrushTextoGris;
+        }
+
+        // Celular mediante QR (flujo existente)
+        if (celularQrListo)
+        {
+            CardCelularQr.Background = BrushFondoAzul;
+            CardCelularQr.BorderBrush = BrushBordeAzul;
+            TextoCelularQr.Text = "✓ QR listo";
+            TextoCelularQr.Foreground = BrushActivo;
+        }
+        else
+        {
+            CardCelularQr.Background = BrushFondoNeutro;
+            CardCelularQr.BorderBrush = BrushBordeNeutro;
+            TextoCelularQr.Text = "En espera";
+            TextoCelularQr.Foreground = BrushTextoGris;
+        }
     }
 
     public void ActualizarProgreso(int porcentaje, string mensaje)

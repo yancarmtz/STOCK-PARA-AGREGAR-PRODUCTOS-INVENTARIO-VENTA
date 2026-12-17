@@ -217,7 +217,10 @@ test('3 y 6. Teléfono Android por Wi-Fi (registro, push HTTP, evento SSE en tie
     // Registrar teléfono Android
     const regRes = await fetch(`${srv.baseUrl}/register`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-StockPro-Companion-Token': 'STOCKPRO_COMPANION_2026',
+      },
       body: JSON.stringify({
         deviceId: 'ANDROID-CAJA-01',
         deviceName: 'Samsung Galaxy A54',
@@ -228,7 +231,10 @@ test('3 y 6. Teléfono Android por Wi-Fi (registro, push HTTP, evento SSE en tie
     // Prueba 3: Enviar código existente con ceros iniciales
     const pushFoundRes = await fetch(`${srv.baseUrl}/push`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-StockPro-Companion-Token': 'STOCKPRO_COMPANION_2026',
+      },
       body: JSON.stringify({
         deviceId: 'ANDROID-CAJA-01',
         deviceName: 'Samsung Galaxy A54',
@@ -250,7 +256,10 @@ test('3 y 6. Teléfono Android por Wi-Fi (registro, push HTTP, evento SSE en tie
     // Prueba 6: Enviar código inexistente en BD
     const pushMissingRes = await fetch(`${srv.baseUrl}/push`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-StockPro-Companion-Token': 'STOCKPRO_COMPANION_2026',
+      },
       body: JSON.stringify({
         deviceId: 'ANDROID-CAJA-01',
         deviceName: 'Samsung Galaxy A54',
@@ -370,7 +379,10 @@ test('7. Desconexión y reconexión de dispositivos (bloqueo seguro y reactivaci
   try {
     await fetch(`${srv.baseUrl}/register`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-StockPro-Companion-Token': 'STOCKPRO_COMPANION_2026',
+      },
       body: JSON.stringify({
         deviceId: 'ANDROID-BODEGA',
         deviceName: 'Pixel Bodega',
@@ -392,14 +404,20 @@ test('7. Desconexión y reconexión de dispositivos (bloqueo seguro y reactivaci
     assert.equal(disconnected?.status, 'Desconectado');
     await fetch(`${srv.baseUrl}/disconnect`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-StockPro-Companion-Token': 'STOCKPRO_COMPANION_2026',
+      },
       body: JSON.stringify({ deviceId: 'ANDROID-BODEGA' }),
     });
 
     // Intentar enviar lectura mientras está desconectado -> rechazado en server y en hub
     const blockedHttp = await fetch(`${srv.baseUrl}/push`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-StockPro-Companion-Token': 'STOCKPRO_COMPANION_2026',
+      },
       body: JSON.stringify({
         deviceId: 'ANDROID-BODEGA',
         deviceName: 'Pixel Bodega',
@@ -422,13 +440,19 @@ test('7. Desconexión y reconexión de dispositivos (bloqueo seguro y reactivaci
     assert.equal(reconnected?.status, 'Esperando conexión');
     await fetch(`${srv.baseUrl}/reconnect`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-StockPro-Companion-Token': 'STOCKPRO_COMPANION_2026',
+      },
       body: JSON.stringify({ deviceId: 'ANDROID-BODEGA' }),
     });
 
     const resumedHttp = await fetch(`${srv.baseUrl}/push`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-StockPro-Companion-Token': 'STOCKPRO_COMPANION_2026',
+      },
       body: JSON.stringify({
         deviceId: 'ANDROID-BODEGA',
         deviceName: 'Pixel Bodega',
@@ -493,7 +517,10 @@ test('8. Varios dispositivos enviando lecturas al mismo tiempo (USB + Bluetooth 
       ),
       fetch(`${srv.baseUrl}/push`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-StockPro-Companion-Token': 'STOCKPRO_COMPANION_2026',
+        },
         body: JSON.stringify({
           deviceId: 'ANDROID-1',
           deviceName: 'Teléfono Pasillo A',
@@ -511,7 +538,10 @@ test('8. Varios dispositivos enviando lecturas al mismo tiempo (USB + Bluetooth 
       }),
       fetch(`${srv.baseUrl}/push`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-StockPro-Companion-Token': 'STOCKPRO_COMPANION_2026',
+        },
         body: JSON.stringify({
           deviceId: 'ANDROID-2',
           deviceName: 'Teléfono Bodega B',
@@ -588,7 +618,10 @@ test('9. Fotografía desde celular Android (recepción, evento SSE en tiempo rea
     // Imagen inválida debe rechazarse (400)
     const badRes = await fetch(`${srv.baseUrl}/push-photo`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-StockPro-Companion-Token': 'STOCKPRO_COMPANION_2026',
+      },
       body: JSON.stringify({
         deviceId: 'ANDROID-FOTO-01',
         deviceName: 'Xiaomi Caja',
@@ -601,7 +634,10 @@ test('9. Fotografía desde celular Android (recepción, evento SSE en tiempo rea
     const sampleDataUrl = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//';
     const okRes = await fetch(`${srv.baseUrl}/push-photo`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-StockPro-Companion-Token': 'STOCKPRO_COMPANION_2026',
+      },
       body: JSON.stringify({
         deviceId: 'ANDROID-FOTO-01',
         deviceName: 'Xiaomi Caja',
@@ -628,7 +664,10 @@ test('9. Fotografía desde celular Android (recepción, evento SSE en tiempo rea
     });
     const blockedRes = await fetch(`${srv.baseUrl}/push-photo`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-StockPro-Companion-Token': 'STOCKPRO_COMPANION_2026',
+      },
       body: JSON.stringify({
         deviceId: 'ANDROID-FOTO-01',
         deviceName: 'Xiaomi Caja',

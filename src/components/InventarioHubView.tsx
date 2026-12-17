@@ -1,6 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeftRight, ClipboardCheck, Package } from 'lucide-react';
-import { InventarioFisicoSesion, MovimientoStock, Producto, TipoMovimientoStock } from '../types/inventory';
+import {
+  DesktopPhotoContextPayload,
+  InventarioFisicoSesion,
+  MovimientoStock,
+  Producto,
+  TipoMovimientoStock,
+} from '../types/inventory';
 import { InventarioView } from './InventarioView';
 import { MovimientosStockView } from './MovimientosStockView';
 import { InventarioFisicoView } from './InventarioFisicoView';
@@ -11,13 +17,24 @@ interface InventarioHubViewProps {
   sesionesFisicas: InventarioFisicoSesion[];
   externalScanEvent?: { code: string; seq: number } | null;
   locatedProductEvent?: { productId: number; seq: number } | null;
+  editProductEvent?: { productId: number; seq: number } | null;
   mobilePhotoEvent?: { dataUrl: string; barcode?: string; fileName?: string; seq: number } | null;
   onSaveProducto: (data: Omit<Producto, 'id' | 'vendidosTotales'>, editingId?: number) => { ok: boolean; message: string };
   onDeleteProducto: (id: number) => void;
   onUpdateFoto?: (productId: number, rutaFoto: string | null) => void;
   onConsumeExternalScan?: () => void;
   onConsumeLocatedProduct?: () => void;
+  onConsumeEditProduct?: () => void;
   onConsumeMobilePhoto?: () => void;
+  onSyncBarcodeToMobile?: (payload: {
+    barcode: string;
+    nombre?: string;
+    found?: boolean;
+    hasPhoto?: boolean;
+    photoRemoved?: boolean;
+    source?: string;
+    requestPhoto?: boolean;
+  }) => void;
   onRegistrarMovimientoStock: (data: {
     productoId: number;
     tipo: TipoMovimientoStock;
@@ -27,6 +44,7 @@ interface InventarioHubViewProps {
     almacenDestino?: string;
   }) => { ok: boolean; message: string };
   onAplicarAjustesFisicos: (sesion: Omit<InventarioFisicoSesion, 'id' | 'fechaHora'>) => { ok: boolean; message: string };
+  onPhotoContextChange?: (ctx: DesktopPhotoContextPayload) => void;
 }
 
 export function InventarioHubView({
@@ -35,17 +53,37 @@ export function InventarioHubView({
   sesionesFisicas,
   externalScanEvent,
   locatedProductEvent,
+  editProductEvent,
   mobilePhotoEvent,
   onSaveProducto,
   onDeleteProducto,
   onUpdateFoto,
   onConsumeExternalScan,
   onConsumeLocatedProduct,
+  onConsumeEditProduct,
   onConsumeMobilePhoto,
+  onSyncBarcodeToMobile,
   onRegistrarMovimientoStock,
   onAplicarAjustesFisicos,
+  onPhotoContextChange,
 }: InventarioHubViewProps) {
   const [subTab, setSubTab] = useState<'catalogo' | 'kardex' | 'fisico'>('catalogo');
+  const onPhotoContextChangeRef = useRef(onPhotoContextChange);
+  onPhotoContextChangeRef.current = onPhotoContextChange;
+
+  useEffect(() => {
+    if (subTab !== 'catalogo') {
+      onPhotoContextChangeRef.current?.({
+        canAcceptPhoto: false,
+        targetType: 'none',
+        targetLabel: subTab === 'kardex' ? 'Kardex y Movimientos' : 'Inventario Físico',
+        productId: null,
+        barcode: '',
+        productName: '',
+        hasPhoto: false,
+      });
+    }
+  }, [subTab]);
 
   return (
     <div className="space-y-4">
@@ -92,8 +130,12 @@ export function InventarioHubView({
           onConsumeExternalScan={onConsumeExternalScan}
           locatedProductEvent={locatedProductEvent}
           onConsumeLocatedProduct={onConsumeLocatedProduct}
+          editProductEvent={editProductEvent}
+          onConsumeEditProduct={onConsumeEditProduct}
           mobilePhotoEvent={mobilePhotoEvent}
           onConsumeMobilePhoto={onConsumeMobilePhoto}
+          onSyncBarcodeToMobile={onSyncBarcodeToMobile}
+          onPhotoContextChange={onPhotoContextChange}
         />
       )}
 

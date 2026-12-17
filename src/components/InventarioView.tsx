@@ -1,18 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bluetooth,
+  Camera,
   CheckCircle2,
+  Copy,
   ImagePlus,
   Pencil,
   Search,
+  Smartphone,
   Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
-import { Producto } from '../types/inventory';
+import { BrowserQRCodeSvgWriter } from '@zxing/library';
+import { DesktopPhotoContextPayload, Producto } from '../types/inventory';
 import { GRUPOS_CATEGORIAS, TODAS_LAS_CATEGORIAS } from '../data/categories';
 import { generateInternalEan13, playScannerBeep } from '../utils/barcode';
 import { ProductThumbnail } from './ProductThumbnail';
+import { InlineMobileQrCard } from './InlineMobileQrCard';
 
 interface InventarioViewProps {
   productos: Producto[];
@@ -23,8 +27,20 @@ interface InventarioViewProps {
   onConsumeExternalScan?: () => void;
   locatedProductEvent?: { productId: number; seq: number } | null;
   onConsumeLocatedProduct?: () => void;
+  editProductEvent?: { productId: number; seq: number } | null;
+  onConsumeEditProduct?: () => void;
   mobilePhotoEvent?: { dataUrl: string; barcode?: string; fileName?: string; seq: number } | null;
   onConsumeMobilePhoto?: () => void;
+  onSyncBarcodeToMobile?: (payload: {
+    barcode: string;
+    nombre?: string;
+    found?: boolean;
+    hasPhoto?: boolean;
+    photoRemoved?: boolean;
+    source?: string;
+    requestPhoto?: boolean;
+  }) => void;
+  onPhotoContextChange?: (ctx: DesktopPhotoContextPayload) => void;
 }
 
 export function InventarioView({
@@ -36,8 +52,12 @@ export function InventarioView({
   onConsumeExternalScan,
   locatedProductEvent,
   onConsumeLocatedProduct,
+  editProductEvent,
+  onConsumeEditProduct,
   mobilePhotoEvent,
   onConsumeMobilePhoto,
+  onSyncBarcodeToMobile,
+  onPhotoContextChange,
 }: InventarioViewProps) {
   const [editingId, setEditingId] = useState<number | undefined>(undefined);
   const [highlightedProductId, setHighlightedProductId] = useState<number | null>(null);
@@ -60,10 +80,26 @@ export function InventarioView({
 
   const [estadoMsg, setEstadoMsg] = useState<string | null>(null);
   const [esError, setEsError] = useState(false);
+  const [pendingUpdateProduct, setPendingUpdateProduct] = useState<Producto | null>(null);
+  const [pendingDeleteProduct, setPendingDeleteProduct] = useState<Producto | null>(null);
+  const [mobilePhotoModal, setMobilePhotoModal] = useState<{
+    productId?: number;
+    codigoBarras: string;
+    nombre: string;
+    currentPhoto: string | null;
+    receivedPhoto: string | null;
+  } | null>(null);
+  const [mobileScannerUrl, setMobileScannerUrl] = useState<string>(
+    `${window.location.origin}/mobile-scanner`
+  );
+  const [copiedMobileUrl, setCopiedMobileUrl] = useState(false);
 
   const rowRefs = useRef<Map<number, HTMLTableRowElement>>(new Map());
   const formCardRef = useRef<HTMLDivElement | null>(null);
   const nombreInputRef = useRef<HTMLInputElement | null>(null);
+  const mobileQrHostRef = useRef<HTMLDivElement | null>(null);
+  const mobilePhotoModalRef = useRef(mobilePhotoModal);
+  mobilePhotoModalRef.current = mobilePhotoModal;
   const inputLastKeyTimeRef = useRef<number>(0);
   const inputBurstCountRef = useRef<number>(0);
   const inputFlushTimerRef = useRef<number | null>(null);
@@ -89,33 +125,45 @@ export function InventarioView({
     }
   }, []);
 
-  const cargarParaEditar = (prod: Producto) => {
-    setEditingId(prod.id);
-    setHighlightedProductId(null);
-    setHighlightMode(null);
-    setCodigoBarras(prod.codigoBarras);
-    setNombre(prod.nombre);
-    if (TODAS_LAS_CATEGORIAS.includes(prod.categoria)) {
-      setCategoria(prod.categoria);
-      setUsarCategoriaPersonalizada(false);
-      setCategoriaPersonalizada('');
-    } else {
-      setUsarCategoriaPersonalizada(true);
-      setCategoriaPersonalizada(prod.categoria);
-    }
-    setPrecioCosto(String(prod.precioCosto));
-    setPrecioVenta(String(prod.precioVenta));
-    setStockActual(String(prod.stockActual));
-    setStockMinimo(String(prod.stockMinimo));
-    setStockMaximo(String(prod.stockMaximo ?? 50));
-    setRutaFoto(prod.rutaFoto);
-    setEstadoMsg(`Editando: ${prod.nombre}`);
-    setEsError(false);
-    window.setTimeout(() => {
-      formCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      nombreInputRef.current?.focus({ preventScroll: true });
-    }, 30);
-  };
+  const cargarParaEditar = useCallback(
+    (prod: Producto) => {
+      setEditingId(prod.id);
+      setHighlightedProductId(prod.id);
+      setHighlightMode('locate');
+      setCodigoBarras(prod.codigoBarras);
+      setNombre(prod.nombre);
+      if (TODAS_LAS_CATEGORIAS.includes(prod.categoria)) {
+        setCategoria(prod.categoria);
+        setUsarCategoriaPersonalizada(false);
+        setCategoriaPersonalizada('');
+      } else {
+        setUsarCategoriaPersonalizada(true);
+        setCategoriaPersonalizada(prod.categoria);
+      }
+      setPrecioCosto(String(prod.precioCosto));
+      setPrecioVenta(String(prod.precioVenta));
+      setStockActual(String(prod.stockActual));
+      setStockMinimo(String(prod.stockMinimo));
+      setStockMaximo(String(prod.stockMaximo ?? 50));
+      setRutaFoto(prod.rutaFoto);
+      setEstadoMsg(
+        `Editando: ${prod.nombre} (código ${prod.codigoBarras} enviado también al escáner del celular por si deseas actualizar su foto).`
+      );
+      setEsError(false);
+      onSyncBarcodeToMobile?.({
+        barcode: prod.codigoBarras,
+        nombre: prod.nombre,
+        found: true,
+        hasPhoto: Boolean(prod.rutaFoto),
+        source: 'Inventario PC',
+      });
+      window.setTimeout(() => {
+        formCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        nombreInputRef.current?.focus({ preventScroll: true });
+      }, 30);
+    },
+    [onSyncBarcodeToMobile]
+  );
 
   const verificarCodigoLocal = useCallback(
     (codeOverride?: string) => {
@@ -126,17 +174,19 @@ export function InventarioView({
         return;
       }
 
-      const existente = productos.find((p) => p.codigoBarras === code);
+      const existente = productos.find(
+        (p) => p.codigoBarras.trim().toLowerCase() === code.toLowerCase()
+      );
       if (existente) {
-        if (editingId === undefined) {
+        if (editingId === undefined || existente.id !== editingId) {
           playScannerBeep();
-          setCodigoBarras(existente.codigoBarras);
           setHighlightedProductId(existente.id);
           setHighlightMode('duplicate');
           setEstadoMsg(
-            `El producto "${existente.nombre}" (código ${existente.codigoBarras}) ya está registrado. Se marcó en el catálogo.`
+            `El producto "${existente.nombre}" (código ${existente.codigoBarras}) ya está registrado. Confirma si deseas actualizar su información.`
           );
           setEsError(false);
+          setPendingUpdateProduct(existente);
           window.setTimeout(() => {
             rowRefs.current.get(existente.id)?.scrollIntoView({
               behavior: 'smooth',
@@ -145,23 +195,28 @@ export function InventarioView({
           }, 40);
           return;
         }
-        if (existente.id !== editingId) {
-          setHighlightedProductId(null);
-          setHighlightMode(null);
-          setEstadoMsg(`Otro producto ("${existente.nombre}") ya utiliza el código ${code}.`);
-          setEsError(true);
-          return;
-        }
+        setEstadoMsg(`Editando actualmente "${existente.nombre}" (${code}).`);
+        setEsError(false);
+        return;
       }
 
       setHighlightedProductId(null);
       setHighlightMode(null);
       setCodigoBarras(code);
       setEsError(false);
-      setEstadoMsg(`Código '${code}' verificado. Completa los datos para guardar.`);
+      setEstadoMsg(
+        `Código nuevo '${code}' listo (enviado al celular por si deseas tomar su foto). Completa los datos para guardar.`
+      );
+      onSyncBarcodeToMobile?.({
+        barcode: code,
+        nombre: '',
+        found: false,
+        hasPhoto: false,
+        source: 'Inventario PC',
+      });
       window.setTimeout(() => nombreInputRef.current?.focus({ preventScroll: true }), 20);
     },
-    [codigoBarras, productos, editingId]
+    [codigoBarras, productos, editingId, onSyncBarcodeToMobile]
   );
 
   const verificarCodigoLocalRef = useRef(verificarCodigoLocal);
@@ -179,10 +234,18 @@ export function InventarioView({
     onConsumeLocatedProductRef.current = onConsumeLocatedProduct;
   }, [onConsumeLocatedProduct]);
 
+  const onConsumeEditProductRef = useRef(onConsumeEditProduct);
+  useEffect(() => {
+    onConsumeEditProductRef.current = onConsumeEditProduct;
+  }, [onConsumeEditProduct]);
+
   const onConsumeMobilePhotoRef = useRef(onConsumeMobilePhoto);
   useEffect(() => {
     onConsumeMobilePhotoRef.current = onConsumeMobilePhoto;
   }, [onConsumeMobilePhoto]);
+
+  const onPhotoContextChangeRef = useRef(onPhotoContextChange);
+  onPhotoContextChangeRef.current = onPhotoContextChange;
 
   const codigoBarrasRef = useRef(codigoBarras);
   codigoBarrasRef.current = codigoBarras;
@@ -190,8 +253,36 @@ export function InventarioView({
   const editingIdRef = useRef(editingId);
   editingIdRef.current = editingId;
 
+  useEffect(() => {
+    if (mobilePhotoModal) {
+      onPhotoContextChangeRef.current?.({
+        canAcceptPhoto: true,
+        targetType: 'inventario-modal',
+        targetLabel: 'Sacar foto con celular (Productos e Inventario)',
+        productId: mobilePhotoModal.productId ?? null,
+        barcode: mobilePhotoModal.codigoBarras.trim(),
+        productName: mobilePhotoModal.nombre.trim(),
+        hasPhoto: Boolean(mobilePhotoModal.receivedPhoto || mobilePhotoModal.currentPhoto),
+      });
+    } else {
+      onPhotoContextChangeRef.current?.({
+        canAcceptPhoto: true,
+        targetType: 'inventario-form',
+        targetLabel:
+          editingId !== undefined
+            ? 'Editar Producto (Productos e Inventario)'
+            : 'Registrar Producto (Productos e Inventario)',
+        productId: editingId ?? null,
+        barcode: codigoBarras.trim(),
+        productName: nombre.trim(),
+        hasPhoto: Boolean(rutaFoto),
+      });
+    }
+  }, [mobilePhotoModal, editingId, codigoBarras, nombre, rutaFoto]);
+
   const lastHandledScanSeqRef = useRef<number>(0);
   const lastHandledLocateSeqRef = useRef<number>(0);
+  const lastHandledEditSeqRef = useRef<number>(0);
   const lastHandledPhotoSeqRef = useRef<number>(0);
 
   useEffect(() => {
@@ -221,14 +312,84 @@ export function InventarioView({
   }, [locatedProductEvent, limpiarFormulario]);
 
   useEffect(() => {
+    if (!editProductEvent) return;
+    if (editProductEvent.seq === lastHandledEditSeqRef.current) return;
+    lastHandledEditSeqRef.current = editProductEvent.seq;
+    const target = productos.find((p) => p.id === editProductEvent.productId);
+    onConsumeEditProductRef.current?.();
+    if (target) {
+      cargarParaEditar(target);
+    }
+  }, [editProductEvent, productos, cargarParaEditar]);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/scanner/network-info')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { primaryUrl?: string } | null) => {
+        if (!active || !data) return;
+        const isLocal =
+          window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+        if (isLocal && data.primaryUrl) {
+          setMobileScannerUrl(data.primaryUrl);
+        } else {
+          setMobileScannerUrl(`${window.location.origin}/mobile-scanner`);
+        }
+      })
+      .catch(() => {
+        setMobileScannerUrl(`${window.location.origin}/mobile-scanner`);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const container = mobileQrHostRef.current;
+    if (!mobilePhotoModal || !container || !mobileScannerUrl) return;
+    container.innerHTML = '';
+    try {
+      const writer = new BrowserQRCodeSvgWriter();
+      const svg = writer.write(mobileScannerUrl, 152, 152);
+      container.appendChild(svg);
+    } catch {
+      // Ignorar si falla renderizado SVG
+    }
+  }, [mobilePhotoModal, mobileScannerUrl]);
+
+  useEffect(() => {
     if (!mobilePhotoEvent?.dataUrl) return;
     if (mobilePhotoEvent.seq === lastHandledPhotoSeqRef.current) return;
     lastHandledPhotoSeqRef.current = mobilePhotoEvent.seq;
-    setRutaFoto(mobilePhotoEvent.dataUrl);
-    if (!codigoBarrasRef.current.trim() && mobilePhotoEvent.barcode && editingIdRef.current === undefined) {
-      setCodigoBarras(mobilePhotoEvent.barcode);
+    const formCode = codigoBarrasRef.current.trim();
+    const photoCode = mobilePhotoEvent.barcode?.trim() || '';
+    const activeModal = mobilePhotoModalRef.current;
+
+    if (activeModal) {
+      if (activeModal.productId === undefined || editingIdRef.current === activeModal.productId) {
+        setRutaFoto(mobilePhotoEvent.dataUrl);
+      }
+      setMobilePhotoModal((prev) =>
+        prev
+          ? {
+              ...prev,
+              currentPhoto: mobilePhotoEvent.dataUrl,
+              receivedPhoto: mobilePhotoEvent.dataUrl,
+            }
+          : prev
+      );
+    } else {
+      setRutaFoto(mobilePhotoEvent.dataUrl);
+      if (!formCode && photoCode && editingIdRef.current === undefined) {
+        setCodigoBarras(photoCode);
+      }
     }
-    setEstadoMsg('Foto tomada desde el celular agregada automáticamente.');
+
+    setEstadoMsg(
+      photoCode
+        ? `Foto agregada desde el celular para el código ${photoCode}.`
+        : 'Foto agregada desde el celular correctamente.'
+    );
     setEsError(false);
     onConsumeMobilePhotoRef.current?.();
   }, [mobilePhotoEvent]);
@@ -246,8 +407,15 @@ export function InventarioView({
     setHighlightedProductId(null);
     setHighlightMode(null);
     setCodigoBarras(code);
-    setEstadoMsg(`Código interno generado: ${code}`);
+    setEstadoMsg(`Código interno generado: ${code} (enviado también al escáner del celular).`);
     setEsError(false);
+    onSyncBarcodeToMobile?.({
+      barcode: code,
+      nombre: nombre.trim(),
+      found: false,
+      hasPhoto: Boolean(rutaFoto),
+      source: 'Código interno PC',
+    });
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -282,13 +450,49 @@ export function InventarioView({
     e.target.value = '';
   };
 
-  const handleDeleteProducto = (id: number) => {
-    if (window.confirm('¿Estás seguro de eliminar este producto? Esta acción no se puede deshacer.')) {
-      onDeleteProducto(id);
-      limpiarFormulario(false);
-      setEstadoMsg('Producto eliminado correctamente.');
-      setEsError(false);
-    }
+  const openMobilePhotoModal = (targetProd?: Producto) => {
+    const code = targetProd ? targetProd.codigoBarras.trim() : codigoBarras.trim();
+    const prodName = targetProd ? targetProd.nombre : nombre.trim();
+    const existingProd =
+      targetProd ??
+      (editingId !== undefined
+        ? productos.find((p) => p.id === editingId)
+        : code
+          ? productos.find((p) => p.codigoBarras.trim().toLowerCase() === code.toLowerCase())
+          : undefined);
+    const currentPhoto = targetProd ? targetProd.rutaFoto : rutaFoto;
+
+    setCopiedMobileUrl(false);
+    setMobilePhotoModal({
+      productId: existingProd?.id,
+      codigoBarras: code,
+      nombre: prodName || existingProd?.nombre || 'Producto en registro',
+      currentPhoto,
+      receivedPhoto: null,
+    });
+
+    onSyncBarcodeToMobile?.({
+      barcode: code,
+      nombre: prodName || existingProd?.nombre || '',
+      found: Boolean(existingProd),
+      hasPhoto: Boolean(currentPhoto),
+      source: 'Sacar foto desde Inventario',
+      requestPhoto: true,
+    });
+  };
+
+  const handleDeleteProducto = (prod: Producto) => {
+    setPendingDeleteProduct(prod);
+  };
+
+  const confirmDeleteProducto = () => {
+    if (!pendingDeleteProduct) return;
+    const deletedName = pendingDeleteProduct.nombre;
+    onDeleteProducto(pendingDeleteProduct.id);
+    setPendingDeleteProduct(null);
+    limpiarFormulario(false);
+    setEstadoMsg(`Producto '${deletedName}' eliminado correctamente.`);
+    setEsError(false);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -299,21 +503,44 @@ export function InventarioView({
       return;
     }
 
+    const costoNum = Number(precioCosto);
+    const ventaNum = Number(precioVenta);
+    const stockNum = Number(stockActual);
+    const minNum = Number(stockMinimo);
+    const maxNum = Number(stockMaximo);
+
+    if (
+      !Number.isFinite(costoNum) ||
+      costoNum < 0 ||
+      !Number.isFinite(ventaNum) ||
+      ventaNum < 0 ||
+      !Number.isFinite(stockNum) ||
+      stockNum < 0 ||
+      !Number.isFinite(minNum) ||
+      minNum < 0 ||
+      !Number.isFinite(maxNum) ||
+      maxNum < 0
+    ) {
+      setEstadoMsg('Los precios y existencias deben ser números válidos mayores o iguales a 0.');
+      setEsError(true);
+      return;
+    }
+
     const finalCat = usarCategoriaPersonalizada
       ? categoriaPersonalizada.trim() || 'Abarrotes y General'
       : categoria;
 
-    const minVal = Math.max(0, Math.floor(Number(stockMinimo) || 0));
-    const maxVal = Math.max(minVal, Math.floor(Number(stockMaximo) || 0));
+    const minVal = Math.floor(minNum);
+    const maxVal = Math.max(minVal, Math.floor(maxNum));
 
     const res = onSaveProducto(
       {
         codigoBarras: codigoBarras.trim(),
         nombre: nombre.trim(),
         categoria: finalCat,
-        precioCosto: Math.max(0, Number(precioCosto) || 0),
-        precioVenta: Math.max(0, Number(precioVenta) || 0),
-        stockActual: Math.max(0, Math.floor(Number(stockActual) || 0)),
+        precioCosto: costoNum,
+        precioVenta: ventaNum,
+        stockActual: Math.floor(stockNum),
         stockMinimo: minVal,
         stockMaximo: maxVal,
         rutaFoto,
@@ -558,13 +785,20 @@ export function InventarioView({
               4. Fotografía del Producto
             </div>
             <div className="flex items-center gap-3">
-              <div className="w-16 h-16 rounded-md border border-slate-300 bg-white flex items-center justify-center overflow-hidden shrink-0">
-                {rutaFoto ? (
-                  <img src={rutaFoto} alt="Foto" className="w-full h-full object-contain" />
-                ) : (
+              {rutaFoto ? (
+                <ProductThumbnail
+                  src={rutaFoto}
+                  alt={
+                    nombre.trim() ||
+                    (codigoBarras.trim() ? `Producto nuevo (${codigoBarras.trim()})` : 'Producto nuevo')
+                  }
+                  size="md"
+                />
+              ) : (
+                <div className="w-14 h-14 rounded-lg border border-slate-300 bg-white flex items-center justify-center overflow-hidden shrink-0">
                   <ImagePlus className="w-6 h-6 text-slate-400" />
-                )}
-              </div>
+                </div>
+              )}
               <div className="space-y-1.5 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer transition-colors">
@@ -572,29 +806,44 @@ export function InventarioView({
                     {rutaFoto ? 'Cambiar imagen' : 'Cargar imagen'}
                     <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
                   </label>
-                  <label
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-[#0F6CBD] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer transition-colors"
-                    title="Selecciona una foto recibida en la PC por Bluetooth clásico"
-                  >
-                    <Bluetooth className="w-3.5 h-3.5" />
-                    Importar de Bluetooth
-                    <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
-                  </label>
-                </div>
-                {rutaFoto && (
                   <button
                     type="button"
-                    onClick={() => setRutaFoto(null)}
-                    className="block text-[11px] text-red-600 hover:underline"
+                    onClick={() => openMobilePhotoModal()}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-[#0F6CBD] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors"
+                    title="Envía este producto al celular para sacar o actualizar su fotografía"
                   >
-                    Quitar foto
+                    <Smartphone className="w-3.5 h-3.5" />
+                    Sacar foto con celular
                   </button>
-                )}
+                  {rutaFoto && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRutaFoto(null);
+                        setEstadoMsg('Foto quitada. Puedes tomar una nueva desde tu celular o cargarla desde la PC.');
+                        setEsError(false);
+                        onSyncBarcodeToMobile?.({
+                          barcode: codigoBarras.trim(),
+                          nombre: nombre.trim(),
+                          found: editingId !== undefined,
+                          hasPhoto: false,
+                          photoRemoved: true,
+                          source: 'PC (foto eliminada)',
+                        });
+                      }}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-red-700 bg-white hover:bg-red-50 border border-red-200 rounded-md transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Quitar foto
+                    </button>
+                  )}
+                </div>
                 <span className="block text-[10px] text-slate-500">
-                  Wi-Fi o Red Bluetooth la agregan sola al tomar foto; en Windows (.exe) también puedes recibir por Bluetooth clásico automáticamente.
+                  Escanea el QR de abajo con tu teléfono o usa &quot;Sacar foto con celular&quot; para actualizar la imagen automáticamente.
                 </span>
               </div>
             </div>
+            <InlineMobileQrCard url={mobileScannerUrl} compact />
           </div>
 
           {estadoMsg && (
@@ -735,7 +984,11 @@ export function InventarioView({
                       }
                     >
                       <td className="py-2.5 px-3 align-middle">
-                        <label className="group relative inline-flex cursor-pointer" title="Cambiar foto">
+                        <label
+                          className="group relative inline-flex cursor-pointer"
+                          title={prod.rutaFoto ? undefined : 'Agregar foto'}
+                          aria-label={`Cambiar foto de ${prod.nombre}`}
+                        >
                           <ProductThumbnail src={prod.rutaFoto} alt={prod.nombre} size="sm" />
                           <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-[#0F6CBD] text-white flex items-center justify-center opacity-90 group-hover:scale-110 transition-transform">
                             <ImagePlus className="w-2.5 h-2.5" />
@@ -786,6 +1039,14 @@ export function InventarioView({
                         <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
+                            onClick={() => openMobilePhotoModal(prod)}
+                            className="p-1.5 text-slate-600 hover:text-[#0F6CBD] hover:bg-blue-50 rounded"
+                            title="Sacar foto con el celular para actualizar este producto"
+                          >
+                            <Camera className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => cargarParaEditar(prod)}
                             className="p-1.5 text-slate-600 hover:text-[#0F6CBD] hover:bg-blue-50 rounded"
                             title="Editar producto"
@@ -794,7 +1055,7 @@ export function InventarioView({
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleDeleteProducto(prod.id)}
+                            onClick={() => handleDeleteProducto(prod)}
                             className="p-1.5 text-slate-600 hover:text-red-700 hover:bg-red-50 rounded"
                             title="Eliminar producto"
                           >
@@ -810,6 +1071,222 @@ export function InventarioView({
           </table>
         </div>
       </div>
+
+      {pendingUpdateProduct && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-md shadow-xl p-5 space-y-4">
+            <div className="space-y-1.5">
+              <h3 className="text-base font-bold text-slate-900">
+                Producto ya registrado
+              </h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                El producto <span className="font-bold text-slate-900">&quot;{pendingUpdateProduct.nombre}&quot;</span>{' '}
+                (código <span className="font-mono font-semibold text-slate-800">{pendingUpdateProduct.codigoBarras}</span>)
+                ya existe en el inventario. ¿Deseas actualizar su información o modificar su fotografía desde el celular?
+              </p>
+            </div>
+            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-center gap-3">
+              <ProductThumbnail src={pendingUpdateProduct.rutaFoto} alt={pendingUpdateProduct.nombre} size="sm" />
+              <div className="min-w-0 text-xs">
+                <div className="font-bold text-slate-900 truncate">{pendingUpdateProduct.nombre}</div>
+                <div className="text-slate-500 font-mono">
+                  Precio: ${pendingUpdateProduct.precioVenta.toFixed(2)} MXN · Stock: {pendingUpdateProduct.stockActual}
+                </div>
+              </div>
+            </div>
+            <div className="flex gap-2 justify-end">
+              <button
+                type="button"
+                onClick={() => setPendingUpdateProduct(null)}
+                className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md"
+              >
+                No, solo consultar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = pendingUpdateProduct;
+                  setPendingUpdateProduct(null);
+                  cargarParaEditar(target);
+                }}
+                className="px-4 py-2 text-xs font-bold text-white bg-[#0F6CBD] hover:bg-[#0c5aa1] rounded-md"
+              >
+                Sí, actualizar información
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {pendingDeleteProduct && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-md shadow-xl p-5 space-y-4">
+            <div className="space-y-1.5">
+              <h3 className="text-base font-bold text-slate-900">
+                Confirmar eliminación de producto
+              </h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                ¿Estás seguro de eliminar <span className="font-bold text-slate-900">&quot;{pendingDeleteProduct.nombre}&quot;</span>{' '}
+                (código <span className="font-mono font-semibold text-slate-800">{pendingDeleteProduct.codigoBarras}</span>)? Esta acción también elimina su historial de ventas en la sesión y no se puede deshacer.
+              </p>
+            </div>
+            <div className="flex gap-2 justify-end">
+              <button
+                type="button"
+                onClick={() => setPendingDeleteProduct(null)}
+                className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeleteProducto}
+                className="px-4 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-md"
+              >
+                Sí, eliminar producto
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {mobilePhotoModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-lg shadow-xl p-5 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Smartphone className="w-4 h-4 text-[#0F6CBD]" />
+                  <span>Sacar foto con celular</span>
+                </h3>
+                <p className="text-xs text-slate-600">
+                  Producto: <span className="font-bold text-slate-900">{mobilePhotoModal.nombre}</span>
+                  {mobilePhotoModal.codigoBarras ? (
+                    <>
+                      {' '}
+                      · Código:{' '}
+                      <span className="font-mono font-semibold text-slate-800">
+                        {mobilePhotoModal.codigoBarras}
+                      </span>
+                    </>
+                  ) : (
+                    ' (sin código ingresado aún: la foto se cargará en el formulario)'
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobilePhotoModal(null)}
+                className="text-xs font-semibold text-slate-500 hover:text-slate-800"
+              >
+                Cerrar
+              </button>
+            </div>
+
+            {mobilePhotoModal.receivedPhoto ? (
+              <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center gap-2 font-semibold">
+                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                <span>
+                  {mobilePhotoModal.productId !== undefined
+                    ? '¡Foto recibida desde el celular y actualizada directamente en el producto!'
+                    : '¡Foto recibida desde el celular y agregada al formulario! Guarda el producto para conservarla.'}
+                </span>
+              </div>
+            ) : (
+              <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-xs text-[#0F6CBD] font-medium">
+                Solicitud enviada al celular conectado. En tu teléfono presiona &quot;Tomar Foto Ahora&quot; o &quot;Cámara&quot; para actualizar la imagen aquí.
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+              <div className="border border-slate-200 rounded-lg p-3 bg-slate-50 flex flex-col items-center gap-2">
+                <span className="text-[11px] font-semibold text-slate-700">
+                  {mobilePhotoModal.receivedPhoto ? 'Foto actualizada' : 'Vista previa actual'}
+                </span>
+                {mobilePhotoModal.receivedPhoto || mobilePhotoModal.currentPhoto ? (
+                  <ProductThumbnail
+                    src={mobilePhotoModal.receivedPhoto || mobilePhotoModal.currentPhoto || ''}
+                    alt={
+                      mobilePhotoModal.productId !== undefined
+                        ? mobilePhotoModal.nombre
+                        : nombre.trim() || mobilePhotoModal.nombre
+                    }
+                    size="lg"
+                  />
+                ) : (
+                  <div className="w-24 h-24 rounded-lg border border-slate-200 bg-white flex items-center justify-center overflow-hidden">
+                    <ImagePlus className="w-8 h-8 text-slate-300" />
+                  </div>
+                )}
+              </div>
+
+              <div className="border border-slate-200 rounded-lg p-3 bg-slate-50 flex flex-col items-center gap-2 text-center">
+                <span className="text-[11px] font-semibold text-slate-700">
+                  Si tu celular aún no está abierto, escanea este QR
+                </span>
+                <div
+                  ref={mobileQrHostRef}
+                  className="bg-white p-2 rounded-md border border-slate-200 min-h-[168px] flex items-center justify-center"
+                />
+                <div className="w-full flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    readOnly
+                    value={mobileScannerUrl}
+                    className="flex-1 px-2 py-1 text-[10px] font-mono bg-white border border-slate-300 rounded text-slate-700"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(mobileScannerUrl);
+                        setCopiedMobileUrl(true);
+                      } catch {
+                        setCopiedMobileUrl(false);
+                      }
+                    }}
+                    className="px-2 py-1 text-[10px] font-semibold bg-white border border-slate-300 rounded hover:bg-slate-100 inline-flex items-center gap-1"
+                  >
+                    <Copy className="w-3 h-3" />
+                    {copiedMobileUrl ? 'Copiado' : 'Copiar'}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => openMobilePhotoModal(
+                  mobilePhotoModal.productId !== undefined
+                    ? productos.find((p) => p.id === mobilePhotoModal.productId)
+                    : undefined
+                )}
+                className="px-3.5 py-2 text-xs font-semibold text-[#0F6CBD] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md"
+              >
+                Reenviar aviso al celular
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobilePhotoModal(null)}
+                className="px-4 py-2 text-xs font-bold text-white bg-[#0F6CBD] hover:bg-[#0c5aa1] rounded-md"
+              >
+                {mobilePhotoModal.receivedPhoto ? 'Listo' : 'Cerrar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

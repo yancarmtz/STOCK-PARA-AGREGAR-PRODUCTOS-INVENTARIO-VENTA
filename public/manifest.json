@@ -1,0 +1,25 @@
+{
+  "name": "StockPro Mobile Scanner",
+  "short_name": "StockPro Scanner",
+  "description": "Aplicación compañera Android para escaneo de códigos de barras y captura de fotos conectada de forma segura a StockPro Windows",
+  "start_url": "/mobile-scanner",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0F6CBD",
+  "theme_color": "#0F6CBD",
+  "icons": [
+    {
+      "src": "/assets/aistudio/image_d791b1dd.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/assets/aistudio/image_d791b1dd.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

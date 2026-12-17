@@ -25,6 +25,7 @@ interface VentaRapidaModalProps {
   onAgregarAlCarrito: (producto: Producto, cantidad: number) => void;
   onReabastecer: (producto: Producto, cantidad: number) => void;
   onUpdateFoto?: (producto: Producto, rutaFoto: string | null) => void;
+  onEditarEnInventario?: (producto: Producto) => void;
 }
 
 export function VentaRapidaModal({
@@ -34,6 +35,7 @@ export function VentaRapidaModal({
   onAgregarAlCarrito,
   onReabastecer,
   onUpdateFoto,
+  onEditarEnInventario,
 }: VentaRapidaModalProps) {
   const sinStock = producto.stockActual <= 0;
   const [cantidad, setCantidad] = useState<number>(sinStock ? 1 : 1);
@@ -105,6 +107,7 @@ export function VentaRapidaModal({
           <div className="flex items-start gap-4 p-4 rounded-lg border border-slate-200 bg-slate-50/70">
             <div className="flex flex-col items-center gap-1.5 shrink-0">
               <label
+                data-no-press-blue="true"
                 className="cursor-pointer group relative"
                 title="Haz clic para agregar o cambiar la imagen del producto"
               >
@@ -400,17 +403,31 @@ export function VentaRapidaModal({
 
         {/* Acciones */}
         <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              onReabastecer(producto, cantidad);
-              onClose();
-            }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors"
-          >
-            <PackagePlus className="w-4 h-4" />
-            Reabastecer (+{cantidad})
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                onReabastecer(producto, cantidad);
+                onClose();
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors"
+            >
+              <PackagePlus className="w-4 h-4" />
+              Reabastecer (+{cantidad})
+            </button>
+            {onEditarEnInventario && (
+              <button
+                type="button"
+                onClick={() => {
+                  onEditarEnInventario(producto);
+                  onClose();
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-[#0F6CBD] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors"
+              >
+                Actualizar info
+              </button>
+            )}
+          </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <button

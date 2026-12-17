@@ -14,12 +14,30 @@ public partial class VentaRapidaModalViewModel : ObservableObject
 {
     private readonly AppDbContext _db;
     private readonly IBarcodeLookupService _lookupService;
+    private readonly IBarcodeScannerService _scannerService;
+    private readonly IMobileWifiScannerService _wifiService;
 
     [ObservableProperty]
     private Producto producto = new();
 
     [ObservableProperty]
     private string? rutaFotoProducto;
+
+    partial void OnRutaFotoProductoChanged(string? value) => NotificarContextoFoto();
+
+    private void NotificarContextoFoto()
+    {
+        _wifiService.ActualizarContextoFotoDesktop(
+            canAcceptPhoto: true,
+            targetType: "venta-rapida",
+            targetLabel: "Venta Rápida",
+            barcode: Producto.CodigoBarras ?? string.Empty,
+            productName: Producto.Nombre ?? string.Empty,
+            hasPhoto: !string.IsNullOrWhiteSpace(RutaFotoProducto));
+    }
+
+    [ObservableProperty]
+    private string mensajeFoto = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Subtotal))]
@@ -128,16 +146,58 @@ public partial class VentaRapidaModalViewModel : ObservableObject
 
     public event Action<bool>? CerrarSolicitado;
 
-    public VentaRapidaModalViewModel(AppDbContext db, IBarcodeLookupService lookupService)
+    public VentaRapidaModalViewModel(
+        AppDbContext db,
+        IBarcodeLookupService lookupService,
+        IBarcodeScannerService scannerService,
+        IMobileWifiScannerService wifiService)
     {
         _db = db;
         _lookupService = lookupService;
+        _scannerService = scannerService;
+        _wifiService = wifiService;
+        _scannerService.FotoMovilRecibida += OnFotoMovilRecibida;
+    }
+
+    public void DesuscribirEventos()
+    {
+        _scannerService.FotoMovilRecibida -= OnFotoMovilRecibida;
+    }
+
+    private void OnFotoMovilRecibida(string rutaRelativa, string? codigoSugerido)
+    {
+        if (string.IsNullOrWhiteSpace(rutaRelativa))
+            return;
+
+        Producto.RutaFoto = rutaRelativa;
+        RutaFotoProducto = rutaRelativa;
+        FotoActualizada = true;
+        MensajeFoto = "Foto agregada desde el celular.";
+        _ = GuardarFotoConfirmadaEnDbAsync(rutaRelativa);
+    }
+
+    private async Task GuardarFotoConfirmadaEnDbAsync(string rutaRelativa)
+    {
+        try
+        {
+            var prodDb = await _db.Productos.FindAsync(Producto.Id);
+            if (prodDb is not null)
+            {
+                prodDb.RutaFoto = rutaRelativa;
+                await _db.SaveChangesAsync();
+            }
+        }
+        catch
+        {
+            // Ignorar si falla persistencia puntual
+        }
     }
 
     public void CargarProducto(Producto prod)
     {
         Producto = prod;
         RutaFotoProducto = prod.RutaFoto;
+        MensajeFoto = string.Empty;
         Cantidad = prod.StockActual > 0 ? 1 : 0;
         MetodoPago = "Efectivo";
         PagoRecibido = 0m;
@@ -145,6 +205,19 @@ public partial class VentaRapidaModalViewModel : ObservableObject
         MensajeError = prod.StockActual <= 0
             ? "Sin existencias en inventario. Puedes reabastecer stock desde esta ventana."
             : string.Empty;
+        NotificarContextoFoto();
+    }
+
+    [RelayCommand]
+    public void SacarFotoConCelular()
+    {
+        _scannerService.SincronizarCodigoActivoConMovil(
+            Producto.CodigoBarras,
+            Producto.Nombre,
+            true,
+            !string.IsNullOrWhiteSpace(RutaFotoProducto),
+            solicitarFoto: true);
+        MensajeFoto = $"Solicitud enviada al celular para '{Producto.Nombre}'. Toma la foto en tu teléfono para actualizarla aquí.";
     }
 
     [RelayCommand]
@@ -207,6 +280,13 @@ public partial class VentaRapidaModalViewModel : ObservableObject
         Producto.RutaFoto = rutaLocal;
         RutaFotoProducto = rutaLocal;
         FotoActualizada = true;
+        MensajeFoto = "Foto actualizada correctamente.";
+        _scannerService.SincronizarCodigoActivoConMovil(
+            Producto.CodigoBarras,
+            Producto.Nombre,
+            true,
+            true,
+            solicitarFoto: false);
     }
 
     [RelayCommand]

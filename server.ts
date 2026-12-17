@@ -193,6 +193,21 @@ async function lookupBarcodeCascade(code: string) {
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '10mb' }));
+  const setNoStoreHeaders = (res: express.Response) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+  };
+  app.use('/mobile-scanner', (_req, res, next) => {
+    setNoStoreHeaders(res);
+    next();
+  });
+  app.use((req, res, next) => {
+    if (req.path === '/' || req.path === '/index.html') {
+      setNoStoreHeaders(res);
+    }
+    next();
+  });
   app.use('/api/scanner', createScannerRouter());
 
   // Endpoint cascada UPCitemdb -> OpenFoodFacts + descarga local de imagen
@@ -234,7 +249,10 @@ async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        allowedHosts: true,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -242,6 +260,7 @@ async function startServer() {
     const distPath = path.resolve(__dirname, 'dist');
     app.use(express.static(distPath));
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

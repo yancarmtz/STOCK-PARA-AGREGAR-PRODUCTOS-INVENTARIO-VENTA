@@ -174,12 +174,12 @@ public partial class ConfiguracionViewModel : ObservableObject
             return;
         }
 
-        var confirm = System.Windows.MessageBox.Show(
+        var confirm = global::System.Windows.MessageBox.Show(
             $"¿Eliminar al usuario '{usuario.Nombre}' (@{usuario.NombreUsuario})?",
             "Confirmar eliminación",
-            System.Windows.MessageBoxButton.YesNo,
-            System.Windows.MessageBoxImage.Warning);
-        if (confirm != System.Windows.MessageBoxResult.Yes) return;
+            global::System.Windows.MessageBoxButton.YesNo,
+            global::System.Windows.MessageBoxImage.Warning);
+        if (confirm != global::System.Windows.MessageBoxResult.Yes) return;
 
         var entity = await _db.Usuarios.FirstOrDefaultAsync(u => u.Id == usuario.Id);
         if (entity is not null)

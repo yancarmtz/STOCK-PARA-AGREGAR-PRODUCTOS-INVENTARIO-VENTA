@@ -49,6 +49,7 @@ public interface IBarcodeScannerService : IDisposable
     event Action? ErroresActualizados;
     event Action<string>? EstadoCambiado;
     event Func<string, Task>? PingDispositivoRemotoSolicitado;
+    event Func<string, string, bool, bool, bool, bool, Task>? CodigoActivoMovilSolicitado;
 
     List<EscanerDetectado> DetectarEscaneresWindows();
     bool ConectarPuertoCom(string puertoCom, int baudRate = 9600);
@@ -81,6 +82,7 @@ public interface IBarcodeScannerService : IDisposable
     Task<string> ProbarDispositivoAsync(string dispositivoId);
     void RegistrarLog(string dispositivo, string origen, string mensaje, string nivel = "Error");
     void LimpiarRegistroErrores();
+    void SincronizarCodigoActivoConMovil(string codigo, string nombre, bool existe, bool tieneFoto, bool solicitarFoto = false, bool fotoEliminada = false);
 }
 
 public class BarcodeScannerService : IBarcodeScannerService
@@ -272,6 +274,7 @@ public class BarcodeScannerService : IBarcodeScannerService
     public event Action? ErroresActualizados;
     public event Action<string>? EstadoCambiado;
     public event Func<string, Task>? PingDispositivoRemotoSolicitado;
+    public event Func<string, string, bool, bool, bool, bool, Task>? CodigoActivoMovilSolicitado;
 
     public BarcodeScannerService()
     {
@@ -521,7 +524,8 @@ public class BarcodeScannerService : IBarcodeScannerService
             string prefix = string.IsNullOrWhiteSpace(codigoSugerido)
                 ? "MOVIL"
                 : string.Concat(codigoSugerido.Trim().Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
-            string fileName = $"FOTO_{prefix}_{DateTime.Now:yyyyMMddHHmmssfff}{ext}";
+            string uniqueSuffix = Guid.NewGuid().ToString("N")[..4];
+            string fileName = $"FOTO_{prefix}_{DateTime.Now:yyyyMMddHHmmssfff}_{uniqueSuffix}{ext}";
             string fullPath = Path.Combine(StockProWindows.Data.AppStoragePaths.ImagesFolderPath, fileName);
             File.WriteAllBytes(fullPath, bytes);
 
@@ -761,6 +765,26 @@ public class BarcodeScannerService : IBarcodeScannerService
         lock (_erroresLock)
             _registroErrores.Clear();
         SafeBeginInvoke(() => ErroresActualizados?.Invoke());
+    }
+
+    public void SincronizarCodigoActivoConMovil(string codigo, string nombre, bool existe, bool tieneFoto, bool solicitarFoto = false, bool fotoEliminada = false)
+    {
+        if (_disposed) return;
+        string clean = LimpiarCodigoConservandoCeros(codigo);
+        if ((string.IsNullOrEmpty(clean) && !solicitarFoto && !fotoEliminada) || CodigoActivoMovilSolicitado is null)
+            return;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await CodigoActivoMovilSolicitado.Invoke(clean, nombre ?? string.Empty, existe, tieneFoto, solicitarFoto, fotoEliminada);
+            }
+            catch
+            {
+                // Ignorar error de difusión al móvil
+            }
+        });
     }
 
     private void NotificarDispositivosUniversales()

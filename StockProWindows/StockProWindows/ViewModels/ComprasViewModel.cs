@@ -236,12 +236,12 @@ public partial class ComprasViewModel : ObservableObject
     public async Task EliminarProveedorAsync(Proveedor? prov)
     {
         if (prov is null) return;
-        var res = System.Windows.MessageBox.Show(
+        var res = global::System.Windows.MessageBox.Show(
             $"¿Eliminar al proveedor '{prov.NombreComercial}'?",
             "Confirmar eliminación",
-            System.Windows.MessageBoxButton.YesNo,
-            System.Windows.MessageBoxImage.Warning);
-        if (res != System.Windows.MessageBoxResult.Yes) return;
+            global::System.Windows.MessageBoxButton.YesNo,
+            global::System.Windows.MessageBoxImage.Warning);
+        if (res != global::System.Windows.MessageBoxResult.Yes) return;
 
         var entity = await _db.Proveedores.FirstOrDefaultAsync(p => p.Id == prov.Id);
         if (entity is not null)

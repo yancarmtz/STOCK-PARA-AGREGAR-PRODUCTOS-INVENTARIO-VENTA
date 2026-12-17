@@ -10,6 +10,12 @@
                 <ui:ControlsDictionary />
             </ResourceDictionary.MergedDictionaries>
 
+            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#0F6CBD" />
+            <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#0F6CBD" />
+            <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#0F6CBD" />
+            <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#FFFFFF" />
+
             <converters:PathToImageConverter x:Key="PathToImageConverter" />
             <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
             <converters:NullToVisibilityConverter x:Key="NullToVisibilityConverter" />

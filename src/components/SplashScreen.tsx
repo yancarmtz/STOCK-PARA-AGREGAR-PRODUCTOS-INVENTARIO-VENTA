@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Loader2 } from 'lucide-react';
+import { Bluetooth, CheckCircle2, Loader2, QrCode, Usb, Wifi } from 'lucide-react';
 import { MovimientoVenta, Producto } from '../types/inventory';
 
 interface SplashScreenProps {
@@ -16,6 +16,19 @@ interface CheckStep {
   label: string;
 }
 
+interface ScannerCheckSummary {
+  checked: boolean;
+  usbCount: number;
+  usbLabel: string;
+  wifiConnected: number;
+  wifiReady: boolean;
+  wifiLabel: string;
+  bluetoothCount: number;
+  bluetoothLabel: string;
+  mobileQrReady: boolean;
+  mobileQrLabel: string;
+}
+
 const BARCODE_WIDTHS = [4, 2, 6, 2, 5, 2, 7, 2, 4, 2, 6, 3, 5, 2];
 
 export function SplashScreen({
@@ -28,10 +41,22 @@ export function SplashScreen({
   const [fadingOut, setFadingOut] = useState(false);
   const [steps, setSteps] = useState<CheckStep[]>([
     { id: 1, status: 'activo', label: 'Validando base de datos local (solo lectura)...' },
-    { id: 2, status: 'pendiente', label: 'Validando datos importados de Excel sin modificar nada...' },
+    { id: 2, status: 'pendiente', label: 'Revisando escáner físico (USB, Wi-Fi, Bluetooth) y Celular QR...' },
     { id: 3, status: 'pendiente', label: 'Cargando opciones: Inicio, Inventario, POS, Excel y Ayuda...' },
     { id: 4, status: 'pendiente', label: 'Ordenando catálogo A–Z y escáner listo...' },
   ]);
+  const [scannerSummary, setScannerSummary] = useState<ScannerCheckSummary>({
+    checked: false,
+    usbCount: 0,
+    usbLabel: 'Revisando...',
+    wifiConnected: 0,
+    wifiReady: false,
+    wifiLabel: 'Revisando...',
+    bluetoothCount: 0,
+    bluetoothLabel: 'Revisando...',
+    mobileQrReady: false,
+    mobileQrLabel: 'Iniciando...',
+  });
 
   const productosRef = useRef(productos);
   const movimientosRef = useRef(movimientos);
@@ -57,6 +82,97 @@ export function SplashScreen({
     const updateStep = (id: number, status: StepStatus, label: string) => {
       if (cancelled) return;
       setSteps((prev) => prev.map((s) => (s.id === id ? { ...s, status, label } : s)));
+    };
+
+    const detectStartupScanners = async (): Promise<ScannerCheckSummary> => {
+      let usbCount = 0;
+      let bluetoothCount = 0;
+      let wifiConnected = 0;
+      let wifiReady = false;
+      let mobileQrReady = false;
+
+      const nav = navigator as Navigator & {
+        hid?: { getDevices?: () => Promise<Array<{ productName?: string }>> };
+        serial?: { getPorts?: () => Promise<Array<unknown>> };
+        bluetooth?: { getDevices?: () => Promise<Array<{ name?: string }>> };
+      };
+
+      try {
+        if (nav.hid?.getDevices) {
+          const hidDevices = await nav.hid.getDevices();
+          usbCount += hidDevices.length;
+        }
+      } catch {
+        // Sin permisos WebHID previos
+      }
+
+      try {
+        if (nav.serial?.getPorts) {
+          const ports = await nav.serial.getPorts();
+          usbCount += ports.length;
+        }
+      } catch {
+        // Sin permisos WebSerial previos
+      }
+
+      try {
+        if (nav.bluetooth?.getDevices) {
+          const btDevices = await nav.bluetooth.getDevices();
+          bluetoothCount += btDevices.length;
+        }
+      } catch {
+        // Sin permisos WebBluetooth previos
+      }
+
+      try {
+        const controller = new AbortController();
+        const abortId = window.setTimeout(() => controller.abort(), 700);
+        const [netRes, devRes] = await Promise.all([
+          fetch('/api/scanner/network-info', { signal: controller.signal }),
+          fetch('/api/scanner/devices', { signal: controller.signal }),
+        ]);
+        window.clearTimeout(abortId);
+
+        if (netRes.ok) {
+          const netData = (await netRes.json()) as {
+            lanUrls?: string[];
+            bluetoothUrls?: string[];
+            primaryUrl?: string;
+          };
+          wifiReady = Boolean((netData.lanUrls && netData.lanUrls.length > 0) || netData.primaryUrl);
+          mobileQrReady = Boolean(netData.primaryUrl);
+          if (netData.bluetoothUrls && netData.bluetoothUrls.length > 0) {
+            bluetoothCount = Math.max(bluetoothCount, netData.bluetoothUrls.length);
+          }
+        }
+
+        if (devRes.ok) {
+          const devData = (await devRes.json()) as {
+            devices?: Array<{ connected?: boolean; blocked?: boolean }>;
+          };
+          wifiConnected = (devData.devices || []).filter((d) => d.connected && !d.blocked).length;
+        }
+      } catch {
+        // Red local o servidor en preparación
+      }
+
+      return {
+        checked: true,
+        usbCount,
+        usbLabel: usbCount > 0 ? `${usbCount} conectado(s)` : 'Sin USB (HID listo)',
+        wifiConnected,
+        wifiReady,
+        wifiLabel:
+          wifiConnected > 0
+            ? `${wifiConnected} en línea`
+            : wifiReady
+              ? 'Red lista'
+              : 'Sin red',
+        bluetoothCount,
+        bluetoothLabel: bluetoothCount > 0 ? `${bluetoothCount} conectado(s)` : 'Sin detectar',
+        mobileQrReady,
+        mobileQrLabel: mobileQrReady ? 'QR listo' : 'En espera',
+      };
     };
 
     const runDiagnostics = async () => {
@@ -108,30 +224,43 @@ export function SplashScreen({
             ? `Base de datos OK: ${listaProductos.length} productos y ${listaMovimientos.length} ventas`
             : `Base revisada: ${listaProductos.length} productos (${observaciones} observación(es))`
         );
-        updateStep(2, 'activo', 'Validando datos importados desde Excel sin modificar nada...');
+        updateStep(2, 'activo', 'Revisando escáner físico (USB, Wi-Fi, Bluetooth) y Celular QR...');
         setProgress(48);
-        setStatusMessage('Comprobando registros de Excel y lectores de código...');
+        setStatusMessage('Buscando escáneres USB, Wi-Fi y Bluetooth conectados...');
       });
 
-      let apiLista = false;
-      try {
-        const controller = new AbortController();
-        const abortId = window.setTimeout(() => controller.abort(), 500);
-        const res = await fetch('/api/wpf-project/files', { signal: controller.signal });
-        window.clearTimeout(abortId);
-        apiLista = res.ok;
-      } catch {
-        apiLista = false;
-      }
+      const [hwResult, apiLista] = await Promise.all([
+        detectStartupScanners(),
+        (async () => {
+          try {
+            const controller = new AbortController();
+            const abortId = window.setTimeout(() => controller.abort(), 500);
+            const res = await fetch('/api/wpf-project/files', { signal: controller.signal });
+            window.clearTimeout(abortId);
+            return res.ok;
+          } catch {
+            return false;
+          }
+        })(),
+      ]);
 
-      scheduleAt(600, () => {
-        updateStep(2, 'ok', `Datos Excel (${categorias.size} cat.) y escáner HID listos`);
+      const totalFisicos = hwResult.usbCount + hwResult.bluetoothCount + hwResult.wifiConnected;
+
+      scheduleAt(680, () => {
+        setScannerSummary(hwResult);
+        updateStep(
+          2,
+          'ok',
+          totalFisicos > 0
+            ? `Escáner físico detectado: USB (${hwResult.usbCount}), BT (${hwResult.bluetoothCount}), Wi-Fi (${hwResult.wifiConnected}) · QR listo`
+            : `Sin escáner físico USB/BT/Wi-Fi · Plug & Play, Celular QR y Excel (${categorias.size} cat.) listos`
+        );
         updateStep(3, 'activo', 'Cargando opciones: Inicio, Inventario, POS, Excel y Ayuda...');
         setProgress(76);
         setStatusMessage('Cargando todas las opciones y pantallas...');
       });
 
-      scheduleAt(940, () => {
+      scheduleAt(1100, () => {
         updateStep(
           3,
           'ok',
@@ -144,17 +273,17 @@ export function SplashScreen({
         setStatusMessage('Todo validado sin modificar datos...');
       });
 
-      scheduleAt(1200, () => {
+      scheduleAt(1420, () => {
         updateStep(4, 'ok', `Catálogo A–Z listo (${listaProductos.length} productos validados)`);
         setProgress(100);
         setStatusMessage('¡Listo! Abriendo StockPro Windows...');
       });
 
-      scheduleAt(1340, () => {
+      scheduleAt(1580, () => {
         setFadingOut(true);
       });
 
-      scheduleAt(1500, () => {
+      scheduleAt(1750, () => {
         onFinishRef.current();
       });
     };
@@ -175,7 +304,7 @@ export function SplashScreen({
         fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden">
+      <div className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden">
         {/* Franja superior Fluent */}
         <div className="h-1.5 bg-gradient-to-r from-[#0F6CBD] via-[#3B82F6] to-[#10B981]" />
 
@@ -209,7 +338,7 @@ export function SplashScreen({
             StockPro Windows
           </h1>
           <p className="text-xs font-medium text-slate-500 mt-1">
-            Carga rápida · Validación integral y módulos (MXN)
+            Carga rápida · Escáneres físicos (USB/Wi-Fi/Bluetooth) y Celular QR
           </p>
 
           {/* Checklist de diagnóstico en vivo */}
@@ -236,6 +365,95 @@ export function SplashScreen({
                 </span>
               </div>
             ))}
+          </div>
+
+          {/* Estado de escáneres físicos (USB, Wi-Fi, Bluetooth) + Celular QR */}
+          <div className="w-full mt-3 grid grid-cols-4 gap-1.5 text-center">
+            <div
+              className={`rounded-lg border px-1.5 py-2 ${
+                scannerSummary.usbCount > 0
+                  ? 'bg-emerald-50 border-emerald-200'
+                  : 'bg-slate-50 border-slate-200'
+              }`}
+            >
+              <div className="flex items-center justify-center gap-1 text-[10px] font-bold text-slate-700">
+                <Usb className="w-3 h-3 text-[#0F6CBD]" />
+                <span>USB</span>
+              </div>
+              <div
+                className={`text-[10px] font-semibold truncate mt-0.5 ${
+                  scannerSummary.usbCount > 0 ? 'text-emerald-700' : 'text-slate-500'
+                }`}
+              >
+                {scannerSummary.usbLabel}
+              </div>
+            </div>
+
+            <div
+              className={`rounded-lg border px-1.5 py-2 ${
+                scannerSummary.wifiConnected > 0
+                  ? 'bg-emerald-50 border-emerald-200'
+                  : scannerSummary.wifiReady
+                    ? 'bg-blue-50 border-blue-200'
+                    : 'bg-slate-50 border-slate-200'
+              }`}
+            >
+              <div className="flex items-center justify-center gap-1 text-[10px] font-bold text-slate-700">
+                <Wifi className="w-3 h-3 text-[#0F6CBD]" />
+                <span>Wi-Fi</span>
+              </div>
+              <div
+                className={`text-[10px] font-semibold truncate mt-0.5 ${
+                  scannerSummary.wifiConnected > 0
+                    ? 'text-emerald-700'
+                    : scannerSummary.wifiReady
+                      ? 'text-[#0F6CBD]'
+                      : 'text-slate-500'
+                }`}
+              >
+                {scannerSummary.wifiLabel}
+              </div>
+            </div>
+
+            <div
+              className={`rounded-lg border px-1.5 py-2 ${
+                scannerSummary.bluetoothCount > 0
+                  ? 'bg-emerald-50 border-emerald-200'
+                  : 'bg-slate-50 border-slate-200'
+              }`}
+            >
+              <div className="flex items-center justify-center gap-1 text-[10px] font-bold text-slate-700">
+                <Bluetooth className="w-3 h-3 text-[#0F6CBD]" />
+                <span>Bluetooth</span>
+              </div>
+              <div
+                className={`text-[10px] font-semibold truncate mt-0.5 ${
+                  scannerSummary.bluetoothCount > 0 ? 'text-emerald-700' : 'text-slate-500'
+                }`}
+              >
+                {scannerSummary.bluetoothLabel}
+              </div>
+            </div>
+
+            <div
+              className={`rounded-lg border px-1.5 py-2 ${
+                scannerSummary.mobileQrReady
+                  ? 'bg-blue-50 border-blue-200'
+                  : 'bg-slate-50 border-slate-200'
+              }`}
+            >
+              <div className="flex items-center justify-center gap-1 text-[10px] font-bold text-slate-700">
+                <QrCode className="w-3 h-3 text-[#0F6CBD]" />
+                <span>Celular QR</span>
+              </div>
+              <div
+                className={`text-[10px] font-semibold truncate mt-0.5 ${
+                  scannerSummary.mobileQrReady ? 'text-[#0F6CBD]' : 'text-slate-500'
+                }`}
+              >
+                {scannerSummary.mobileQrLabel}
+              </div>
+            </div>
           </div>
 
           {/* Animated Progress Bar */}

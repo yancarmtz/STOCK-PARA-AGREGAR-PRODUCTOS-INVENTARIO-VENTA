@@ -43,6 +43,26 @@
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <StackPanel>
+                <!-- Aviso no destructivo si el usuario escanea mientras este producto aún no se ha guardado -->
+                <Border Background="#FFFBEB" BorderBrush="#F59E0B" BorderThickness="2" CornerRadius="8" Padding="12" Margin="0,0,0,12"
+                        Visibility="{Binding MensajeSinGuardarAviso, Converter={StaticResource NullToVisibilityConverter}}">
+                    <StackPanel>
+                        <TextBlock Text="Producto aún sin guardar"
+                                   FontSize="12.5"
+                                   FontWeight="Bold"
+                                   Foreground="#92400E" />
+                        <TextBlock Text="{Binding MensajeSinGuardarAviso}"
+                                   FontSize="11.5"
+                                   Foreground="#78350F"
+                                   TextWrapping="Wrap"
+                                   Margin="0,3,0,8" />
+                        <ui:Button Content="Entendido, seguir guardando"
+                                   Appearance="Secondary"
+                                   HorizontalAlignment="Right"
+                                   Command="{Binding OcultarAvisoSinGuardarCommand}" />
+                    </StackPanel>
+                </Border>
+
                 <!-- Alerta explícita de captura offline manual -->
                 <Border Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,12">
                     <StackPanel>
@@ -136,7 +156,25 @@
                             Background="#FFFFFF"
                             BorderBrush="#CBD5E1"
                             BorderThickness="1"
-                            ToolTip="Haz clic para agregar o cambiar la imagen">
+                            ToolTipService.InitialShowDelay="120"
+                            ToolTipService.ShowDuration="15000">
+                        <Button.ToolTip>
+                            <ToolTip Padding="10" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1"
+                                     DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
+                                     Visibility="{Binding RutaFoto, Converter={StaticResource NullToVisibilityConverter}}">
+                                <StackPanel Width="258">
+                                    <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="3">
+                                        <Image Source="{Binding RutaFoto, Converter={StaticResource PathToImageConverter}}"
+                                               Width="250" Height="250" Stretch="Uniform"
+                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                    </Border>
+                                    <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,8,0,0">
+                                        <TextBlock Text="{Binding NombreVistaPrevia}" FontWeight="Bold" FontSize="13" Foreground="#0F172A"
+                                                   TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
+                                    </Border>
+                                </StackPanel>
+                            </ToolTip>
+                        </Button.ToolTip>
                         <Grid>
                             <Image Source="{Binding RutaFoto, Converter={StaticResource PathToImageConverter}}"
                                    Stretch="Uniform"
@@ -150,16 +188,57 @@
                                        Visibility="{Binding RutaFoto, Converter={StaticResource NullToVisibilityConverter}, ConverterParameter=Invert}" />
                         </Grid>
                     </Button>
-                    <ui:Button Content="Cargar / Cambiar Foto"
-                               Margin="12,0,8,0"
-                               VerticalAlignment="Center"
-                               Command="{Binding SeleccionarFotoCommand}" />
-                    <ui:Button Content="Quitar Foto"
-                               Appearance="Secondary"
-                               VerticalAlignment="Center"
-                               Visibility="{Binding RutaFoto, Converter={StaticResource NullToVisibilityConverter}}"
-                               Command="{Binding QuitarFotoCommand}" />
+                    <StackPanel VerticalAlignment="Center" Margin="12,0,0,0">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                            <ui:Button Content="Cargar / Cambiar Foto"
+                                       Margin="0,0,8,0"
+                                       Command="{Binding SeleccionarFotoCommand}" />
+                            <ui:Button Content="Sacar foto con celular"
+                                       Appearance="Secondary"
+                                       Command="{Binding SacarFotoConCelularCommand}" />
+                        </StackPanel>
+                        <ui:Button Content="Quitar Foto"
+                                   Appearance="Secondary"
+                                   HorizontalAlignment="Left"
+                                   Visibility="{Binding RutaFoto, Converter={StaticResource NullToVisibilityConverter}}"
+                                   Command="{Binding QuitarFotoCommand}" />
+                    </StackPanel>
                 </StackPanel>
+
+                <Border Background="#FFFFFF"
+                        BorderBrush="#BFDBFE"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="8"
+                        Margin="0,8,0,4"
+                        Visibility="{Binding QrMovilImagen, Converter={StaticResource NullToVisibilityConverter}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="4" Background="#FFFFFF">
+                            <Image Source="{Binding QrMovilImagen}" Width="86" Height="86" Stretch="Uniform" />
+                        </Border>
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                            <TextBlock Text="QR para tomar foto desde celular"
+                                       FontSize="11.5"
+                                       FontWeight="Bold"
+                                       Foreground="#0F172A" />
+                            <TextBlock Text="Escanea este código con tu teléfono para tomar o actualizar la foto directamente sin salir de esta ventana."
+                                       FontSize="10.5"
+                                       Foreground="#64748B"
+                                       TextWrapping="Wrap"
+                                       Margin="0,2,0,4" />
+                            <TextBlock Text="{Binding UrlMovilQr}"
+                                       FontSize="10"
+                                       FontFamily="Consolas"
+                                       Foreground="#0F6CBD"
+                                       TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
             </StackPanel>
         </ScrollViewer>
 

@@ -36,6 +36,14 @@ export function InventarioFisicoView({
   };
 
   const handleGuardarYAplicar = () => {
+    if (productos.length === 0) {
+      setMsg({
+        text: 'No hay productos registrados en el catálogo para realizar un inventario físico.',
+        isError: true,
+      });
+      return;
+    }
+
     const items = productos.map((p) => ({
       productoId: p.id,
       stockSistema: p.stockActual,

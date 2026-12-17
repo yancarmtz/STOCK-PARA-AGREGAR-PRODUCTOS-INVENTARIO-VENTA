@@ -76,25 +76,47 @@ export function ProveedoresView({
   };
 
   const handleAddCompraItem = () => {
+    if (productos.length === 0) {
+      setMsg({ text: 'No hay productos registrados en el catálogo para agregar a la compra.', isError: true });
+      return;
+    }
     const prod = productos.find((p) => p.id === Number(selectedProdId));
-    if (!prod) return;
-    const qty = Math.max(1, Number(cantidadCompra) || 1);
-    const costo = Math.max(0, Number(costoCompra) || prod.precioCosto);
+    if (!prod) {
+      setMsg({ text: 'Selecciona un producto válido para la orden de compra.', isError: true });
+      return;
+    }
+    const qty = Number(cantidadCompra);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      setMsg({ text: 'La cantidad de compra debe ser mayor a 0.', isError: true });
+      return;
+    }
+    const costo = costoCompra.trim() === '' ? prod.precioCosto : Number(costoCompra);
+    if (!Number.isFinite(costo) || costo < 0) {
+      setMsg({ text: 'El costo unitario no puede ser negativo.', isError: true });
+      return;
+    }
 
+    setMsg(null);
     setCompraItems((prev) => {
       const existing = prev.find((i) => i.productoId === prod.id);
       if (existing) {
         return prev.map((i) =>
-          i.productoId === prod.id ? { ...i, cantidad: i.cantidad + qty, costoUnitario: costo } : i
+          i.productoId === prod.id
+            ? { ...i, cantidad: i.cantidad + Math.floor(qty), costoUnitario: costo }
+            : i
         );
       }
-      return [...prev, { productoId: prod.id, cantidad: qty, costoUnitario: costo }];
+      return [...prev, { productoId: prod.id, cantidad: Math.floor(qty), costoUnitario: costo }];
     });
   };
 
   const handleFinalizarCompra = () => {
+    if (proveedores.length === 0 || !proveedores.some((p) => p.id === Number(compraProveedorId))) {
+      setMsg({ text: 'Registra o selecciona un proveedor válido antes de confirmar la compra.', isError: true });
+      return;
+    }
     if (compraItems.length === 0) {
-    setMsg({ text: 'Agrega al menos un producto a la orden de compra.', isError: true });
+      setMsg({ text: 'Agrega al menos un producto a la orden de compra.', isError: true });
       return;
     }
     const res = onRegistrarCompra({
@@ -457,6 +479,7 @@ export function ProveedoresView({
                     <th className="py-2 px-3 text-right">Cantidad</th>
                     <th className="py-2 px-3 text-right">Costo Unit.</th>
                     <th className="py-2 px-3 text-right">Subtotal</th>
+                    <th className="py-2 px-3 text-right"></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -469,6 +492,17 @@ export function ProveedoresView({
                         <td className="py-2 px-3 text-right tabular-nums">${item.costoUnitario.toFixed(2)}</td>
                         <td className="py-2 px-3 text-right tabular-nums font-bold">
                           ${(item.cantidad * item.costoUnitario).toFixed(2)}
+                        </td>
+                        <td className="py-2 px-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCompraItems((prev) => prev.filter((x) => x.productoId !== item.productoId))
+                            }
+                            className="text-[11px] font-semibold text-red-600 hover:underline"
+                          >
+                            Quitar
+                          </button>
                         </td>
                       </tr>
                     );

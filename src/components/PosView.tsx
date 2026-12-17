@@ -20,6 +20,7 @@ import {
 import { playScannerBeep } from '../utils/barcode';
 import { ProductThumbnail } from './ProductThumbnail';
 import { WindowsScannerDetector } from './WindowsScannerDetector';
+import { InlineMobileQrCard } from './InlineMobileQrCard';
 
 interface PosViewProps {
   productos: Producto[];
@@ -439,20 +440,27 @@ export function PosView({
                           type="button"
                           onClick={() => handleQtyDelta(item.producto.id, -1)}
                           className="p-1 border border-slate-200 rounded hover:bg-slate-100"
+                          title="Disminuir 1"
                         >
                           <Minus className="w-3.5 h-3.5" />
                         </button>
-                        <span className="w-8 text-center font-semibold tabular-nums">
+                        <span className="min-w-8 px-1 text-center font-semibold tabular-nums">
                           {item.cantidad}
                         </span>
                         <button
                           type="button"
                           onClick={() => handleQtyDelta(item.producto.id, 1)}
                           className="p-1 border border-slate-200 rounded hover:bg-slate-100"
+                          title="Agregar 1"
                         >
                           <Plus className="w-3.5 h-3.5" />
                         </button>
                       </div>
+                      {item.cantidad > 1 && (
+                        <div className="text-[10px] text-center font-semibold text-[#0F6CBD] mt-0.5 tabular-nums">
+                          {item.cantidad} uds. registradas
+                        </div>
+                      )}
                     </td>
                     <td className="py-2.5 px-4 text-right font-bold tabular-nums text-slate-900">
                       ${(item.cantidad * item.producto.precioVenta).toFixed(2)}
@@ -461,10 +469,11 @@ export function PosView({
                       <button
                         type="button"
                         onClick={() => onRemoveFromCart(item.producto.id)}
-                        className="p-1.5 text-slate-400 hover:text-red-700 rounded"
-                        title="Quitar"
+                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded transition-colors"
+                        title="Borrar producto de la venta"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Borrar</span>
                       </button>
                     </td>
                   </tr>
@@ -634,15 +643,19 @@ export function PosView({
           />
         </div>
 
+        <div className="bg-white border border-slate-200 rounded-lg p-4">
+          <InlineMobileQrCard compact scanOnly />
+        </div>
+
         <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
           <h2 className="text-base font-bold text-slate-900">Resumen de Cobro (MXN)</h2>
 
           {carrito.length > 0 ? (
-            <div className="max-h-60 overflow-y-auto space-y-2 p-2 rounded-lg bg-slate-50 border border-slate-200">
+            <div className="max-h-64 overflow-y-auto space-y-2 p-2 rounded-lg bg-slate-50 border border-slate-200">
               {carrito.map((item) => (
                 <div
                   key={item.producto.id}
-                  className="flex items-center gap-3 p-2 rounded-md bg-white border border-slate-200"
+                  className="flex items-center gap-2.5 p-2 rounded-md bg-white border border-slate-200"
                 >
                   <ProductThumbnail
                     src={item.producto.rutaFoto}
@@ -657,15 +670,51 @@ export function PosView({
                       <span className="font-mono">{item.producto.codigoBarras}</span> ·{' '}
                       {item.producto.categoria}
                     </div>
-                    <div className="text-[11px] font-semibold text-[#0F6CBD] tabular-nums mt-0.5">
-                      {item.cantidad} × ${formatMoney(item.producto.precioVenta)} MXN{' '}
+                    <div className="text-[11px] font-semibold text-[#0F6CBD] tabular-nums mt-0.5 flex items-center gap-1.5 flex-wrap">
+                      <span>
+                        {item.cantidad} × ${formatMoney(item.producto.precioVenta)} MXN
+                      </span>
+                      {item.cantidad > 1 && (
+                        <span className="px-1.5 py-0.5 rounded bg-blue-50 text-[#0F6CBD] border border-blue-200 text-[10px] font-bold">
+                          {item.cantidad} iguales
+                        </span>
+                      )}
                       <span className="text-slate-400 font-normal">
                         · Disp: {item.producto.stockActual}
                       </span>
                     </div>
                   </div>
-                  <div className="text-xs font-bold text-slate-900 tabular-nums shrink-0">
-                    ${formatMoney(item.cantidad * item.producto.precioVenta)}
+                  <div className="flex flex-col items-end gap-1 shrink-0">
+                    <div className="text-xs font-bold text-slate-900 tabular-nums">
+                      ${formatMoney(item.cantidad * item.producto.precioVenta)}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => handleQtyDelta(item.producto.id, -1)}
+                        className="p-1 border border-slate-200 rounded hover:bg-slate-100 text-slate-600"
+                        title="Restar 1"
+                      >
+                        <Minus className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleQtyDelta(item.producto.id, 1)}
+                        className="p-1 border border-slate-200 rounded hover:bg-slate-100 text-slate-600"
+                        title="Sumar 1"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onRemoveFromCart(item.producto.id)}
+                        className="inline-flex items-center gap-0.5 px-1.5 py-1 text-[10px] font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded"
+                        title="Borrar de la venta"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        <span>Borrar</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               ))}

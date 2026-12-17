@@ -37,14 +37,22 @@ public partial class CartItemViewModel : ObservableObject
     public Producto Producto { get; }
 
     [ObservableProperty]
+    private string? rutaFoto;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Subtotal))]
+    [NotifyPropertyChangedFor(nameof(TieneMultiplesUnidades))]
+    [NotifyPropertyChangedFor(nameof(EtiquetaMultiplesUnidades))]
     private int cantidad;
 
     public decimal Subtotal => Cantidad * Producto.PrecioVenta;
+    public bool TieneMultiplesUnidades => Cantidad > 1;
+    public string EtiquetaMultiplesUnidades => $"{Cantidad} iguales";
 
     public CartItemViewModel(Producto producto, int cantidad = 1)
     {
         Producto = producto;
+        RutaFoto = producto.RutaFoto;
         Cantidad = cantidad;
     }
 }
@@ -56,6 +64,7 @@ public partial class PosViewModel : ObservableObject
     private readonly IServiceProvider _serviceProvider;
 
     private List<VentaRegistradaItem> _todasVentasHistorial = [];
+    private readonly HashSet<int> _productosRepetidosConfirmados = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EsSubTabPos))]
@@ -694,8 +703,25 @@ public partial class PosViewModel : ObservableObject
     public int TiempoPausaSinTerminadorMs =>
         Math.Clamp(_scannerService.Configuracion.TiempoPausaSinTerminadorMs, 60, 500);
 
+    private NuevoProductoModalViewModel? _modalNuevoProductoActivo;
+    private VentaRapidaModalViewModel? _modalVentaRapidaActivo;
+
+    public bool TieneModalFotoActivo => _modalNuevoProductoActivo is not null || _modalVentaRapidaActivo is not null;
+    public event Action? ModalFotoEstadoCambiado;
+
+    public bool NotificarEscaneoEnModalSinGuardar(string? codigoEscaneado)
+    {
+        var modalVm = _modalNuevoProductoActivo;
+        if (modalVm is null)
+            return false;
+        modalVm.NotificarEscaneoMientrasSinGuardar(codigoEscaneado ?? string.Empty);
+        return true;
+    }
+
     public async Task ProcesarLecturaUniversalAsync(LecturaEscaneo lectura)
     {
+        if (NotificarEscaneoEnModalSinGuardar(lectura.Codigo))
+            return;
         CodigoEscaneado = lectura.Codigo;
         await ProcesarCodigoInternoAsync(lectura.Codigo, reproducirBeep: false, origenTexto: $"{lectura.NombreDispositivo} ({lectura.MetodoConexion})");
     }
@@ -738,9 +764,28 @@ public partial class PosViewModel : ObservableObject
             else
                 modal.WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
-            if (modal.ShowDialog() == true && modalVm.ProductoGuardado is not null)
+            _modalNuevoProductoActivo = modalVm;
+            ModalFotoEstadoCambiado?.Invoke();
+            bool? modalRes;
+            try
+            {
+                modalRes = modal.ShowDialog();
+            }
+            finally
+            {
+                _modalNuevoProductoActivo = null;
+                ModalFotoEstadoCambiado?.Invoke();
+            }
+
+            if (modalRes == true && modalVm.ProductoGuardado is not null)
             {
                 producto = modalVm.ProductoGuardado;
+                _scannerService.SincronizarCodigoActivoConMovil(
+                    producto.CodigoBarras,
+                    producto.Nombre,
+                    true,
+                    !string.IsNullOrWhiteSpace(producto.RutaFoto),
+                    solicitarFoto: false);
                 MensajeAlerta = $"Producto '{producto.Nombre}' creado y listo.";
                 EsAlertaError = false;
                 VentaCompletada?.Invoke();
@@ -761,6 +806,39 @@ public partial class PosViewModel : ObservableObject
             return;
         }
 
+        var existenteEnCarrito = Carrito.FirstOrDefault(c => c.Producto.Id == producto.Id);
+        if (existenteEnCarrito is not null && !_productosRepetidosConfirmados.Contains(producto.Id))
+        {
+            if (existenteEnCarrito.Cantidad + 1 > producto.StockActual && !AbrirPantallaAlEscanear)
+            {
+                AgregarCantidadACarrito(producto, 1);
+                return;
+            }
+
+            if (PuedeMostrarModal(out _))
+            {
+                var respuestaRepetido = global::System.Windows.MessageBox.Show(
+                    $"El código '{producto.CodigoBarras}' ya se encuentra registrado en esta venta:\n\n" +
+                    $"• Producto: {producto.Nombre}\n" +
+                    $"• Precio unitario: {producto.PrecioVenta:C2} MXN\n" +
+                    $"• En carrito actualmente: {existenteEnCarrito.Cantidad} unidad(es)\n\n" +
+                    $"¿Deseas escanear el mismo código para agregar otra unidad igual?\n\n" +
+                    $"(Después de agregar 2 unidades iguales, no volverá a preguntar en esta venta. Si el producto se registró por error, puedes usar el botón 'Borrar' en Ventas o en Resumen de Cobro.)",
+                    "Mismo código detectado en Ventas",
+                    global::System.Windows.MessageBoxButton.YesNo,
+                    global::System.Windows.MessageBoxImage.Question);
+
+                if (respuestaRepetido != global::System.Windows.MessageBoxResult.Yes)
+                {
+                    MensajeAlerta = $"Lectura repetida omitida para '{producto.Nombre}' ({producto.CodigoBarras}). Si fue por error, usa 'Borrar' en el carrito o Resumen de Cobro.";
+                    EsAlertaError = false;
+                    return;
+                }
+            }
+
+            _productosRepetidosConfirmados.Add(producto.Id);
+        }
+
         // Abrir pantalla emergente dedicada de Venta Rápida al escanear
         if (AbrirPantallaAlEscanear)
         {
@@ -775,7 +853,18 @@ public partial class PosViewModel : ObservableObject
             else
                 win.WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
-            bool? dialogResult = win.ShowDialog();
+            _modalVentaRapidaActivo = ventaVm;
+            ModalFotoEstadoCambiado?.Invoke();
+            bool? dialogResult;
+            try
+            {
+                dialogResult = win.ShowDialog();
+            }
+            finally
+            {
+                _modalVentaRapidaActivo = null;
+                ModalFotoEstadoCambiado?.Invoke();
+            }
             if (ventaVm.FotoActualizada)
             {
                 VentaCompletada?.Invoke();
@@ -865,9 +954,14 @@ public partial class PosViewModel : ObservableObject
         if (item is null) return;
 
         if (item.Cantidad <= 1)
+        {
+            _productosRepetidosConfirmados.Remove(item.Producto.Id);
             Carrito.Remove(item);
+        }
         else
+        {
             item.Cantidad -= 1;
+        }
 
         RecalcularTotales();
     }
@@ -876,6 +970,7 @@ public partial class PosViewModel : ObservableObject
     public void QuitarDelCarrito(CartItemViewModel? item)
     {
         if (item is null) return;
+        _productosRepetidosConfirmados.Remove(item.Producto.Id);
         Carrito.Remove(item);
         RecalcularTotales();
     }
@@ -948,6 +1043,7 @@ public partial class PosViewModel : ObservableObject
             await AcumularVentaEnCajaAsync(metodoActual, totalVenta);
 
             Carrito.Clear();
+            _productosRepetidosConfirmados.Clear();
             PagoRecibidoTexto = string.Empty;
             PagoRecibidoCarrito = 0;
             RecalcularTotales();
@@ -970,9 +1066,26 @@ public partial class PosViewModel : ObservableObject
     public void VaciarCarrito()
     {
         Carrito.Clear();
+        _productosRepetidosConfirmados.Clear();
         PagoRecibidoTexto = string.Empty;
         PagoRecibidoCarrito = 0;
         RecalcularTotales();
+    }
+
+    public void ActualizarFotoProducto(string? codigoBarras, string rutaRelativa)
+    {
+        if (string.IsNullOrWhiteSpace(codigoBarras) || string.IsNullOrWhiteSpace(rutaRelativa))
+            return;
+
+        string clean = codigoBarras.Trim();
+        foreach (var item in Carrito)
+        {
+            if (string.Equals(item.Producto.CodigoBarras?.Trim(), clean, StringComparison.OrdinalIgnoreCase))
+            {
+                item.Producto.RutaFoto = rutaRelativa;
+                item.RutaFoto = rutaRelativa;
+            }
+        }
     }
 
     private void RecalcularTotales()

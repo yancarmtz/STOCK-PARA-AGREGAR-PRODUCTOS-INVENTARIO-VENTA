@@ -107,26 +107,34 @@
                             <DataGridTextColumn Header="Producto" Binding="{Binding Producto.Nombre}" Width="*" FontWeight="SemiBold" />
                             <DataGridTextColumn Header="Disp." Binding="{Binding Producto.StockActual}" Width="65" />
                             <DataGridTextColumn Header="Precio (MXN)" Binding="{Binding Producto.PrecioVenta, StringFormat='{}{0:C2}'}" Width="105" />
-                            <DataGridTemplateColumn Header="Cantidad" Width="130">
+                            <DataGridTemplateColumn Header="Cantidad" Width="138">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <ui:Button Content="-" Width="30"
-                                                       Command="{Binding DataContext.DisminuirCantidadCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                       CommandParameter="{Binding}" />
-                                            <TextBlock Text="{Binding Cantidad}" Width="34" TextAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" />
-                                            <ui:Button Content="+" Width="30"
-                                                       Command="{Binding DataContext.IncrementarCantidadCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                       CommandParameter="{Binding}" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                <ui:Button Content="-" Width="30"
+                                                           Command="{Binding DataContext.DisminuirCantidadCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                           CommandParameter="{Binding}" />
+                                                <TextBlock Text="{Binding Cantidad}" Width="34" TextAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" />
+                                                <ui:Button Content="+" Width="30"
+                                                           Command="{Binding DataContext.IncrementarCantidadCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                           CommandParameter="{Binding}" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding EtiquetaMultiplesUnidades}"
+                                                       Visibility="{Binding TieneMultiplesUnidades, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                       FontSize="10"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="#0F6CBD"
+                                                       HorizontalAlignment="Center" />
                                         </StackPanel>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTextColumn Header="Subtotal (MXN)" Binding="{Binding Subtotal, StringFormat='{}{0:C2}'}" Width="115" FontWeight="Bold" />
-                            <DataGridTemplateColumn Header="" Width="55">
+                            <DataGridTemplateColumn Header="" Width="86">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <ui:Button Content="X" Appearance="Danger"
+                                        <ui:Button Content="Borrar" Width="74" Appearance="Danger"
                                                    Command="{Binding DataContext.QuitarDelCarritoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                    CommandParameter="{Binding}" />
                                     </DataTemplate>
@@ -317,8 +325,27 @@
                                                                 BorderBrush="#E2E8F0"
                                                                 BorderThickness="1"
                                                                 Padding="2"
-                                                                ClipToBounds="True">
-                                                            <Image Source="{Binding Producto.RutaFoto, Converter={StaticResource PathToImageConverter}}"
+                                                                ClipToBounds="True"
+                                                                ToolTipService.InitialShowDelay="120"
+                                                                ToolTipService.ShowDuration="15000">
+                                                            <Border.ToolTip>
+                                                                <ToolTip Padding="10" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1"
+                                                                         DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
+                                                                         Visibility="{Binding RutaFoto, Converter={StaticResource NullToVisibilityConverter}}">
+                                                                    <StackPanel Width="258">
+                                                                        <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="3">
+                                                                            <Image Source="{Binding RutaFoto, Converter={StaticResource PathToImageConverter}}"
+                                                                                   Width="250" Height="250" Stretch="Uniform"
+                                                                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                                                                        </Border>
+                                                                        <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,8,0,0">
+                                                                            <TextBlock Text="{Binding Producto.Nombre}" FontWeight="Bold" FontSize="13" Foreground="#0F172A"
+                                                                                       TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
+                                                                        </Border>
+                                                                    </StackPanel>
+                                                                </ToolTip>
+                                                            </Border.ToolTip>
+                                                            <Image Source="{Binding RutaFoto, Converter={StaticResource PathToImageConverter}}"
                                                                    Stretch="Uniform" />
                                                         </Border>
 
@@ -333,21 +360,46 @@
                                                                 <Run Text=" · " />
                                                                 <Run Text="{Binding Producto.Categoria, Mode=OneWay}" />
                                                             </TextBlock>
-                                                            <TextBlock FontSize="11" Foreground="#0F6CBD" FontWeight="SemiBold" Margin="0,2,0,0">
-                                                                <Run Text="{Binding Cantidad, Mode=OneWay}" />
-                                                                <Run Text=" × " />
-                                                                <Run Text="{Binding Producto.PrecioVenta, Mode=OneWay, StringFormat='{}{0:C2}'}" />
-                                                                <Run Text="  ·  Disp: " Foreground="#64748B" />
-                                                                <Run Text="{Binding Producto.StockActual, Mode=OneWay}" Foreground="#64748B" />
-                                                            </TextBlock>
+                                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                                <TextBlock FontSize="11" Foreground="#0F6CBD" FontWeight="SemiBold">
+                                                                    <Run Text="{Binding Cantidad, Mode=OneWay}" />
+                                                                    <Run Text=" × " />
+                                                                    <Run Text="{Binding Producto.PrecioVenta, Mode=OneWay, StringFormat='{}{0:C2}'}" />
+                                                                </TextBlock>
+                                                                <Border Background="#EFF6FF"
+                                                                        BorderBrush="#BFDBFE"
+                                                                        BorderThickness="1"
+                                                                        CornerRadius="4"
+                                                                        Padding="4,0"
+                                                                        Margin="6,0,0,0"
+                                                                        Visibility="{Binding TieneMultiplesUnidades, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                                    <TextBlock Text="{Binding EtiquetaMultiplesUnidades}"
+                                                                               FontSize="10"
+                                                                               FontWeight="Bold"
+                                                                               Foreground="#0F6CBD" />
+                                                                </Border>
+                                                            </StackPanel>
                                                         </StackPanel>
 
-                                                        <TextBlock Grid.Column="4"
-                                                                   Text="{Binding Subtotal, StringFormat='{}{0:C2}'}"
-                                                                   FontSize="12"
-                                                                   FontWeight="Bold"
-                                                                   Foreground="#0F172A"
-                                                                   VerticalAlignment="Center" />
+                                                        <StackPanel Grid.Column="4" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Subtotal, StringFormat='{}{0:C2}'}"
+                                                                       FontSize="12"
+                                                                       FontWeight="Bold"
+                                                                       Foreground="#0F172A"
+                                                                       HorizontalAlignment="Right"
+                                                                       Margin="0,0,0,4" />
+                                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                                                <ui:Button Content="-" Width="26" Height="24" Padding="0" Margin="0,0,3,0"
+                                                                           Command="{Binding DataContext.DisminuirCantidadCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                           CommandParameter="{Binding}" />
+                                                                <ui:Button Content="+" Width="26" Height="24" Padding="0" Margin="0,0,4,0"
+                                                                           Command="{Binding DataContext.IncrementarCantidadCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                           CommandParameter="{Binding}" />
+                                                                <ui:Button Content="Borrar" Height="24" Padding="6,0" FontSize="10.5" Appearance="Danger"
+                                                                           Command="{Binding DataContext.QuitarDelCarritoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                           CommandParameter="{Binding}" />
+                                                            </StackPanel>
+                                                        </StackPanel>
                                                     </Grid>
                                                 </Border>
                                             </DataTemplate>

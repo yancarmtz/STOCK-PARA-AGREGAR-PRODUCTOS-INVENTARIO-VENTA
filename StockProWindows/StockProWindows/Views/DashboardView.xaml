@@ -199,7 +199,25 @@
                                     <DataGridTemplateColumn Header="Foto" Width="64">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
-                                                <Border Width="42" Height="42" CornerRadius="6" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" Padding="2" ClipToBounds="True">
+                                                <Border Width="42" Height="42" CornerRadius="6" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" Padding="2" ClipToBounds="True"
+                                                        ToolTipService.InitialShowDelay="120" ToolTipService.ShowDuration="15000">
+                                                    <Border.ToolTip>
+                                                        <ToolTip Padding="10" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1"
+                                                                 DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
+                                                                 Visibility="{Binding RutaFoto, Converter={StaticResource NullToVisibilityConverter}}">
+                                                            <StackPanel Width="258">
+                                                                <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="3">
+                                                                    <Image Source="{Binding RutaFoto, Converter={StaticResource PathToImageConverter}}"
+                                                                           Width="250" Height="250" Stretch="Uniform"
+                                                                           RenderOptions.BitmapScalingMode="HighQuality" />
+                                                                </Border>
+                                                                <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,8,0,0">
+                                                                    <TextBlock Text="{Binding Nombre}" FontWeight="Bold" FontSize="13" Foreground="#0F172A"
+                                                                               TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
+                                                                </Border>
+                                                            </StackPanel>
+                                                        </ToolTip>
+                                                    </Border.ToolTip>
                                                     <Image Source="{Binding RutaFoto, Converter={StaticResource PathToImageConverter}}" Stretch="Uniform" />
                                                 </Border>
                                             </DataTemplate>

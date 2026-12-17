@@ -20,12 +20,17 @@ public class PathToImageConverter : IValueConverter
             if (string.IsNullOrWhiteSpace(resolved) || !File.Exists(resolved))
                 return null;
 
+            byte[] imageBytes = File.ReadAllBytes(resolved);
+            if (imageBytes.Length == 0)
+                return null;
+
+            using var ms = new MemoryStream(imageBytes);
             var bitmap = new BitmapImage();
             bitmap.BeginInit();
             bitmap.CacheOption = BitmapCacheOption.OnLoad;
             bitmap.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
-            bitmap.DecodePixelWidth = 160;
-            bitmap.UriSource = new Uri(resolved, UriKind.Absolute);
+            bitmap.DecodePixelWidth = 500;
+            bitmap.StreamSource = ms;
             bitmap.EndInit();
             bitmap.Freeze();
             return bitmap;

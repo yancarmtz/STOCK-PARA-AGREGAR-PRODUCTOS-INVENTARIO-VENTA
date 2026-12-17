@@ -154,3 +154,21 @@ export interface WpfFileEntry {
   content: string;
   size: number;
 }
+
+export type DesktopPhotoTargetType =
+  | 'nuevo-modal'
+  | 'inventario-form'
+  | 'inventario-modal'
+  | 'venta-rapida'
+  | 'none';
+
+export interface DesktopPhotoContextPayload {
+  canAcceptPhoto: boolean;
+  targetType: DesktopPhotoTargetType;
+  targetLabel: string;
+  productId?: number | null;
+  barcode: string;
+  productName: string;
+  hasPhoto: boolean;
+}
+

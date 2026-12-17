@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Usb, RefreshCw, CheckCircle2, Cable } from 'lucide-react';
+import { Usb, RefreshCw, CheckCircle2, Cable, AlertCircle } from 'lucide-react';
 import { playScannerBeep } from '../utils/barcode';
 import { normalizeBarcodePreserveZeros } from '../services/universalScannerHub';
 
@@ -26,6 +26,7 @@ export function WindowsScannerDetector({
       status: 'Escuchando ráfagas rápidas + Enter/Tab/Sin sufijo',
     },
   ]);
+  const [noScannerModalOpen, setNoScannerModalOpen] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string>(
     'Escáner Plug & Play listo. Al conectar un lector físico USB/Bluetooth se detecta automáticamente.'
   );
@@ -56,9 +57,11 @@ export function WindowsScannerDetector({
       };
     };
 
+    let physicalCount = 0;
     try {
       if (nav.hid) {
         const hidDevices = await nav.hid.getDevices();
+        physicalCount += hidDevices.length;
         hidDevices.forEach((d, idx) => {
           found.push({
             id: `hid-${idx}-${d.vendorId}`,
@@ -72,6 +75,7 @@ export function WindowsScannerDetector({
       }
       if (nav.serial) {
         const ports = await nav.serial.getPorts();
+        physicalCount += ports.length;
         ports.forEach((p, idx) => {
           const info = p.getInfo();
           found.push({
@@ -88,8 +92,40 @@ export function WindowsScannerDetector({
       // Permisos limitados en contexto embebido
     }
 
+    let hasActiveMobileCompanion = false;
+    try {
+      const resp = await fetch('/api/scanner/devices');
+      if (resp.ok) {
+        const data = (await resp.json()) as {
+          devices?: Array<{ connected?: boolean; blocked?: boolean; deviceName?: string }>;
+        };
+        if (Array.isArray(data.devices)) {
+          hasActiveMobileCompanion = data.devices.some((d) => d.connected && !d.blocked);
+          data.devices.forEach((d, idx) => {
+            if (d.connected && !d.blocked) {
+              found.push({
+                id: `mobile-companion-${idx}`,
+                name: `Celular / Android (${d.deviceName || 'Móvil QR'})`,
+                type: 'Bluetooth HID / SPP',
+                status: 'Conectado por Wi-Fi / Bluetooth',
+              });
+            }
+          });
+        }
+      }
+    } catch {
+      // ignore
+    }
+
     setDevices(found);
-    setStatusMsg(`${found.length} interfaz(es) de hardware detectada(s).`);
+    const totalActive = physicalCount + (hasActiveMobileCompanion ? 1 : 0);
+    if (totalActive === 0) {
+      setNoScannerModalOpen(true);
+      setStatusMsg('NO SE ENCONTRÓ ESCÁNER CONECTADO');
+    } else {
+      setNoScannerModalOpen(false);
+      setStatusMsg(`${totalActive} dispositivo(s) activo(s) detectado(s) (Físico USB/COM o Móvil QR).`);
+    }
   }, []);
 
   useEffect(() => {
@@ -215,6 +251,34 @@ export function WindowsScannerDetector({
           <p className="font-mono text-[#0F6CBD]">Última lectura: {lastScanned}</p>
         )}
       </div>
+
+      {noScannerModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 max-w-sm w-full space-y-4 shadow-xl">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center text-red-700 shrink-0">
+                <AlertCircle className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-slate-900">Aviso de Escáner</h3>
+                <p className="text-xs text-red-700 uppercase tracking-wide font-bold mt-0.5">
+                  NO SE ENCONTRÓ ESCÁNER CONECTADO
+                </p>
+              </div>
+            </div>
+            <p className="text-xs text-slate-600">
+              No se detectó ningún lector físico USB, Bluetooth o puerto COM conectado actualmente en el equipo.
+            </p>
+            <button
+              type="button"
+              onClick={() => setNoScannerModalOpen(false)}
+              className="w-full py-2.5 px-4 text-xs font-bold text-white bg-[#0F6CBD] hover:bg-[#0c5aa1] rounded-md transition-colors"
+            >
+              Aceptar
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

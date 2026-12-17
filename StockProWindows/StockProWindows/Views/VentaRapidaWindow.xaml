@@ -52,8 +52,26 @@
                                 Background="#FFFFFF"
                                 BorderBrush="#CBD5E1"
                                 BorderThickness="1"
-                                ToolTip="Haz clic para agregar o cambiar la imagen del producto"
+                                ToolTipService.InitialShowDelay="120"
+                                ToolTipService.ShowDuration="15000"
                                 Command="{Binding SeleccionarFotoProductoCommand}">
+                            <Button.ToolTip>
+                                <ToolTip Padding="10" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1"
+                                         DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
+                                         Visibility="{Binding RutaFotoProducto, Converter={StaticResource NullToVisibilityConverter}}">
+                                    <StackPanel Width="258">
+                                        <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="3">
+                                            <Image Source="{Binding RutaFotoProducto, Converter={StaticResource PathToImageConverter}}"
+                                                   Width="250" Height="250" Stretch="Uniform"
+                                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                                        </Border>
+                                        <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,8,0,0">
+                                            <TextBlock Text="{Binding Producto.Nombre}" FontWeight="Bold" FontSize="13" Foreground="#0F172A"
+                                                       TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
+                                        </Border>
+                                    </StackPanel>
+                                </ToolTip>
+                            </Button.ToolTip>
                             <Grid>
                                 <Image Source="{Binding RutaFotoProducto, Converter={StaticResource PathToImageConverter}}"
                                        Stretch="Uniform"
@@ -75,16 +93,29 @@
                             <Run Text=" · " />
                             <Run Text="{Binding Producto.Categoria}" />
                         </TextBlock>
-                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                        <WrapPanel Orientation="Horizontal" Margin="0,6,0,0">
                             <TextBlock Text="{Binding Producto.PrecioVenta, StringFormat='Precio unitario: {0:C2} MXN'}"
-                                       FontSize="14" FontWeight="Bold" Foreground="#0F6CBD" VerticalAlignment="Center" />
+                                       FontSize="14" FontWeight="Bold" Foreground="#0F6CBD" VerticalAlignment="Center" Margin="0,0,10,4" />
                             <ui:Button Content="Agregar / Cambiar Foto"
                                        FontSize="11"
                                        Padding="8,3"
-                                       Margin="12,0,0,0"
+                                       Margin="0,0,6,4"
                                        Appearance="Secondary"
                                        Command="{Binding SeleccionarFotoProductoCommand}" />
-                        </StackPanel>
+                            <ui:Button Content="Sacar foto con celular"
+                                       FontSize="11"
+                                       Padding="8,3"
+                                       Margin="0,0,0,4"
+                                       Appearance="Secondary"
+                                       Command="{Binding SacarFotoConCelularCommand}" />
+                        </WrapPanel>
+                        <TextBlock Text="{Binding MensajeFoto}"
+                                   FontSize="11"
+                                   Foreground="#0F6CBD"
+                                   FontWeight="SemiBold"
+                                   TextWrapping="Wrap"
+                                   Margin="0,2,0,0"
+                                   Visibility="{Binding MensajeFoto, Converter={StaticResource NullToVisibilityConverter}}" />
                     </StackPanel>
                 </Grid>
             </Border>

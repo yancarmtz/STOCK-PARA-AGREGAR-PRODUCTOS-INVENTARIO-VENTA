@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Building2,
   CheckCircle2,
@@ -19,6 +19,7 @@ import {
   CajaSesion,
   Compra,
   ConfiguracionNegocio,
+  DesktopPhotoContextPayload,
   GastoCaja,
   InventarioFisicoSesion,
   MovimientoStock,
@@ -87,6 +88,23 @@ const sortProductosByName = (list: Producto[]) =>
   );
 
 export default function App() {
+  useEffect(() => {
+    const handleButtonClickFlash = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      const btn = target.closest(
+        'button:not(:disabled), label.cursor-pointer:not([data-no-press-blue="true"])'
+      ) as HTMLElement | null;
+      if (!btn) return;
+      btn.setAttribute('data-btn-clicked', 'true');
+      window.setTimeout(() => {
+        btn.removeAttribute('data-btn-clicked');
+      }, 220);
+    };
+    document.addEventListener('click', handleButtonClickFlash, true);
+    return () => document.removeEventListener('click', handleButtonClickFlash, true);
+  }, []);
+
   if (
     typeof window !== 'undefined' &&
     window.location.pathname.startsWith('/mobile-scanner')
@@ -110,8 +128,37 @@ function DesktopApp() {
     null
   );
   const [ventaRapidaProductoId, setVentaRapidaProductoId] = useState<number | null>(null);
+  const ventaRapidaProductoIdRef = useRef<number | null>(ventaRapidaProductoId);
+  ventaRapidaProductoIdRef.current = ventaRapidaProductoId;
   const [codigoModalDesconocido, setCodigoModalDesconocido] = useState<string | null>(null);
+  const codigoModalDesconocidoRef = useRef<string | null>(codigoModalDesconocido);
+  codigoModalDesconocidoRef.current = codigoModalDesconocido;
+  const [unsavedModalScanNotice, setUnsavedModalScanNotice] = useState<{
+    scannedCode: string;
+    sameCode: boolean;
+    existingProductName?: string;
+    sourceLabel: string;
+    seq: number;
+  } | null>(null);
+  const [pendingRegisteredScanPrompt, setPendingRegisteredScanPrompt] = useState<{
+    product: Producto;
+    sourceLabel: string;
+  } | null>(null);
+  const [pendingRepeatPosScanPrompt, setPendingRepeatPosScanPrompt] = useState<{
+    product: Producto;
+    currentQty: number;
+    sourceLabel: string;
+  } | null>(null);
+  const confirmedRepeatProductIdsRef = useRef<Set<number>>(new Set());
+  const carritoRef = useRef<CartItem[]>(carrito);
+  carritoRef.current = carrito;
+  const eventSeqRef = useRef(0);
+  const nextEventSeq = useCallback(() => {
+    eventSeqRef.current += 1;
+    return eventSeqRef.current;
+  }, []);
   const [inventoryScanEvent, setInventoryScanEvent] = useState<{ code: string; seq: number } | null>(null);
+  const [editProductEvent, setEditProductEvent] = useState<{ productId: number; seq: number } | null>(null);
   const [locatedProductEvent, setLocatedProductEvent] = useState<{ productId: number; seq: number } | null>(null);
   const [mobilePhotoEvent, setMobilePhotoEvent] = useState<{
     dataUrl: string;
@@ -119,6 +166,10 @@ function DesktopApp() {
     fileName?: string;
     seq: number;
   } | null>(null);
+  const [nuevoModalPhotoCtx, setNuevoModalPhotoCtx] =
+    useState<DesktopPhotoContextPayload | null>(null);
+  const [inventarioPhotoCtx, setInventarioPhotoCtx] =
+    useState<DesktopPhotoContextPayload | null>(null);
   const [ahora, setAhora] = useState<Date>(() => new Date());
   const handleSplashFinish = useCallback(() => setShowSplash(false), []);
 
@@ -342,6 +393,17 @@ function DesktopApp() {
   };
 
   const handleRegistrarCompra = (data: Omit<Compra, 'id' | 'fechaHora'>): { ok: boolean; message: string } => {
+    if (!data.items || data.items.length === 0) {
+      return { ok: false, message: 'Agrega al menos un producto a la orden de compra.' };
+    }
+    if (data.items.some((i) => i.cantidad <= 0 || i.costoUnitario < 0 || !Number.isFinite(i.cantidad) || !Number.isFinite(i.costoUnitario))) {
+      return { ok: false, message: 'Las cantidades de compra deben ser mayores a 0 y los costos no pueden ser negativos.' };
+    }
+    const provExists = proveedores.some((p) => p.id === data.proveedorId);
+    if (!provExists) {
+      return { ok: false, message: 'Selecciona un proveedor válido antes de confirmar la compra.' };
+    }
+
     const nextId = compras.reduce((m, c) => Math.max(m, c.id), 0) + 1;
     const nowIso = new Date().toISOString();
     const nuevaCompra: Compra = {
@@ -387,10 +449,33 @@ function DesktopApp() {
     almacenDestino?: string;
   }): { ok: boolean; message: string } => {
     const prod = productos.find((p) => p.id === data.productoId);
-    if (!prod) return { ok: false, message: 'Producto no encontrado.' };
+    if (!prod) return { ok: false, message: 'No hay producto seleccionado o no existe en inventario.' };
+    if (!data.motivo.trim()) return { ok: false, message: 'El motivo del movimiento es obligatorio.' };
+    if (!Number.isFinite(data.cantidad) || data.cantidad < 0 || (data.tipo !== 'Ajuste' && data.cantidad <= 0)) {
+      return {
+        ok: false,
+        message:
+          data.tipo === 'Ajuste'
+            ? 'Ingresa una cantidad válida mayor o igual a 0.'
+            : 'Ingresa una cantidad válida mayor a 0.',
+      };
+    }
 
-    if (data.tipo === 'Salida' && data.cantidad > prod.stockActual) {
-      return { ok: false, message: `Stock insuficiente para salida. Disponible: ${prod.stockActual}.` };
+    if ((data.tipo === 'Salida' || data.tipo === 'Traspaso') && data.cantidad > prod.stockActual) {
+      return {
+        ok: false,
+        message: `Stock insuficiente para ${data.tipo.toLowerCase()}. Disponible: ${prod.stockActual}.`,
+      };
+    }
+
+    if (
+      data.tipo === 'Traspaso' &&
+      data.almacenOrigen?.trim().toLowerCase() === data.almacenDestino?.trim().toLowerCase()
+    ) {
+      return {
+        ok: false,
+        message: 'El almacén de origen y destino deben ser distintos en un traspaso.',
+      };
     }
 
     const nextStock =
@@ -398,7 +483,9 @@ function DesktopApp() {
         ? prod.stockActual + data.cantidad
         : data.tipo === 'Salida'
           ? prod.stockActual - data.cantidad
-          : data.cantidad;
+          : data.tipo === 'Ajuste'
+            ? data.cantidad
+            : prod.stockActual;
 
     setProductos((prev) =>
       prev.map((p) => (p.id === prod.id ? { ...p, stockActual: nextStock } : p))
@@ -418,6 +505,9 @@ function DesktopApp() {
   };
 
   const handleAplicarAjustesFisicos = (sesionData: Omit<InventarioFisicoSesion, 'id' | 'fechaHora'>): { ok: boolean; message: string } => {
+    if (!sesionData.items || sesionData.items.length === 0) {
+      return { ok: false, message: 'No hay productos en el catálogo para auditar.' };
+    }
     const nextId = sesionesFisicas.reduce((m, s) => Math.max(m, s.id), 0) + 1;
     const nowIso = new Date().toISOString();
     const nuevaSesion: InventarioFisicoSesion = {
@@ -491,28 +581,46 @@ function DesktopApp() {
     data: Omit<Producto, 'id' | 'vendidosTotales'>,
     editingId?: number
   ): { ok: boolean; message: string } => {
+    const code = data.codigoBarras.trim();
+    const nombreTrim = data.nombre.trim();
+    if (!code || !nombreTrim) {
+      return { ok: false, message: 'El código de barras y el nombre son obligatorios.' };
+    }
+    if (
+      !Number.isFinite(data.precioCosto) ||
+      data.precioCosto < 0 ||
+      !Number.isFinite(data.precioVenta) ||
+      data.precioVenta < 0 ||
+      !Number.isFinite(data.stockActual) ||
+      data.stockActual < 0
+    ) {
+      return { ok: false, message: 'Precios y existencias no pueden ser negativos.' };
+    }
+
     const duplicate = productos.find(
-      (p) => p.codigoBarras === data.codigoBarras && p.id !== editingId
+      (p) => p.codigoBarras.trim().toLowerCase() === code.toLowerCase() && p.id !== editingId
     );
     if (duplicate) {
       return {
         ok: false,
-        message: `Ya existe otro producto con el código ${data.codigoBarras}.`,
+        message: `Ya existe otro producto con el código ${code} (${duplicate.nombre}).`,
       };
     }
 
+    const cleanData = { ...data, codigoBarras: code, nombre: nombreTrim };
+
     if (editingId !== undefined) {
       setProductos((prev) =>
-        sortProductosByName(prev.map((p) => (p.id === editingId ? { ...p, ...data } : p)))
+        sortProductosByName(prev.map((p) => (p.id === editingId ? { ...p, ...cleanData } : p)))
       );
-      return { ok: true, message: `Producto '${data.nombre}' actualizado.` };
+      return { ok: true, message: `Producto '${cleanData.nombre}' actualizado.` };
     }
 
     const nextId = productos.reduce((max, p) => Math.max(max, p.id), 0) + 1;
     const nuevo: Producto = {
       id: nextId,
       vendidosTotales: 0,
-      ...data,
+      ...cleanData,
     };
     setProductos((prev) => sortProductosByName([...prev, nuevo]));
     return { ok: true, message: `Producto '${nuevo.nombre}' guardado en inventario.` };
@@ -520,12 +628,33 @@ function DesktopApp() {
 
   const handleCreateFromPos = (
     data: Omit<Producto, 'id' | 'vendidosTotales'>
-  ): { ok: true; producto: Producto } | { ok: false; message: string } => {
-    const duplicate = productos.find((p) => p.codigoBarras === data.codigoBarras);
+  ):
+    | { ok: true; producto: Producto }
+    | { ok: false; message: string; existingProduct?: Producto } => {
+    const code = data.codigoBarras.trim();
+    const nombreTrim = data.nombre.trim();
+    if (!code || !nombreTrim) {
+      return { ok: false, message: 'El código de barras y el nombre son obligatorios.' };
+    }
+    if (
+      !Number.isFinite(data.precioCosto) ||
+      data.precioCosto < 0 ||
+      !Number.isFinite(data.precioVenta) ||
+      data.precioVenta < 0 ||
+      !Number.isFinite(data.stockActual) ||
+      data.stockActual < 0
+    ) {
+      return { ok: false, message: 'Precios y existencias no pueden ser negativos.' };
+    }
+
+    const duplicate = productos.find(
+      (p) => p.codigoBarras.trim().toLowerCase() === code.toLowerCase()
+    );
     if (duplicate) {
       return {
         ok: false,
-        message: `Ya existe un producto con el código ${data.codigoBarras} (${duplicate.nombre}).`,
+        message: `El código ${code} ya pertenece al producto registrado "${duplicate.nombre}".`,
+        existingProduct: duplicate,
       };
     }
 
@@ -534,6 +663,8 @@ function DesktopApp() {
       id: nextId,
       vendidosTotales: 0,
       ...data,
+      codigoBarras: code,
+      nombre: nombreTrim,
     };
     setProductos((prev) => sortProductosByName([...prev, nuevo]));
     return { ok: true, producto: nuevo };
@@ -639,6 +770,9 @@ function DesktopApp() {
             errorMsg = `No puedes vender más de ${maxStock} unidades de '${item.producto.nombre}'.`;
             return item;
           }
+          if (nextQty <= 0) {
+            confirmedRepeatProductIdsRef.current.delete(productId);
+          }
           return { ...item, producto: prodActual ?? item.producto, cantidad: nextQty };
         })
         .filter((item) => item.cantidad > 0)
@@ -652,9 +786,15 @@ function DesktopApp() {
       items: CartItem[],
       payment: SalePaymentDetails = { metodoPago: 'Efectivo' }
     ): { ok: boolean; message: string } => {
+      if (!items || items.length === 0) {
+        return {
+          ok: false,
+          message: 'El carrito está vacío. Escanea o agrega al menos un producto.',
+        };
+      }
       for (const item of items) {
         const prod = productos.find((p) => p.id === item.producto.id);
-        if (!prod || item.cantidad > prod.stockActual) {
+        if (!prod || item.cantidad <= 0 || item.cantidad > prod.stockActual) {
           return {
             ok: false,
             message: `Stock insuficiente para '${item.producto.nombre}'. Disponible: ${prod?.stockActual ?? 0}.`,
@@ -722,6 +862,7 @@ function DesktopApp() {
 
       setMovimientos((prev) => [...prev, ...nuevosMovimientos]);
       setCarrito([]);
+      confirmedRepeatProductIdsRef.current.clear();
 
       if (esEfectivo) {
         setCajaSesion((prev) => ({ ...prev, ventasEfectivoTotal: prev.ventasEfectivoTotal + totalCobrado }));
@@ -841,45 +982,150 @@ function DesktopApp() {
     [movimientos, showBanner]
   );
 
+  const syncActiveBarcodeToMobile = useCallback(
+    (payload: {
+      barcode: string;
+      nombre?: string;
+      found?: boolean;
+      hasPhoto?: boolean;
+      photoRemoved?: boolean;
+      source?: string;
+      requestPhoto?: boolean;
+    }) => {
+      if (!scannerConfig.wifiServerEnabled) return;
+      fetch('/api/scanner/active-barcode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...payload,
+          found: Boolean(payload.found),
+          hasPhoto: payload.photoRemoved ? false : Boolean(payload.hasPhoto),
+          photoRemoved: Boolean(payload.photoRemoved),
+          requestPhoto: Boolean(payload.requestPhoto),
+        }),
+      }).catch(() => {});
+    },
+    [scannerConfig.wifiServerEnabled]
+  );
+
   const handleScanCode = useCallback(
-    (rawCode: string, modoReabastecer = false) => {
+    (
+      rawCode: string,
+      modoReabastecer = false,
+      sourceLabel = 'Escáner',
+      bypassUnsavedModalGuard = false
+    ) => {
       const code = normalizeBarcodePreserveZeros(rawCode);
       if (!code) return;
 
-      const encontrado = productos.find((p) => p.codigoBarras === code);
+      const encontrado = productos.find(
+        (p) => p.codigoBarras.trim().toLowerCase() === code.toLowerCase()
+      );
+
+      if (!bypassUnsavedModalGuard && codigoModalDesconocidoRef.current !== null) {
+        const unsavedCode = codigoModalDesconocidoRef.current.trim();
+        const sameCode = unsavedCode.toLowerCase() === code.toLowerCase();
+        playScannerBeep();
+        setUnsavedModalScanNotice({
+          scannedCode: code,
+          sameCode,
+          existingProductName: encontrado?.nombre,
+          sourceLabel,
+          seq: nextEventSeq(),
+        });
+        return;
+      }
+
       if (encontrado) {
         playScannerBeep();
+        syncActiveBarcodeToMobile({
+          barcode: encontrado.codigoBarras,
+          nombre: encontrado.nombre,
+          found: true,
+          hasPhoto: Boolean(encontrado.rutaFoto),
+          source: sourceLabel,
+        });
         if (modoReabastecer) {
           handleReabastecer(encontrado.id, 1);
+          return;
+        }
+
+        const existingInCart = carritoRef.current.find((c) => c.producto.id === encontrado.id);
+        if (existingInCart) {
+          if (!confirmedRepeatProductIdsRef.current.has(encontrado.id)) {
+            if (existingInCart.cantidad >= encontrado.stockActual && !abrirPantallaAlEscanear) {
+              handleAddToCart(encontrado, 1);
+              return;
+            }
+            setPendingRepeatPosScanPrompt({
+              product: encontrado,
+              currentQty: existingInCart.cantidad,
+              sourceLabel,
+            });
+            return;
+          }
+
+          if (abrirPantallaAlEscanear) {
+            setVentaRapidaProductoId(encontrado.id);
+          } else {
+            handleAddToCart(encontrado, 1);
+          }
+          return;
+        }
+
+        if (section !== 'ventas') {
+          setPendingRegisteredScanPrompt({ product: encontrado, sourceLabel });
         } else if (abrirPantallaAlEscanear) {
           setVentaRapidaProductoId(encontrado.id);
         } else {
           handleAddToCart(encontrado, 1);
         }
       } else {
+        syncActiveBarcodeToMobile({
+          barcode: code,
+          nombre: '',
+          found: false,
+          hasPhoto: false,
+          source: sourceLabel,
+        });
         showBanner(
-          `El producto con código "${code}" no existe en la base de datos. Completa los datos para registrarlo localmente.`,
+          `El producto con código "${code}" no existe. Redirigiendo a Productos e Inventario para registrarlo.`,
           true
         );
+        setUnsavedModalScanNotice(null);
         setCodigoModalDesconocido(code);
+        setSection('inventario');
       }
     },
-    [productos, abrirPantallaAlEscanear, handleReabastecer, handleAddToCart, showBanner]
+    [
+      productos,
+      section,
+      abrirPantallaAlEscanear,
+      handleReabastecer,
+      handleAddToCart,
+      showBanner,
+      syncActiveBarcodeToMobile,
+      nextEventSeq,
+      setSection,
+    ]
   );
 
   useEffect(() => {
     scannerHub.setScanHandler((reading: ScanReading) => {
       if (section === 'inventario') {
-        setInventoryScanEvent((prev) => ({
+        setInventoryScanEvent({
           code: reading.code,
-          seq: (prev?.seq ?? 0) + 1,
-        }));
+          seq: nextEventSeq(),
+        });
       } else {
-        handleScanCode(reading.code, false);
+        handleScanCode(reading.code, false, reading.deviceName || 'Escáner');
       }
     });
     return () => scannerHub.setScanHandler(null);
-  }, [scannerHub, section, handleScanCode]);
+  }, [scannerHub, section, handleScanCode, nextEventSeq]);
+
+  const productosRef = useRef(productos);
+  productosRef.current = productos;
 
   useEffect(() => {
     fetch('/api/scanner/catalog-sync', {
@@ -891,6 +1137,7 @@ function DesktopApp() {
           nombre: p.nombre,
           precioVenta: p.precioVenta,
           stockActual: p.stockActual,
+          hasPhoto: Boolean(p.rutaFoto),
         })),
       }),
     }).catch(() => {});
@@ -971,22 +1218,49 @@ function DesktopApp() {
         };
         if (!data.imageDataUrl) return;
         playScannerBeep();
-        setMobilePhotoEvent((prev) => ({
-          dataUrl: data.imageDataUrl,
-          barcode: data.barcode || undefined,
-          fileName: data.fileName,
-          seq: (prev?.seq ?? 0) + 1,
-        }));
-        showBanner(
-          `Foto recibida desde '${data.deviceName || 'celular'}' y agregada automáticamente al registro.`
-        );
+
+        const ctx = desktopPhotoContextRef.current;
+        if (!ctx.canAcceptPhoto) {
+          showBanner(
+            `Foto recibida desde '${data.deviceName || 'celular'}', pero en "${ctx.targetLabel}" no se pueden agregar imágenes de producto. Abre "Productos e inventario" o la ventana de un producto para agregarla.`,
+            true
+          );
+          return;
+        }
+
+        const resolvedBarcode = data.barcode || ctx.barcode || undefined;
+        if (ctx.targetType === 'venta-rapida') {
+          if (ctx.productId !== null && ctx.productId !== undefined) {
+            handleUpdateProductoFoto(ctx.productId, data.imageDataUrl);
+          }
+        } else if (ctx.targetType === 'nuevo-modal') {
+          setMobilePhotoEvent({
+            dataUrl: data.imageDataUrl,
+            barcode: resolvedBarcode,
+            fileName: data.fileName,
+            seq: nextEventSeq(),
+          });
+        } else if (
+          ctx.targetType === 'inventario-form' ||
+          ctx.targetType === 'inventario-modal'
+        ) {
+          if (ctx.productId !== null && ctx.productId !== undefined) {
+            handleUpdateProductoFoto(ctx.productId, data.imageDataUrl);
+          }
+          setMobilePhotoEvent({
+            dataUrl: data.imageDataUrl,
+            barcode: resolvedBarcode,
+            fileName: data.fileName,
+            seq: nextEventSeq(),
+          });
+        }
       } catch {
         // ignore
       }
     });
 
     return () => evt.close();
-  }, [scannerHub, scannerConfig.wifiServerEnabled, showBanner]);
+  }, [scannerHub, scannerConfig.wifiServerEnabled, showBanner, handleUpdateProductoFoto, nextEventSeq]);
 
   const refreshHardwareDevices = useCallback(async () => {
     const nav = navigator as Navigator & {
@@ -1114,16 +1388,21 @@ function DesktopApp() {
       }
 
       if (nav.hid) {
-        await nav.hid.requestDevice({ filters: [] });
+        const selected = await nav.hid.requestDevice({ filters: [] });
         await refreshHardwareDevices();
+        if (selected.length === 0) {
+          throw new Error('No se seleccionó ningún dispositivo HID.');
+        }
+        return;
       }
-    } catch (err) {
-      scannerHub.addLog(
-        'Hardware USB / Bluetooth',
-        'WebHID / WebSerial',
-        err instanceof Error ? err.message : 'Vinculación cancelada.',
-        'Info'
+
+      throw new Error(
+        'Este navegador o ventana no permite selector WebSerial/WebHID directo. Los lectores USB/Bluetooth en modo teclado (HID) funcionan automáticamente sin vincular puertos.'
       );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Vinculación cancelada.';
+      scannerHub.addLog('Hardware USB / Bluetooth', 'WebHID / WebSerial', msg, 'Info');
+      throw err;
     }
   }, [scannerHub, refreshHardwareDevices]);
 
@@ -1141,7 +1420,14 @@ function DesktopApp() {
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (ventaRapidaProductoId !== null || codigoModalDesconocido !== null) return;
+      if (
+        ventaRapidaProductoId !== null ||
+        codigoModalDesconocido !== null ||
+        pendingRegisteredScanPrompt !== null ||
+        pendingRepeatPosScanPrompt !== null
+      ) {
+        return;
+      }
 
       const target = e.target as HTMLElement | null;
       const isInputFocused =
@@ -1189,12 +1475,109 @@ function DesktopApp() {
         window.clearTimeout(hidFlushTimerRef.current);
       }
     };
-  }, [scannerHub, ventaRapidaProductoId, codigoModalDesconocido]);
+  }, [
+    scannerHub,
+    ventaRapidaProductoId,
+    codigoModalDesconocido,
+    pendingRegisteredScanPrompt,
+    pendingRepeatPosScanPrompt,
+  ]);
 
   const ventaRapidaProducto =
     ventaRapidaProductoId !== null
       ? productos.find((p) => p.id === ventaRapidaProductoId) ?? null
       : null;
+
+  useEffect(() => {
+    if (codigoModalDesconocido === null) {
+      setNuevoModalPhotoCtx(null);
+    }
+  }, [codigoModalDesconocido]);
+
+  useEffect(() => {
+    if (section !== 'inventario') {
+      setInventarioPhotoCtx(null);
+    }
+  }, [section]);
+
+  const desktopPhotoContext = useMemo<DesktopPhotoContextPayload>(() => {
+    const sectionNames: Record<SectionKey, string> = {
+      inicio: 'Inicio',
+      ventas: 'Ventas',
+      inventario: 'Productos e inventario',
+      compras: 'Compras y proveedores',
+      reportes: 'Reportes',
+      administracion: 'Administración',
+    };
+
+    if (codigoModalDesconocido !== null) {
+      return (
+        nuevoModalPhotoCtx ?? {
+          canAcceptPhoto: true,
+          targetType: 'nuevo-modal',
+          targetLabel: 'Producto No Registrado',
+          productId: null,
+          barcode: codigoModalDesconocido,
+          productName: '',
+          hasPhoto: false,
+        }
+      );
+    }
+
+    if (ventaRapidaProducto !== null) {
+      return {
+        canAcceptPhoto: true,
+        targetType: 'venta-rapida',
+        targetLabel: 'Venta Rápida',
+        productId: ventaRapidaProducto.id,
+        barcode: ventaRapidaProducto.codigoBarras,
+        productName: ventaRapidaProducto.nombre,
+        hasPhoto: Boolean(ventaRapidaProducto.rutaFoto),
+      };
+    }
+
+    if (section === 'inventario') {
+      return (
+        inventarioPhotoCtx ?? {
+          canAcceptPhoto: true,
+          targetType: 'inventario-form',
+          targetLabel: 'Registrar Producto (Productos e Inventario)',
+          productId: null,
+          barcode: '',
+          productName: '',
+          hasPhoto: false,
+        }
+      );
+    }
+
+    return {
+      canAcceptPhoto: false,
+      targetType: 'none',
+      targetLabel: sectionNames[section],
+      productId: null,
+      barcode: '',
+      productName: '',
+      hasPhoto: false,
+    };
+  }, [
+    codigoModalDesconocido,
+    nuevoModalPhotoCtx,
+    ventaRapidaProducto,
+    section,
+    inventarioPhotoCtx,
+  ]);
+
+  const desktopPhotoContextRef = useRef<DesktopPhotoContextPayload>(desktopPhotoContext);
+  desktopPhotoContextRef.current = desktopPhotoContext;
+
+  const serializedDesktopPhotoContext = JSON.stringify(desktopPhotoContext);
+  useEffect(() => {
+    fetch('/api/scanner/photo-context', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: serializedDesktopPhotoContext,
+    }).catch(() => {});
+  }, [serializedDesktopPhotoContext]);
 
   const navItems: { key: SectionKey; label: string; icon: typeof Home; count?: number }[] = [
     { key: 'inicio', label: 'Inicio', icon: Home },
@@ -1325,7 +1708,7 @@ function DesktopApp() {
             movimientos={movimientos}
             onGoToInventory={() => setSection('inventario')}
             onSelectProducto={(prod) => {
-              setLocatedProductEvent((prev) => ({ productId: prod.id, seq: (prev?.seq ?? 0) + 1 }));
+              setLocatedProductEvent({ productId: prod.id, seq: nextEventSeq() });
               setSection('inventario');
             }}
           />
@@ -1347,13 +1730,18 @@ function DesktopApp() {
                 deviceName: 'Campo Escáner POS',
                 deviceType: 'usb-hid',
                 connectionMethod: 'Teclado / Escáner POS',
+                bypassDuplicateWait: true,
               });
             }}
             onUpdateCartQuantity={handleUpdateCartQuantity}
-            onRemoveFromCart={(id) =>
-              setCarrito((prev) => prev.filter((c) => c.producto.id !== id))
-            }
-            onClearCart={() => setCarrito([])}
+            onRemoveFromCart={(id) => {
+              confirmedRepeatProductIdsRef.current.delete(id);
+              setCarrito((prev) => prev.filter((c) => c.producto.id !== id));
+            }}
+            onClearCart={() => {
+              confirmedRepeatProductIdsRef.current.clear();
+              setCarrito([]);
+            }}
             onCompletarVenta={handleCompletarVenta}
             onAbrirCaja={handleAbrirCaja}
             onRegistrarGasto={handleRegistrarGasto}
@@ -1368,15 +1756,19 @@ function DesktopApp() {
             sesionesFisicas={sesionesFisicas}
             externalScanEvent={inventoryScanEvent}
             onConsumeExternalScan={() => setInventoryScanEvent(null)}
+            editProductEvent={editProductEvent}
+            onConsumeEditProduct={() => setEditProductEvent(null)}
             locatedProductEvent={locatedProductEvent}
             onConsumeLocatedProduct={() => setLocatedProductEvent(null)}
             mobilePhotoEvent={mobilePhotoEvent}
             onConsumeMobilePhoto={() => setMobilePhotoEvent(null)}
+            onSyncBarcodeToMobile={syncActiveBarcodeToMobile}
             onSaveProducto={handleSaveProducto}
             onDeleteProducto={handleDeleteProducto}
             onUpdateFoto={handleUpdateProductoFoto}
             onRegistrarMovimientoStock={handleRegistrarMovimientoStock}
             onAplicarAjustesFisicos={handleAplicarAjustesFisicos}
+            onPhotoContextChange={setInventarioPhotoCtx}
           />
         )}
 
@@ -1445,6 +1837,7 @@ function DesktopApp() {
               setProductos(sortProductosByName(restoredProds));
               setMovimientos(restoredMovs);
               setCarrito([]);
+              confirmedRepeatProductIdsRef.current.clear();
               if (restoredCfg) {
                 scannerHub.updateConfig(restoredCfg);
                 try {
@@ -1467,10 +1860,10 @@ function DesktopApp() {
               else if (target === 'reportes') setSection('reportes');
               else if (target === 'dotnet') {
                 setSection('administracion');
-                setAdminRequestedSubTab((prev) => ({
+                setAdminRequestedSubTab({
                   tab: 'dotnet',
-                  seq: (prev?.seq ?? 0) + 1,
-                }));
+                  seq: nextEventSeq(),
+                });
               } else {
                 setSection('administracion');
               }
@@ -1488,7 +1881,184 @@ function DesktopApp() {
           onAgregarAlCarrito={handleAddToCart}
           onReabastecer={(prod, qty) => handleReabastecer(prod.id, qty)}
           onUpdateFoto={(prod, ruta) => handleUpdateProductoFoto(prod.id, ruta)}
+          onEditarEnInventario={(prod) => {
+            setVentaRapidaProductoId(null);
+            setSection('inventario');
+            setEditProductEvent({ productId: prod.id, seq: nextEventSeq() });
+            syncActiveBarcodeToMobile({
+              barcode: prod.codigoBarras,
+              nombre: prod.nombre,
+              found: true,
+              hasPhoto: Boolean(prod.rutaFoto),
+              source: 'desktop',
+            });
+          }}
         />
+      )}
+
+      {/* Confirmación al detectar producto registrado fuera de Ventas */}
+      {pendingRegisteredScanPrompt && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white rounded-xl border border-slate-200 shadow-2xl max-w-lg w-full p-5 space-y-4">
+            <div className="space-y-1">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#0F6CBD]">
+                Producto ya registrado ({pendingRegisteredScanPrompt.sourceLabel})
+              </div>
+              <h3 className="text-base font-bold text-slate-900">
+                {pendingRegisteredScanPrompt.product.nombre}
+              </h3>
+              <p className="text-xs text-slate-600">
+                Código: <span className="font-mono font-semibold text-slate-800">{pendingRegisteredScanPrompt.product.codigoBarras}</span>{' '}
+                · Precio: ${pendingRegisteredScanPrompt.product.precioVenta.toFixed(2)} MXN · Stock:{' '}
+                {pendingRegisteredScanPrompt.product.stockActual} uds.
+              </p>
+            </div>
+            <p className="text-xs text-slate-700 leading-relaxed">
+              Este producto ya existe en tu catálogo. ¿Deseas actualizar su información (y enviar este código al escáner del celular por si quieres modificar su foto)?
+            </p>
+            <div className="flex flex-row items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPendingRegisteredScanPrompt(null)}
+                className="px-3 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 shrink-0"
+              >
+                Cerrar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = pendingRegisteredScanPrompt.product;
+                  setPendingRegisteredScanPrompt(null);
+                  if (abrirPantallaAlEscanear) {
+                    setVentaRapidaProductoId(target.id);
+                  } else {
+                    handleAddToCart(target, 1);
+                  }
+                }}
+                className="px-3 py-2 rounded-lg border border-emerald-600 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 shrink-0"
+              >
+                Agregar a Venta (POS)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = pendingRegisteredScanPrompt.product;
+                  setPendingRegisteredScanPrompt(null);
+                  setSection('inventario');
+                  setEditProductEvent({ productId: target.id, seq: nextEventSeq() });
+                  syncActiveBarcodeToMobile({
+                    barcode: target.codigoBarras,
+                    nombre: target.nombre,
+                    found: true,
+                    hasPhoto: Boolean(target.rutaFoto),
+                    source: 'desktop',
+                  });
+                }}
+                className="px-3.5 py-2 rounded-lg bg-[#0F6CBD] text-white text-xs font-semibold hover:bg-[#0D5CA3] shrink-0"
+              >
+                Sí, actualizar información
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirmación única al escanear el mismo código de barras ya agregado */}
+      {pendingRepeatPosScanPrompt && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white rounded-xl border border-slate-200 shadow-2xl max-w-md w-full p-5 space-y-4">
+            <div className="space-y-1">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-amber-700">
+                Mismo código de barras detectado ({pendingRepeatPosScanPrompt.sourceLabel})
+              </div>
+              <h3 className="text-base font-bold text-slate-900">
+                ¿Deseas agregar otra unidad del mismo producto?
+              </h3>
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
+                <div className="text-sm font-bold text-slate-900">
+                  {pendingRepeatPosScanPrompt.product.nombre}
+                </div>
+                <div className="text-xs text-slate-600">
+                  Código:{' '}
+                  <span className="font-mono font-bold text-slate-900">
+                    {pendingRepeatPosScanPrompt.product.codigoBarras}
+                  </span>{' '}
+                  · Precio: ${pendingRepeatPosScanPrompt.product.precioVenta.toFixed(2)} MXN
+                </div>
+                <div className="text-xs font-semibold text-[#0F6CBD]">
+                  Ya agregado en esta venta: {pendingRepeatPosScanPrompt.currentQty} unidad(es)
+                </div>
+              </div>
+            </div>
+            <p className="text-xs text-slate-700 leading-relaxed">
+              Este código de barras ya pertenece al producto registrado{' '}
+              <strong>&ldquo;{pendingRepeatPosScanPrompt.product.nombre}&rdquo;</strong>. Confirma
+              si deseas agregar otra unidad del mismo producto; después de agregar 2 unidades
+              iguales ya no volveremos a preguntar en esta venta. Si se registró por error, puedes
+              eliminarlo con <strong>Borrar</strong> en Ventas o Resumen de Cobro.
+            </p>
+            <div className="flex flex-wrap gap-2 justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = pendingRepeatPosScanPrompt.product;
+                  setPendingRepeatPosScanPrompt(null);
+                  showBanner(
+                    `Lectura repetida omitida para '${target.nombre}' (${target.codigoBarras}). Si fue error, usa "Borrar" en el carrito o Resumen de Cobro.`
+                  );
+                }}
+                className="px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                No, fue por error
+              </button>
+              {section !== 'ventas' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = pendingRepeatPosScanPrompt.product;
+                    setPendingRepeatPosScanPrompt(null);
+                    setSection('inventario');
+                    setEditProductEvent({ productId: target.id, seq: nextEventSeq() });
+                    syncActiveBarcodeToMobile({
+                      barcode: target.codigoBarras,
+                      nombre: target.nombre,
+                      found: true,
+                      hasPhoto: Boolean(target.rutaFoto),
+                      source: 'desktop',
+                    });
+                  }}
+                  className="px-3.5 py-2 rounded-lg border border-blue-200 bg-blue-50 text-xs font-semibold text-[#0F6CBD] hover:bg-blue-100"
+                >
+                  Actualizar info
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  const target = pendingRepeatPosScanPrompt.product;
+                  confirmedRepeatProductIdsRef.current.add(target.id);
+                  setPendingRepeatPosScanPrompt(null);
+                  if (abrirPantallaAlEscanear) {
+                    setVentaRapidaProductoId(target.id);
+                  } else {
+                    handleAddToCart(target, 1);
+                  }
+                }}
+                className="px-4 py-2 rounded-lg bg-[#0F6CBD] text-white text-xs font-semibold hover:bg-[#0D5CA3]"
+              >
+                Sí, agregar mismo producto
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Pantalla emergente al escanear producto desconocido */}
@@ -1497,13 +2067,52 @@ function DesktopApp() {
           initialCode={codigoModalDesconocido}
           mobilePhotoEvent={mobilePhotoEvent}
           onConsumeMobilePhoto={() => setMobilePhotoEvent(null)}
-          onClose={() => setCodigoModalDesconocido(null)}
+          onSyncBarcodeToMobile={syncActiveBarcodeToMobile}
+          onPhotoContextChange={setNuevoModalPhotoCtx}
+          unsavedScanNotice={unsavedModalScanNotice}
+          onDismissUnsavedScanNotice={() => setUnsavedModalScanNotice(null)}
+          onSwitchToScannedCode={(scannedCode, sourceLabel) => {
+            setUnsavedModalScanNotice(null);
+            codigoModalDesconocidoRef.current = null;
+            setCodigoModalDesconocido(null);
+            handleScanCode(scannedCode, false, sourceLabel, true);
+          }}
+          onAddExistingProduct={(existingProd) => {
+            setUnsavedModalScanNotice(null);
+            codigoModalDesconocidoRef.current = null;
+            setCodigoModalDesconocido(null);
+            const existingInCart = carritoRef.current.find((c) => c.producto.id === existingProd.id);
+            if (existingInCart) {
+              confirmedRepeatProductIdsRef.current.add(existingProd.id);
+            }
+            if (abrirPantallaAlEscanear) {
+              setVentaRapidaProductoId(existingProd.id);
+            } else {
+              handleAddToCart(existingProd, 1);
+            }
+          }}
+          onClose={() => {
+            setUnsavedModalScanNotice(null);
+            setCodigoModalDesconocido(null);
+          }}
           onSave={(newProdData) => {
             const res = handleCreateFromPos(newProdData);
             if (!res.ok) {
-              return { ok: false, message: res.message };
+              return {
+                ok: false,
+                message: res.message,
+                existingProduct: res.existingProduct,
+              };
             }
+            setUnsavedModalScanNotice(null);
             setCodigoModalDesconocido(null);
+            syncActiveBarcodeToMobile({
+              barcode: res.producto.codigoBarras,
+              nombre: res.producto.nombre,
+              found: true,
+              hasPhoto: Boolean(res.producto.rutaFoto),
+              source: 'desktop',
+            });
             if (abrirPantallaAlEscanear) {
               setVentaRapidaProductoId(res.producto.id);
             } else {

@@ -579,7 +579,10 @@ test('F. Servidor Express y flujo completo de cámara móvil / Red Bluetooth PAN
 
     const photoRes = await fetch(`${baseUrl}/push-photo`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-StockPro-Companion-Token': 'STOCKPRO_COMPANION_2026',
+      },
       body: JSON.stringify({
         deviceId: 'BT-PHONE-PAN',
         deviceName: 'Celular Bluetooth PAN',

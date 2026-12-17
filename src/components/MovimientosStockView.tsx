@@ -36,20 +36,30 @@ export function MovimientosStockView({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (productos.length === 0) {
+      setMsg({ text: 'No hay productos en el catálogo para registrar movimientos.', isError: true });
+      return;
+    }
     if (!motivo.trim()) {
       setMsg({ text: 'El motivo del movimiento es obligatorio.', isError: true });
       return;
     }
     const qty = Number(cantidad);
-    if (!Number.isFinite(qty) || qty === 0) {
-      setMsg({ text: 'Ingresa una cantidad válida distinta de cero.', isError: true });
+    if (!Number.isFinite(qty) || qty < 0 || (tipo !== 'Ajuste' && qty <= 0)) {
+      setMsg({
+        text:
+          tipo === 'Ajuste'
+            ? 'Ingresa una cantidad válida mayor o igual a 0.'
+            : 'Ingresa una cantidad válida mayor a 0.',
+        isError: true,
+      });
       return;
     }
 
     const res = onRegistrarMovimiento({
       productoId: Number(productoId),
       tipo,
-      cantidad: Math.abs(qty),
+      cantidad: Math.floor(qty),
       motivo: motivo.trim(),
       almacenOrigen: tipo === 'Traspaso' ? almacenOrigen : undefined,
       almacenDestino: tipo === 'Traspaso' ? almacenDestino : undefined,

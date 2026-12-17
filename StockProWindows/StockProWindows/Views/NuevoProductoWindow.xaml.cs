@@ -11,7 +11,11 @@ public partial class NuevoProductoWindow : FluentWindow
     {
         InitializeComponent();
         DataContext = viewModel;
-        Closed += (_, _) => _isClosed = true;
+        Closed += (_, _) =>
+        {
+            _isClosed = true;
+            viewModel.DesuscribirEventos();
+        };
         viewModel.CerrarSolicitado += ok =>
         {
             if (_isClosed) return;

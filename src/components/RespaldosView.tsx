@@ -384,6 +384,18 @@ export function RespaldosView({
         };
       }
 
+      const seenCodes = new Set<string>();
+      for (const p of parsedProductos) {
+        const key = String(p.codigoBarras).trim().toLowerCase();
+        if (seenCodes.has(key)) {
+          return {
+            valid: false,
+            message: `Código de barras duplicado detectado en el respaldo: ${p.codigoBarras}.`,
+          };
+        }
+        seenCodes.add(key);
+      }
+
       const parsedScanner = scannerEntry
         ? (JSON.parse(await scannerEntry.async('string')) as Partial<ScannerConfig>)
         : undefined;

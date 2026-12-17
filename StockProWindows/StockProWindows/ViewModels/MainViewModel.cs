@@ -12,7 +12,9 @@ public partial class MainViewModel : ObservableObject
 {
     private readonly IBarcodeScannerService _scannerService;
     private readonly IBluetoothPhotoWatcherService _bluetoothPhotoWatcher;
+    private readonly IMobileWifiScannerService _wifiService;
     private readonly SemaphoreSlim _procesamientoLock = new(1, 1);
+    private readonly SemaphoreSlim _fotoLock = new(1, 1);
 
     [ObservableProperty]
     private object vistaActual;
@@ -84,7 +86,8 @@ public partial class MainViewModel : ObservableObject
         ConfiguracionViewModel configuracionVM,
         AyudaViewModel ayudaVM,
         IBarcodeScannerService scannerService,
-        IBluetoothPhotoWatcherService bluetoothPhotoWatcher)
+        IBluetoothPhotoWatcherService bluetoothPhotoWatcher,
+        IMobileWifiScannerService wifiService)
     {
         DashboardVM = dashboardVM;
         InventarioVM = inventarioVM;
@@ -97,6 +100,10 @@ public partial class MainViewModel : ObservableObject
         AyudaVM = ayudaVM;
         _scannerService = scannerService;
         _bluetoothPhotoWatcher = bluetoothPhotoWatcher;
+        _wifiService = wifiService;
+
+        InventarioVM.ContextoFotoCambiado += ActualizarContextoFotoDesktopActual;
+        PosVM.ModalFotoEstadoCambiado += ActualizarContextoFotoDesktopActual;
 
         AyudaVM.SolicitarNavegacion += async destino => await NavegarAsync(destino);
         DashboardVM.ProductoSeleccionadoParaInventario += async prod =>
@@ -133,7 +140,34 @@ public partial class MainViewModel : ObservableObject
 
         _scannerService.FotoMovilRecibida += async (rutaRelativa, codigoSugerido) =>
         {
-            await InventarioVM.AplicarFotoDesdeMovilAsync(rutaRelativa, codigoSugerido);
+            await _fotoLock.WaitAsync();
+            try
+            {
+                if (PosVM.TieneModalFotoActivo)
+                {
+                    return;
+                }
+
+                if (SeccionActiva != "Inventario" || !InventarioVM.EsSubTabCatalogo)
+                {
+                    _scannerService.RegistrarLog("Foto Móvil", "MainViewModel",
+                        $"Foto recibida en '{SeccionActiva}', sección sin soporte de imagen de producto. Abre 'Productos e inventario' o la ventana de un producto.");
+                    return;
+                }
+
+                await InventarioVM.AplicarFotoDesdeMovilAsync(rutaRelativa, codigoSugerido);
+                PosVM.ActualizarFotoProducto(codigoSugerido, rutaRelativa);
+                ActualizarContextoFotoDesktopActual();
+            }
+            catch (Exception ex)
+            {
+                _scannerService.RegistrarLog("Foto Móvil", "MainViewModel",
+                    $"Error aplicando fotografía recibida: {ex.Message}");
+            }
+            finally
+            {
+                _fotoLock.Release();
+            }
         };
 
         _bluetoothPhotoWatcher.FotoBluetoothRecibida += async (rutaRelativa, nombreArchivo) =>
@@ -178,6 +212,36 @@ public partial class MainViewModel : ObservableObject
             FechaHoraActual = FormatearFechaHora(DateTime.Now);
         };
         _clockTimer.Start();
+        ActualizarContextoFotoDesktopActual();
+    }
+
+    private void ActualizarContextoFotoDesktopActual()
+    {
+        if (PosVM.TieneModalFotoActivo)
+            return;
+
+        if (SeccionActiva == "Inventario" && InventarioVM.EsSubTabCatalogo)
+        {
+            string label = InventarioVM.ProductoIdEditando > 0
+                ? "Editar Producto (Productos e Inventario)"
+                : "Registrar Producto (Productos e Inventario)";
+            _wifiService.ActualizarContextoFotoDesktop(
+                canAcceptPhoto: true,
+                targetType: "inventario-form",
+                targetLabel: label,
+                barcode: InventarioVM.CodigoBarras ?? string.Empty,
+                productName: InventarioVM.Nombre ?? string.Empty,
+                hasPhoto: !string.IsNullOrWhiteSpace(InventarioVM.RutaFoto));
+            return;
+        }
+
+        _wifiService.ActualizarContextoFotoDesktop(
+            canAcceptPhoto: false,
+            targetType: "none",
+            targetLabel: SeccionActiva,
+            barcode: string.Empty,
+            productName: string.Empty,
+            hasPhoto: false);
     }
 
     public void DetenerEnCierre()
@@ -195,6 +259,12 @@ public partial class MainViewModel : ObservableObject
 
     private async Task ProcesarLecturaUniversalAsync(LecturaEscaneo lectura)
     {
+        if (PosVM.NotificarEscaneoEnModalSinGuardar(lectura.Codigo))
+        {
+            BarcodeScannerService.ReproducirBeepConfirmacion();
+            return;
+        }
+
         await _procesamientoLock.WaitAsync();
         try
         {
@@ -202,8 +272,56 @@ public partial class MainViewModel : ObservableObject
             {
                 await InventarioVM.ProcesarCodigoEscaneadoInventarioAsync(lectura.Codigo);
             }
+            else if (SeccionActiva is not ("Ventas" or "POS"))
+            {
+                var existente = await InventarioVM.BuscarProductoPorCodigoAsync(lectura.Codigo);
+                if (existente is not null)
+                {
+                    BarcodeScannerService.ReproducirBeepConfirmacion();
+                    _scannerService.SincronizarCodigoActivoConMovil(
+                        existente.CodigoBarras,
+                        existente.Nombre,
+                        true,
+                        !string.IsNullOrWhiteSpace(existente.RutaFoto));
+
+                    if (PosVM.Carrito.Any(c => c.Producto.Id == existente.Id))
+                    {
+                        await PosVM.ProcesarLecturaUniversalAsync(lectura);
+                        return;
+                    }
+
+                    var confirmar = global::System.Windows.MessageBox.Show(
+                        $"El producto '{existente.Nombre}' (código {existente.CodigoBarras}) ya está registrado.\n\n¿Deseas actualizar la información o fotografía de este producto?\n(Presiona 'No' para enviarlo al Punto de Venta).",
+                        "Producto ya registrado",
+                        global::System.Windows.MessageBoxButton.YesNo,
+                        global::System.Windows.MessageBoxImage.Question);
+
+                    if (confirmar == global::System.Windows.MessageBoxResult.Yes)
+                    {
+                        SeccionActiva = "Inventario";
+                        VistaActual = InventarioVM;
+                        await InventarioVM.CargarProductosAsync();
+                        InventarioVM.CargarParaEditar(existente);
+                    }
+                    else
+                    {
+                        await PosVM.ProcesarLecturaUniversalAsync(lectura);
+                    }
+                }
+                else
+                {
+                    _scannerService.SincronizarCodigoActivoConMovil(lectura.Codigo, string.Empty, false, false);
+                    await PosVM.ProcesarLecturaUniversalAsync(lectura);
+                }
+            }
             else
             {
+                var existente = await InventarioVM.BuscarProductoPorCodigoAsync(lectura.Codigo);
+                _scannerService.SincronizarCodigoActivoConMovil(
+                    lectura.Codigo,
+                    existente?.Nombre ?? string.Empty,
+                    existente is not null,
+                    !string.IsNullOrWhiteSpace(existente?.RutaFoto));
                 await PosVM.ProcesarLecturaUniversalAsync(lectura);
             }
         }
@@ -239,6 +357,7 @@ public partial class MainViewModel : ObservableObject
                 break;
             case "Inventario":
                 VistaActual = InventarioVM;
+                InventarioVM.ActualizarQrMovil();
                 await InventarioVM.CargarProductosAsync();
                 await InventarioVM.CargarKardexAsync();
                 await InventarioVM.CargarInventarioFisicoAsync();
@@ -268,5 +387,6 @@ public partial class MainViewModel : ObservableObject
                 VistaActual = AyudaVM;
                 break;
         }
+        ActualizarContextoFotoDesktopActual();
     }
 }

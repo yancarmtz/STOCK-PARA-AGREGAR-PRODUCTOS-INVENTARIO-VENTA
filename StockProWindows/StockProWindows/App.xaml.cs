@@ -1,11 +1,13 @@
 using System.Globalization;
 using System.IO;
+using System.Net.NetworkInformation;
 using System.Windows;
 using System.Windows.Markup;
 using System.Windows.Threading;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using StockProWindows.Data;
+using StockProWindows.Models;
 using StockProWindows.Services;
 using StockProWindows.ViewModels;
 using StockProWindows.Views;
@@ -291,18 +293,20 @@ public partial class App : Application
                     ? $"Base de datos OK (WAL): {totalProductos} productos y {totalMovimientos} ventas"
                     : $"Base revisada: {totalProductos} productos ({observaciones} observación(es))");
 
-            // PASO 2: Validación de registros de Excel subidos + motor Excel + escáneres + respaldo automático
-            splash.ActualizarPaso(2, "activo", "Validando Excel (.xlsx), escáneres y respaldo automático...");
-            splash.ActualizarProgreso(50, "Comprobando datos cargados y hardware de escaneo...");
+            // PASO 2: Revisión de escáner físico (USB, Wi-Fi, Bluetooth), Celular QR, Excel y respaldo automático
+            splash.ActualizarPaso(2, "activo", "Revisando escáner físico (USB, Wi-Fi, Bluetooth) y Celular QR...");
+            splash.ActualizarProgreso(48, "Buscando escáneres USB, Wi-Fi y Bluetooth conectados en Windows...");
 
             _ = Services.GetRequiredService<IExcelExportService>();
             var scannerService = Services.GetRequiredService<IBarcodeScannerService>();
-            var escaneres = scannerService.DetectarEscaneresWindows();
+            var escaneres = await Task.Run(() => scannerService.DetectarEscaneresWindows());
 
+            var wifiService = Services.GetRequiredService<IMobileWifiScannerService>();
+            bool celularQrActivo = false;
             try
             {
-                var wifiService = Services.GetRequiredService<IMobileWifiScannerService>();
                 wifiService.Iniciar();
+                celularQrActivo = wifiService.EstaActivo;
             }
             catch (Exception wifiEx)
             {
@@ -321,6 +325,57 @@ public partial class App : Application
                 SystemLogService.Advertencia("BluetoothFotos", $"No se pudo iniciar vigilante Bluetooth: {btEx.Message}");
             }
 
+            // Clasificar escáneres físicos reales (USB, Bluetooth y Wi-Fi) + estado de Celular por QR
+            var usbFisicos = escaneres.Where(d =>
+                d.PuertoOId != "HID-UNIVERSAL" &&
+                !d.PuertoOId.StartsWith("SRV:", StringComparison.OrdinalIgnoreCase) &&
+                !d.PuertoOId.StartsWith("OPOS:", StringComparison.OrdinalIgnoreCase) &&
+                !d.TipoConexion.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase) &&
+                (d.TipoConexion.Contains("USB", StringComparison.OrdinalIgnoreCase) ||
+                 d.TipoConexion.Contains("HID", StringComparison.OrdinalIgnoreCase) ||
+                 d.TipoConexion.Contains("Serial", StringComparison.OrdinalIgnoreCase) ||
+                 d.TipoConexion.Contains("COM", StringComparison.OrdinalIgnoreCase))).ToList();
+
+            var bluetoothFisicos = escaneres.Where(d =>
+                d.PuertoOId != "HID-UNIVERSAL" &&
+                d.TipoConexion.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase)).ToList();
+
+            var wifiConectados = scannerService.DispositivosUniversales.Count(d =>
+                d.TipoDispositivo == TipoDispositivoEscaneo.AndroidWifi &&
+                d.Estado == EstadoDispositivoEscaneo.Conectado);
+
+            bool redWifiActiva = wifiService.IpsLocales.Count > 0;
+            if (!redWifiActiva)
+            {
+                try
+                {
+                    redWifiActiva = NetworkInterface.GetAllNetworkInterfaces().Any(ni =>
+                        ni.OperationalStatus == OperationalStatus.Up &&
+                        ni.NetworkInterfaceType is NetworkInterfaceType.Wireless80211 or NetworkInterfaceType.Ethernet);
+                }
+                catch
+                {
+                    redWifiActiva = false;
+                }
+            }
+
+            splash.ActualizarResumenEscaneres(
+                usbDetectados: usbFisicos.Count,
+                primerUsb: usbFisicos.FirstOrDefault()?.Nombre,
+                wifiConectados: wifiConectados,
+                redWifiActiva: redWifiActiva,
+                bluetoothDetectados: bluetoothFisicos.Count,
+                primerBluetooth: bluetoothFisicos.FirstOrDefault()?.Nombre,
+                celularQrListo: celularQrActivo);
+
+            int totalFisicos = usbFisicos.Count + bluetoothFisicos.Count + wifiConectados;
+            string resumenPaso2 = totalFisicos > 0
+                ? $"Escáner físico detectado: USB ({usbFisicos.Count}), BT ({bluetoothFisicos.Count}), Wi-Fi ({wifiConectados}) · Celular QR listo"
+                : $"Sin escáner físico USB/BT/Wi-Fi · Plug & Play, Celular QR y Excel ({categoriasValidas} cat.) listos";
+
+            SystemLogService.Info("EscaneresInicio",
+                $"Revisión en arranque — USB: {usbFisicos.Count}, Bluetooth: {bluetoothFisicos.Count}, Wi-Fi conectados: {wifiConectados} (red activa: {redWifiActiva}), Celular QR: {celularQrActivo}");
+
             try
             {
                 var backupService = Services.GetRequiredService<IBackupService>();
@@ -335,11 +390,8 @@ public partial class App : Application
                 SystemLogService.Error("RespaldoAutomatico", "Error al ejecutar respaldo automático en arranque.", backupEx);
             }
 
-            await Task.Delay(180);
-            splash.ActualizarPaso(
-                2,
-                "ok",
-                $"Excel ({categoriasValidas} cat.), escáneres ({escaneres.Count}) y respaldos OK");
+            await Task.Delay(220);
+            splash.ActualizarPaso(2, "ok", resumenPaso2);
 
             // PASO 3: Carga rápida de todas las opciones y pantallas
             splash.ActualizarPaso(3, "activo", "Cargando Inicio, Inventario, POS, Dispositivos, Reportes, Respaldos y Ayuda...");
@@ -367,13 +419,13 @@ public partial class App : Application
             splash.ActualizarPaso(4, "activo", "Confirmando catálogo A–Z y abriendo...");
             splash.ActualizarProgreso(94, "Todo validado sin modificar datos...");
 
-            int restanteMs = (int)Math.Max(0, 1150 - cronometro.ElapsedMilliseconds);
+            int restanteMs = (int)Math.Max(0, 1550 - cronometro.ElapsedMilliseconds);
             if (restanteMs > 0)
                 await Task.Delay(restanteMs);
 
             splash.ActualizarPaso(4, "ok", $"Catálogo A–Z listo ({totalProductos} productos validados)");
             splash.ActualizarProgreso(100, "¡Listo! Abriendo StockPro Windows...");
-            await Task.Delay(120);
+            await Task.Delay(140);
 
             MainWindow = mainWindow;
             ShutdownMode = ShutdownMode.OnMainWindowClose;
@@ -382,11 +434,11 @@ public partial class App : Application
         catch (Exception startupEx)
         {
             SystemLogService.Error("Arranque", "Error fatal durante el arranque de StockPro Windows.", startupEx);
-            System.Windows.MessageBox.Show(
+            global::System.Windows.MessageBox.Show(
                 $"No se pudo iniciar StockPro Windows correctamente.\n\nDetalle: {startupEx.Message}\n\nSe guardó un registro en:\n{AppStoragePaths.ErrorLogFilePath}",
                 "Error de arranque — StockPro Windows",
-                System.Windows.MessageBoxButton.OK,
-                System.Windows.MessageBoxImage.Error);
+                global::System.Windows.MessageBoxButton.OK,
+                global::System.Windows.MessageBoxImage.Error);
             Shutdown(1);
         }
         finally
@@ -411,11 +463,11 @@ public partial class App : Application
         }
 
         SystemLogService.Error("UI", "Excepción no controlada en interfaz gráfica.", e.Exception);
-        System.Windows.MessageBox.Show(
+        global::System.Windows.MessageBox.Show(
             $"Ocurrió un error inesperado y el detalle se guardó en el registro del sistema.\n\nDetalle: {e.Exception.Message}",
             "Error inesperado — StockPro Windows",
-            System.Windows.MessageBoxButton.OK,
-            System.Windows.MessageBoxImage.Warning);
+            global::System.Windows.MessageBoxButton.OK,
+            global::System.Windows.MessageBoxImage.Warning);
         e.Handled = true;
     }
 
