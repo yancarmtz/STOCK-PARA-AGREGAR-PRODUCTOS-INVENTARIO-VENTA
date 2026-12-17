@@ -184,7 +184,6 @@ public partial class InventarioViewModel : ObservableObject
 
     partial void OnSubTabActivaChanged(string value) => ContextoFotoCambiado?.Invoke();
     partial void OnProductoIdEditandoChanged(int value) => ContextoFotoCambiado?.Invoke();
-    partial void OnCodigoBarrasChanged(string value) => ContextoFotoCambiado?.Invoke();
     partial void OnNombreChanged(string value) => ContextoFotoCambiado?.Invoke();
     partial void OnRutaFotoChanged(string? value) => ContextoFotoCambiado?.Invoke();
 
@@ -555,6 +554,7 @@ public partial class InventarioViewModel : ObservableObject
 
     partial void OnCodigoBarrasChanged(string value)
     {
+        ContextoFotoCambiado?.Invoke();
         if (ProductoResaltadoId != 0)
         {
             var resaltado = Productos.FirstOrDefault(p => p.Id == ProductoResaltadoId);
