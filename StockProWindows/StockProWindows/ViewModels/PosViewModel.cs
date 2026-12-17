@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.IO;
 using System.Windows;
+using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.EntityFrameworkCore;
@@ -61,6 +63,7 @@ public partial class PosViewModel : ObservableObject
 {
     private readonly AppDbContext _db;
     private readonly IBarcodeScannerService _scannerService;
+    private readonly IMobileWifiScannerService _wifiService;
     private readonly IServiceProvider _serviceProvider;
 
     private List<VentaRegistradaItem> _todasVentasHistorial = [];
@@ -161,6 +164,12 @@ public partial class PosViewModel : ObservableObject
 
     [ObservableProperty]
     private string estadoEscaner = "Escáner listo en toda la aplicación";
+
+    [ObservableProperty]
+    private BitmapImage? qrMovilImagen;
+
+    [ObservableProperty]
+    private string urlMovilQr = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CambioCarrito))]
@@ -304,18 +313,57 @@ public partial class PosViewModel : ObservableObject
     public PosViewModel(
         AppDbContext db,
         IBarcodeScannerService scannerService,
+        IMobileWifiScannerService wifiService,
         IServiceProvider serviceProvider)
     {
         _db = db;
         _scannerService = scannerService;
+        _wifiService = wifiService;
         _serviceProvider = serviceProvider;
 
         _scannerService.DispositivosActualizados += ActualizarListaEscaneres;
+        _scannerService.DispositivosUniversalesActualizados += SincronizarEstadoDesdeDispositivosUniversales;
         _scannerService.EstadoCambiado += msg => EjecutarEnUi(() => EstadoEscaner = msg);
 
-        DetectarEscaneres();
+        ActualizarQrMovil();
+        DetectarEscaneresSilencioso();
         _ = CargarVentasRegistradasAsync();
         _ = CargarCajaAsync();
+    }
+
+    public void ActualizarQrMovil()
+    {
+        try
+        {
+            string baseUrl = _wifiService.HttpsActivo
+                ? _wifiService.UrlEmparejamientoHttps
+                : _wifiService.UrlEmparejamientoHttp;
+            if (string.IsNullOrWhiteSpace(baseUrl))
+            {
+                UrlMovilQr = string.Empty;
+                QrMovilImagen = null;
+                return;
+            }
+
+            string urlPos = baseUrl.Contains("mode=pos", StringComparison.OrdinalIgnoreCase)
+                ? baseUrl
+                : $"{baseUrl}{(baseUrl.Contains('?') ? "&" : "?")}mode=pos";
+            UrlMovilQr = urlPos;
+
+            byte[] png = _wifiService.GenerarQrEmparejamientoPng(urlPos);
+            using var ms = new MemoryStream(png);
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.StreamSource = ms;
+            bmp.EndInit();
+            bmp.Freeze();
+            QrMovilImagen = bmp;
+        }
+        catch
+        {
+            QrMovilImagen = null;
+        }
     }
 
     [RelayCommand]
@@ -666,12 +714,99 @@ public partial class PosViewModel : ObservableObject
         });
     }
 
+    private void SincronizarEstadoDesdeDispositivosUniversales()
+    {
+        EjecutarEnUi(() =>
+        {
+            // Mantener sincronizados los teléfonos QR activos en la lista visible de Ventas
+            for (int i = EscaneresDetectados.Count - 1; i >= 0; i--)
+            {
+                if (EscaneresDetectados[i].TipoConexion.Contains("Celular QR", StringComparison.OrdinalIgnoreCase))
+                {
+                    EscaneresDetectados.RemoveAt(i);
+                }
+            }
+
+            foreach (var movil in _scannerService.DispositivosUniversales
+                .Where(d => d.TipoDispositivo == TipoDispositivoEscaneo.AndroidWifi &&
+                            d.Estado == EstadoDispositivoEscaneo.Conectado &&
+                            !_scannerService.EsDispositivoBloqueado(d.Id)))
+            {
+                EscaneresDetectados.Insert(0, new EscanerDetectado(
+                    $"Celular QR ({movil.Nombre})",
+                    "Celular QR (Wi-Fi / Bluetooth)",
+                    movil.Id,
+                    "Conectado",
+                    movil.DetalleDriver));
+            }
+
+            var resumen = _scannerService.ObtenerResumenEscaneresConectados();
+            if (resumen.TotalActivos > 0)
+            {
+                EstadoEscaner = FormatearResumenEscaneres(resumen);
+            }
+            else
+            {
+                EstadoEscaner = "Sin escáneres activos detectados (conecta USB/Bluetooth/COM o abre el QR en tu celular).";
+            }
+        });
+    }
+
+    private static string FormatearResumenEscaneres(ResumenEscaneresConectados resumen)
+    {
+        var partes = new List<string>();
+        if (resumen.UsbCount > 0) partes.Add($"{resumen.UsbCount} USB");
+        if (resumen.BluetoothCount > 0) partes.Add($"{resumen.BluetoothCount} Bluetooth");
+        if (resumen.ComCount > 0) partes.Add($"{resumen.ComCount} COM/Serial");
+        if (resumen.HidActivoCount > 0) partes.Add($"{resumen.HidActivoCount} HID activo");
+        if (resumen.MovilQrCount > 0) partes.Add($"{resumen.MovilQrCount} Celular QR");
+        return $"{resumen.TotalActivos} escáner(es) conectado(s): {string.Join(", ", partes)}.";
+    }
+
+    public void DetectarEscaneresSilencioso()
+    {
+        var lista = _scannerService.DetectarEscaneresWindows();
+        ActualizarListaEscaneres(lista);
+        var resumen = _scannerService.ObtenerResumenEscaneresConectados();
+        EstadoEscaner = resumen.TotalActivos > 0
+            ? FormatearResumenEscaneres(resumen)
+            : "Sin escáneres activos reportados aún. Conecta USB/Bluetooth/COM o abre el QR en tu celular.";
+    }
+
     [RelayCommand]
     public void DetectarEscaneres()
     {
         var lista = _scannerService.DetectarEscaneresWindows();
         ActualizarListaEscaneres(lista);
-        EstadoEscaner = $"Detectados: {lista.Count} escáner(es) / receptor(es) en Windows.";
+        var resumen = _scannerService.ObtenerResumenEscaneresConectados();
+        if (resumen.TotalActivos == 0)
+        {
+            EstadoEscaner = "NO SE ENCONTRÓ ESCÁNER CONECTADO";
+            if (PuedeMostrarModal(out var owner))
+            {
+                if (owner is not null)
+                {
+                    global::System.Windows.MessageBox.Show(
+                        owner,
+                        "NO SE ENCONTRÓ ESCÁNER CONECTADO\n\nNo se detectó ningún escáner físico (USB, Bluetooth o puerto COM) ni celular QR conectado actualmente en el equipo.",
+                        "Aviso de Escáner",
+                        global::System.Windows.MessageBoxButton.OK,
+                        global::System.Windows.MessageBoxImage.Warning);
+                }
+                else
+                {
+                    global::System.Windows.MessageBox.Show(
+                        "NO SE ENCONTRÓ ESCÁNER CONECTADO\n\nNo se detectó ningún escáner físico (USB, Bluetooth o puerto COM) ni celular QR conectado actualmente en el equipo.",
+                        "Aviso de Escáner",
+                        global::System.Windows.MessageBoxButton.OK,
+                        global::System.Windows.MessageBoxImage.Warning);
+                }
+            }
+        }
+        else
+        {
+            EstadoEscaner = FormatearResumenEscaneres(resumen);
+        }
     }
 
     [RelayCommand]
@@ -737,6 +872,7 @@ public partial class PosViewModel : ObservableObject
     private async Task ProcesarCodigoInternoAsync(string code, bool reproducirBeep, string? origenTexto)
     {
         CodigoEscaneado = string.Empty;
+        code = BarcodeScannerService.LimpiarCodigoConservandoCeros(code);
 
         if (string.IsNullOrWhiteSpace(code))
             return;
@@ -744,7 +880,7 @@ public partial class PosViewModel : ObservableObject
         if (reproducirBeep)
             BarcodeScannerService.ReproducirBeepConfirmacion();
 
-        var producto = await _db.Productos.FirstOrDefaultAsync(p => p.CodigoBarras == code);
+        var producto = await BarcodeScannerService.BuscarProductoPorCodigoEquivalenteAsync(_db.Productos, code);
 
         if (producto is null)
         {

@@ -286,6 +286,7 @@ public partial class MainViewModel : ObservableObject
 
                     if (PosVM.Carrito.Any(c => c.Producto.Id == existente.Id))
                     {
+                        await NavegarAsync("Ventas");
                         await PosVM.ProcesarLecturaUniversalAsync(lectura);
                         return;
                     }
@@ -305,6 +306,7 @@ public partial class MainViewModel : ObservableObject
                     }
                     else
                     {
+                        await NavegarAsync("Ventas");
                         await PosVM.ProcesarLecturaUniversalAsync(lectura);
                     }
                 }
@@ -351,7 +353,8 @@ public partial class MainViewModel : ObservableObject
             case "Ventas":
             case "POS":
                 VistaActual = PosVM;
-                PosVM.DetectarEscaneres();
+                PosVM.ActualizarQrMovil();
+                PosVM.DetectarEscaneresSilencioso();
                 await PosVM.CargarVentasRegistradasAsync();
                 await PosVM.CargarCajaAsync();
                 break;

@@ -15,6 +15,7 @@ import { BrowserQRCodeSvgWriter } from '@zxing/library';
 import { DesktopPhotoContextPayload, Producto } from '../types/inventory';
 import { GRUPOS_CATEGORIAS, TODAS_LAS_CATEGORIAS } from '../data/categories';
 import { generateInternalEan13, playScannerBeep } from '../utils/barcode';
+import { findByEquivalentBarcode } from '../utils/barcodeMatch';
 import { ProductThumbnail } from './ProductThumbnail';
 import { InlineMobileQrCard } from './InlineMobileQrCard';
 
@@ -67,12 +68,28 @@ export function InventarioView({
   const [categoria, setCategoria] = useState(TODAS_LAS_CATEGORIAS[0]);
   const [categoriaPersonalizada, setCategoriaPersonalizada] = useState('');
   const [usarCategoriaPersonalizada, setUsarCategoriaPersonalizada] = useState(false);
+  const [especificacion, setEspecificacion] = useState('');
   const [precioCosto, setPrecioCosto] = useState('0');
   const [precioVenta, setPrecioVenta] = useState('0');
   const [stockActual, setStockActual] = useState('10');
   const [stockMinimo, setStockMinimo] = useState('5');
   const [stockMaximo, setStockMaximo] = useState('50');
   const [rutaFoto, setRutaFoto] = useState<string | null>(null);
+
+  const getEspecInfo = (cat: string) => {
+    const lower = (cat || '').toLowerCase();
+    if (lower.includes('bolsa') || lower.includes('desechable') || lower.includes('envase') || lower.includes('plástico')) {
+      return { label: 'Tamaño / Medidas', placeholder: 'Ej. Chica, Mediana, 9x12 cm' };
+    }
+    if (lower.includes('aluminio') || lower.includes('papel') || lower.includes('rollo') || lower.includes('película')) {
+      return { label: 'Metros del rollo', placeholder: 'Ej. 50 metros, 100m' };
+    }
+    if (lower.includes('abarrotes') || lower.includes('alimento') || lower.includes('bebida') || lower.includes('lácteo') || lower.includes('limpieza') || lower.includes('dulce')) {
+      return { label: 'Contenido (Gramos / Litros)', placeholder: 'Ej. 500g, 1L, 250ml, 1kg' };
+    }
+    return { label: 'Especificación / Presentación', placeholder: 'Ej. Pieza, Caja con 100' };
+  };
+  const especInfo = getEspecInfo(usarCategoriaPersonalizada ? categoriaPersonalizada : categoria);
 
   const [busqueda, setBusqueda] = useState('');
   const [filtroEstado, setFiltroEstado] = useState<'todos' | 'existencia' | 'bajo' | 'agotados'>('todos');
@@ -113,6 +130,7 @@ export function InventarioView({
     setCategoria(TODAS_LAS_CATEGORIAS[0]);
     setCategoriaPersonalizada('');
     setUsarCategoriaPersonalizada(false);
+    setEspecificacion('');
     setPrecioCosto('0');
     setPrecioVenta('0');
     setStockActual('10');
@@ -140,6 +158,7 @@ export function InventarioView({
         setUsarCategoriaPersonalizada(true);
         setCategoriaPersonalizada(prod.categoria);
       }
+      setEspecificacion(prod.modelo || '');
       setPrecioCosto(String(prod.precioCosto));
       setPrecioVenta(String(prod.precioVenta));
       setStockActual(String(prod.stockActual));
@@ -174,9 +193,7 @@ export function InventarioView({
         return;
       }
 
-      const existente = productos.find(
-        (p) => p.codigoBarras.trim().toLowerCase() === code.toLowerCase()
-      );
+      const existente = findByEquivalentBarcode(productos, (p) => p.codigoBarras, code);
       if (existente) {
         if (editingId === undefined || existente.id !== editingId) {
           playScannerBeep();
@@ -538,6 +555,7 @@ export function InventarioView({
         codigoBarras: codigoBarras.trim(),
         nombre: nombre.trim(),
         categoria: finalCat,
+        modelo: especificacion.trim() || undefined,
         precioCosto: costoNum,
         precioVenta: ventaNum,
         stockActual: Math.floor(stockNum),
@@ -703,6 +721,22 @@ export function InventarioView({
                   ))}
                 </select>
               )}
+            </div>
+
+            <div>
+              <label className="block font-medium text-slate-700 mb-1">
+                {especInfo.label}
+              </label>
+              <input
+                type="text"
+                value={especificacion}
+                onChange={(e) => setEspecificacion(e.target.value)}
+                placeholder={especInfo.placeholder}
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
+              />
+              <span className="text-[10px] text-slate-500 block mt-0.5">
+                Medida, tamaño, metros o contenido según la categoría.
+              </span>
             </div>
           </div>
 

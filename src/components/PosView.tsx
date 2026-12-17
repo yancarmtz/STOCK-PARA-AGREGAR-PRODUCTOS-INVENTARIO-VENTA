@@ -21,14 +21,16 @@ import { playScannerBeep } from '../utils/barcode';
 import { ProductThumbnail } from './ProductThumbnail';
 import { WindowsScannerDetector } from './WindowsScannerDetector';
 import { InlineMobileQrCard } from './InlineMobileQrCard';
+import { ScannerDeviceInfo } from '../types/scanner';
 
 interface PosViewProps {
   productos: Producto[];
   movimientos: MovimientoVenta[];
   carrito: CartItem[];
+  scannerDevices?: ScannerDeviceInfo[];
   abrirPantallaAlEscanear: boolean;
   onToggleAbrirPantalla: () => void;
-  onScanCode: (code: string) => void;
+  onScanCode: (code: string, isHardwareBurst?: boolean) => void;
   onUpdateCartQuantity: (productId: number, delta: number) => string | null;
   onRemoveFromCart: (productId: number) => void;
   onClearCart: () => void;
@@ -42,6 +44,7 @@ export function PosView({
   productos,
   movimientos,
   carrito,
+  scannerDevices = [],
   abrirPantallaAlEscanear,
   onToggleAbrirPantalla,
   onScanCode,
@@ -76,16 +79,17 @@ export function PosView({
   }, []);
 
   const procesarCodigo = useCallback(
-    (rawCode: string) => {
+    (rawCode: string, explicitHardwareBurst?: boolean) => {
       if (posFlushTimerRef.current !== null) {
         window.clearTimeout(posFlushTimerRef.current);
         posFlushTimerRef.current = null;
       }
+      const detectedBurst = explicitHardwareBurst ?? posBurstCountRef.current >= 4;
       posBurstCountRef.current = 0;
       const code = rawCode.trim();
       setCodigoInput('');
       if (!code) return;
-      onScanCode(code);
+      onScanCode(code, detectedBurst);
       setTimeout(() => scannerInputRef.current?.focus(), 20);
     },
     [onScanCode]
@@ -307,7 +311,7 @@ export function PosView({
                   const captured = nextVal.trim();
                   posFlushTimerRef.current = window.setTimeout(() => {
                     posFlushTimerRef.current = null;
-                    procesarCodigo(captured);
+                    procesarCodigo(captured, true);
                   }, 150);
                 }
               }}
@@ -339,7 +343,7 @@ export function PosView({
               <button
                 key={p.id}
                 type="button"
-                onClick={() => procesarCodigo(p.codigoBarras)}
+                onClick={() => procesarCodigo(p.codigoBarras, false)}
                 className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded border border-slate-200 font-mono transition-colors"
                 title={p.nombre}
               >
@@ -348,7 +352,7 @@ export function PosView({
             ))}
           <button
             type="button"
-            onClick={() => procesarCodigo('3017620422003')}
+            onClick={() => procesarCodigo('3017620422003', false)}
             className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-[#0F6CBD] rounded border border-blue-200 font-mono transition-colors"
             title="Probar lectura de producto nuevo no registrado localmente"
           >
@@ -638,8 +642,9 @@ export function PosView({
       <div className="lg:col-span-4 space-y-5">
         <div className="bg-white border border-slate-200 rounded-lg p-5">
           <WindowsScannerDetector
-            onBarcodeDetected={(code) => procesarCodigo(code)}
+            onBarcodeDetected={(code) => procesarCodigo(code, true)}
             listenGlobalHid={false}
+            hubDevices={scannerDevices}
           />
         </div>
 

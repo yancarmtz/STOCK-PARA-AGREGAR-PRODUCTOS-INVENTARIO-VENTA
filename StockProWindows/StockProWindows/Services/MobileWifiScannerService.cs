@@ -264,14 +264,15 @@ public class MobileWifiScannerService : IMobileWifiScannerService
     {
         if (_disposed || !EstaActivo) return;
         var limite = DateTime.UtcNow.AddSeconds(-35);
-        foreach (var kv in _ultimoHeartbeatUtc)
+        foreach (var kv in _ultimoHeartbeatUtc.ToArray())
         {
             if (kv.Value < limite && !_scannerService.EsDispositivoBloqueado(kv.Key) && !_wsSessions.ContainsKey(kv.Key))
             {
+                _ultimoHeartbeatUtc.TryRemove(kv.Key, out _);
                 _scannerService.MarcarEstadoDispositivo(
                     kv.Key,
-                    EstadoDispositivoEscaneo.EsperandoConexion,
-                    "Sin actividad reciente (>35s)");
+                    EstadoDispositivoEscaneo.Desconectado,
+                    "App móvil cerrada o sin señal (>35s)");
             }
         }
     }
@@ -649,6 +650,25 @@ public class MobileWifiScannerService : IMobileWifiScannerService
             return;
         }
 
+        if (req.Method == "POST" && req.Path.Equals("/api/unregister", StringComparison.OrdinalIgnoreCase))
+        {
+            var payload = DeserializarJsonSeguro(req.Body);
+            string devId = ExtraerCampo(payload, "deviceId", $"ANDROID-{remoteIp}");
+            _ultimoHeartbeatUtc.TryRemove(devId, out _);
+            _wsSessions.TryRemove(devId, out _);
+            if (!_scannerService.EsDispositivoBloqueado(devId))
+            {
+                _scannerService.MarcarEstadoDispositivo(
+                    devId,
+                    EstadoDispositivoEscaneo.Desconectado,
+                    "App móvil cerrada por el usuario");
+            }
+            string json = JsonSerializer.Serialize(new { ok = true, deviceId = devId });
+            await EnviarRespuestaHttpAsync(stream, "200 OK",
+                "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json));
+            return;
+        }
+
         if (req.Method == "POST" && req.Path.Equals("/api/scan", StringComparison.OrdinalIgnoreCase))
         {
             var payload = DeserializarJsonSeguro(req.Body);
@@ -767,8 +787,9 @@ public class MobileWifiScannerService : IMobileWifiScannerService
         {
             using var scope = _serviceProvider.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var producto = await db.Productos.AsNoTracking()
-                .FirstOrDefaultAsync(p => p.CodigoBarras == cleanCode);
+            var producto = await BarcodeScannerService.BuscarProductoPorCodigoEquivalenteAsync(
+                db.Productos.AsNoTracking(),
+                cleanCode);
 
             if (producto is not null)
             {
@@ -778,7 +799,7 @@ public class MobileWifiScannerService : IMobileWifiScannerService
                     blocked = false,
                     found = true,
                     hasPhoto = !string.IsNullOrWhiteSpace(producto.RutaFoto),
-                    codigo = cleanCode,
+                    codigo = producto.CodigoBarras,
                     nombre = producto.Nombre,
                     precioVenta = producto.PrecioVenta,
                     stockActual = producto.StockActual,
@@ -1208,12 +1229,12 @@ public class MobileWifiScannerService : IMobileWifiScannerService
     <div style="margin-top:8px;" class="row">
       <button id="openHttpsBtn" type="button">Abrir HTTPS (Cámara en Vivo)</button>
     </div>
-    <div style="margin-top:8px;">
+    <div id="photoCaptureFallbackWrap" style="margin-top:8px;">
       <input id="photoCaptureInput" type="file" accept="image/*" capture="environment" />
     </div>
   </div>
 
-  <div class="card">
+  <div id="productPhotoCard" class="card">
     <label>Foto de producto (el visor superior es solo para escanear códigos)</label>
     <div class="row">
       <button id="cameraProductPhotoBtn" type="button">Cámara</button>
@@ -1281,6 +1302,7 @@ public class MobileWifiScannerService : IMobileWifiScannerService
 <script src="/zxing.min.js"></script>
 <script>
 (function() {
+  const posScanOnly = new URLSearchParams(location.search).get('mode') === 'pos';
   const storageKeyId = 'stockpro_android_device_id';
   const storageKeyName = 'stockpro_android_device_name';
   let deviceId = localStorage.getItem(storageKeyId);
@@ -1291,6 +1313,13 @@ public class MobileWifiScannerService : IMobileWifiScannerService
   const devNameInput = document.getElementById('deviceName');
   devNameInput.value = localStorage.getItem(storageKeyName) || ('Teléfono ' + deviceId.slice(-4));
   document.getElementById('devIdLabel').textContent = 'ID: ' + deviceId;
+
+  if (posScanOnly) {
+    const photoCard = document.getElementById('productPhotoCard');
+    if (photoCard) photoCard.style.display = 'none';
+    const photoFallbackWrap = document.getElementById('photoCaptureFallbackWrap');
+    if (photoFallbackWrap) photoFallbackWrap.style.display = 'none';
+  }
 
   const connBadge = document.getElementById('connBadge');
   const feedbackEl = document.getElementById('feedback');
@@ -1503,17 +1532,21 @@ public class MobileWifiScannerService : IMobileWifiScannerService
     if (!code) {
       activeBarcodeStatus.textContent = 'Sin código';
       activeBarcodeStatus.className = 'badge';
-      activeBarcodeBody.textContent = 'Escanea un código con el celular o desde la PC para asociar su fotografía.';
+      activeBarcodeBody.textContent = posScanOnly
+        ? 'Modo Escáner de Ventas activo: escanea códigos de barras para cobrarlos en tu PC.'
+        : 'Escanea un código con el celular o desde la PC para asociar su fotografía.';
       return;
     }
     activeBarcodeStatus.textContent = found ? 'Registrado' : 'Nuevo';
     activeBarcodeStatus.className = 'badge ' + (found ? 'ok' : '');
     const nameHtml = nombre ? '<div style="color:#38bdf8;font-size:12px;margin-top:2px;">' + String(nombre).replace(/</g, '&lt;') + '</div>' : '';
-    const photoText = (hasPhoto || hasPreviewPhoto) ? 'Con foto' : 'Sin foto';
+    const photoBadge = posScanOnly
+      ? ''
+      : '<span style="font-size:11px;color:#94a3b8;white-space:nowrap;">' + ((hasPhoto || hasPreviewPhoto) ? 'Con foto' : 'Sin foto') + '</span>';
     activeBarcodeBody.innerHTML =
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:#0f172a;border:1px solid #334155;border-radius:8px;padding:8px 10px;">' +
       '<div style="min-width:0;"><div style="font-family:monospace;font-weight:700;font-size:14px;color:#fff;">' + String(code).replace(/</g, '&lt;') + '</div>' + nameHtml + '</div>' +
-      '<span style="font-size:11px;color:#94a3b8;white-space:nowrap;">' + photoText + '</span></div>';
+      photoBadge + '</div>';
   }
 
   function applyActiveBarcodeFromPc(msg) {
@@ -1533,7 +1566,7 @@ public class MobileWifiScannerService : IMobileWifiScannerService
       }
     }
     if (!code) {
-      if (msg.requestPhoto) {
+      if (msg.requestPhoto && !posScanOnly) {
         showFeedback('new', 'Solicitud desde PC: toca "Cámara" o "Galería" para enviar la foto del producto.');
         const camBtn = document.getElementById('cameraProductPhotoBtn');
         if (camBtn) camBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1571,7 +1604,7 @@ public class MobileWifiScannerService : IMobileWifiScannerService
       : (Boolean(msg.hasPhoto) || (isSameProduct && (currentProductHasPhoto || hasPreviewPhoto)));
     persistActiveProductState();
     updateActiveBarcodeUI(currentProductCode, currentProductName, currentProductFound, currentProductHasPhoto);
-    if (msg.requestPhoto) {
+    if (msg.requestPhoto && !posScanOnly) {
       showFeedback('found', 'Solicitud desde PC: toca "Cámara" o "Galería" para tomar la foto de ' + (currentProductName || code) + '.');
       const camBtn = document.getElementById('cameraProductPhotoBtn');
       if (camBtn) camBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1701,6 +1734,46 @@ public class MobileWifiScannerService : IMobileWifiScannerService
         };
       }
 
+      function isValidGtinCheckDigit(code) {
+        if (!/^\d+$/.test(code)) return true;
+        if (code.length !== 8 && code.length !== 12 && code.length !== 13 && code.length !== 14) return true;
+        let sum = 0;
+        for (let i = code.length - 2, pos = 0; i >= 0; i--, pos++) {
+          sum += Number(code[i]) * (pos % 2 === 0 ? 3 : 1);
+        }
+        const expected = (10 - (sum % 10)) % 10;
+        return expected === Number(code[code.length - 1]);
+      }
+
+      let consensusCode = '';
+      let consensusCount = 0;
+      let consensusAt = 0;
+      let lastConfirmedCode = '';
+      let lastConfirmedAt = 0;
+
+      function confirmCameraFrame(rawVal, fmt) {
+        const clean = String(rawVal || '').trim();
+        if (clean.length < 3) return null;
+        const fmtUpper = String(fmt || '').toUpperCase();
+        const isGtin = fmtUpper.includes('EAN') || fmtUpper.includes('UPC') || (/^\d+$/.test(clean) && (clean.length === 8 || clean.length === 12 || clean.length === 13 || clean.length === 14));
+        if (isGtin && !isValidGtinCheckDigit(clean)) return null;
+
+        const now = Date.now();
+        if (clean === consensusCode && now - consensusAt <= 750) {
+          consensusCount += 1;
+        } else {
+          consensusCode = clean;
+          consensusCount = 1;
+        }
+        consensusAt = now;
+        if (consensusCount < 2) return null;
+        if (clean === lastConfirmedCode && now - lastConfirmedAt < 1100) return null;
+        lastConfirmedCode = clean;
+        lastConfirmedAt = now;
+        consensusCount = 0;
+        return clean;
+      }
+
       scanningLoopActive = true;
       if ('BarcodeDetector' in window) {
         const detector = new window.BarcodeDetector({
@@ -1712,20 +1785,28 @@ public class MobileWifiScannerService : IMobileWifiScannerService
             if (videoEl.readyState >= 2) {
               const codes = await detector.detect(videoEl);
               if (codes && codes.length > 0 && codes[0].rawValue) {
-                beep(1950, 120);
-                await sendScan(codes[0].rawValue, codes[0].format || 'BARCODE');
+                const fmt = codes[0].format || 'BARCODE';
+                const confirmed = confirmCameraFrame(codes[0].rawValue, fmt);
+                if (confirmed) {
+                  beep(1950, 120);
+                  await sendScan(confirmed, fmt);
+                }
               }
             }
           } catch {}
-          setTimeout(tick, 180);
+          setTimeout(tick, 110);
         };
         tick();
       } else if (window.ZXing) {
         zxingReader = new ZXing.BrowserMultiFormatReader(createZxingHints());
         zxingReader.decodeFromVideoElementContinuously(videoEl, (result) => {
           if (result && result.getText) {
-            beep(1950, 120);
-            sendScan(result.getText(), String(result.getBarcodeFormat ? result.getBarcodeFormat() : 'ZXING'));
+            const fmt = String(result.getBarcodeFormat ? result.getBarcodeFormat() : 'ZXING');
+            const confirmed = confirmCameraFrame(result.getText(), fmt);
+            if (confirmed) {
+              beep(1950, 120);
+              sendScan(confirmed, fmt);
+            }
           }
         });
       }
@@ -1737,7 +1818,7 @@ public class MobileWifiScannerService : IMobileWifiScannerService
 
   openHttpsBtn.addEventListener('click', () => {
     const httpsPort = Number(location.port || 5842) + 1;
-    location.href = 'https://' + location.hostname + ':' + httpsPort + '/scanner';
+    location.href = 'https://' + location.hostname + ':' + httpsPort + '/scanner' + (posScanOnly ? '?mode=pos' : '');
   });
 
   const cameraProductPhotoBtn = document.getElementById('cameraProductPhotoBtn');
@@ -2107,10 +2188,38 @@ public class MobileWifiScannerService : IMobileWifiScannerService
 
   if (currentProductCode) {
     updateActiveBarcodeUI(currentProductCode, currentProductName, currentProductFound, currentProductHasPhoto);
+  } else if (posScanOnly) {
+    updateActiveBarcodeUI('', '', false, false);
   }
   startCamBtn.addEventListener('click', startCamera);
   registerDevice();
   connectWebSocket();
+  setInterval(registerDevice, 15000);
+
+  function notifyUnload() {
+    try {
+      const payload = JSON.stringify({
+        deviceId,
+        companionToken: 'STOCKPRO_COMPANION_2026'
+      });
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon('/api/unregister', new Blob([payload], { type: 'application/json' }));
+      } else {
+        fetch('/api/unregister', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: payload,
+          keepalive: true
+        }).catch(() => {});
+      }
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.close();
+      }
+    } catch {}
+  }
+  window.addEventListener('beforeunload', notifyUnload);
+  window.addEventListener('pagehide', notifyUnload);
+
   fetch('/api/active-barcode', { cache: 'no-store' })
     .then(r => r.ok ? r.json() : null)
     .then(msg => { if (msg && msg.barcode) applyActiveBarcodeFromPc(msg); })

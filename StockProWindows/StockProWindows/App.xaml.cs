@@ -400,7 +400,8 @@ public partial class App : Application
             var mainVm = Services.GetRequiredService<MainViewModel>();
             await mainVm.DashboardVM.CargarDatosAsync();
             await mainVm.InventarioVM.CargarProductosAsync();
-            mainVm.PosVM.DetectarEscaneres();
+            mainVm.PosVM.ActualizarQrMovil();
+            mainVm.PosVM.DetectarEscaneresSilencioso();
             await mainVm.PosVM.CargarVentasRegistradasAsync();
             await mainVm.PosVM.CargarCajaAsync();
             await mainVm.ComprasVM.CargarDatosAsync();

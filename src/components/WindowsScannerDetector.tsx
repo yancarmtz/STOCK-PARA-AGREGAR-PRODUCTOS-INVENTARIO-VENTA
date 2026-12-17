@@ -2,134 +2,179 @@ import { useCallback, useEffect, useState } from 'react';
 import { Usb, RefreshCw, CheckCircle2, Cable, AlertCircle } from 'lucide-react';
 import { playScannerBeep } from '../utils/barcode';
 import { normalizeBarcodePreserveZeros } from '../services/universalScannerHub';
+import {
+  evaluateScannerDetection,
+  RemoteMobileDeviceLike,
+  WebBluetoothDeviceLike,
+  WebHidDeviceLike,
+  WebSerialPortLike,
+  WebUsbDeviceLike,
+} from '../services/scannerDetection';
+import { ScannerDeviceInfo } from '../types/scanner';
 
 interface DetectedDevice {
   id: string;
   name: string;
-  type: 'HID USB' | 'Puerto Serie (COM)' | 'Bluetooth HID / SPP';
+  type: string;
   status: string;
+  isPassive?: boolean;
 }
 
 interface WindowsScannerDetectorProps {
   onBarcodeDetected: (code: string) => void;
   listenGlobalHid?: boolean;
+  hubDevices?: ScannerDeviceInfo[];
 }
 
 export function WindowsScannerDetector({
   onBarcodeDetected,
+  hubDevices = [],
 }: WindowsScannerDetectorProps) {
   const [devices, setDevices] = useState<DetectedDevice[]>([
     {
       id: 'hid-wedge',
       name: 'Receptor HID Automático (Lector USB / Bluetooth)',
-      type: 'HID USB',
+      type: 'HID Plug & Play',
       status: 'Escuchando ráfagas rápidas + Enter/Tab/Sin sufijo',
+      isPassive: true,
     },
   ]);
   const [noScannerModalOpen, setNoScannerModalOpen] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string>(
-    'Escáner Plug & Play listo. Al conectar un lector físico USB/Bluetooth se detecta automáticamente.'
+    'Escáner Plug & Play listo. Conecta un lector físico USB/Bluetooth/COM o abre el QR en tu celular.'
   );
   const [lastScanned, setLastScanned] = useState<string | null>(null);
 
-  const refreshDetectedDevices = useCallback(async () => {
-    const found: DetectedDevice[] = [
-      {
-        id: 'hid-wedge',
-        name: 'Receptor HID Automático (Lector USB / Bluetooth)',
-        type: 'HID USB',
-        status: 'Activo al conectar cualquier lector',
-      },
-    ];
-
-    const nav = navigator as Navigator & {
-      hid?: {
-        getDevices: () => Promise<
-          Array<{ productName?: string; vendorId: number; productId: number }>
-        >;
-      };
-      serial?: {
-        getPorts: () => Promise<
-          Array<{
-            getInfo: () => { usbVendorId?: number; usbProductId?: number };
-          }>
-        >;
-      };
-    };
-
-    let physicalCount = 0;
-    try {
-      if (nav.hid) {
-        const hidDevices = await nav.hid.getDevices();
-        physicalCount += hidDevices.length;
-        hidDevices.forEach((d, idx) => {
-          found.push({
-            id: `hid-${idx}-${d.vendorId}`,
-            name:
-              d.productName ||
-              `Dispositivo HID (${d.vendorId.toString(16)}:${d.productId.toString(16)})`,
-            type: 'HID USB',
-            status: 'Conectado',
-          });
-        });
-      }
-      if (nav.serial) {
-        const ports = await nav.serial.getPorts();
-        physicalCount += ports.length;
-        ports.forEach((p, idx) => {
-          const info = p.getInfo();
-          found.push({
-            id: `com-${idx}`,
-            name: info.usbVendorId
-              ? `Lector USB-COM / Bluetooth SPP (${info.usbVendorId.toString(16)})`
-              : `Puerto Serie COM #${idx + 1}`,
-            type: 'Puerto Serie (COM)',
-            status: 'Disponible',
-          });
-        });
-      }
-    } catch {
-      // Permisos limitados en contexto embebido
-    }
-
-    let hasActiveMobileCompanion = false;
-    try {
-      const resp = await fetch('/api/scanner/devices');
-      if (resp.ok) {
-        const data = (await resp.json()) as {
-          devices?: Array<{ connected?: boolean; blocked?: boolean; deviceName?: string }>;
+  const refreshDetectedDevices = useCallback(
+    async (showAlertIfNone = false) => {
+      const nav = navigator as Navigator & {
+        hid?: {
+          getDevices: () => Promise<WebHidDeviceLike[]>;
         };
-        if (Array.isArray(data.devices)) {
-          hasActiveMobileCompanion = data.devices.some((d) => d.connected && !d.blocked);
-          data.devices.forEach((d, idx) => {
-            if (d.connected && !d.blocked) {
-              found.push({
-                id: `mobile-companion-${idx}`,
-                name: `Celular / Android (${d.deviceName || 'Móvil QR'})`,
-                type: 'Bluetooth HID / SPP',
-                status: 'Conectado por Wi-Fi / Bluetooth',
-              });
+        usb?: {
+          getDevices: () => Promise<WebUsbDeviceLike[]>;
+        };
+        serial?: {
+          getPorts: () => Promise<
+            Array<{
+              getInfo: () => WebSerialPortLike;
+            }>
+          >;
+        };
+        bluetooth?: {
+          getDevices?: () => Promise<WebBluetoothDeviceLike[]>;
+        };
+      };
+
+      let webHidDevices: WebHidDeviceLike[] = [];
+      try {
+        if (nav.hid?.getDevices) {
+          webHidDevices = await nav.hid.getDevices();
+        }
+      } catch {
+        // Permisos limitados o API restringida en iframe
+      }
+
+      let webUsbDevices: WebUsbDeviceLike[] = [];
+      try {
+        if (nav.usb?.getDevices) {
+          webUsbDevices = await nav.usb.getDevices();
+        }
+      } catch {
+        // Permisos limitados
+      }
+
+      let webSerialPorts: WebSerialPortLike[] = [];
+      try {
+        if (nav.serial?.getPorts) {
+          const ports = await nav.serial.getPorts();
+          webSerialPorts = ports.map((p) => {
+            try {
+              return p.getInfo();
+            } catch {
+              return {};
             }
           });
         }
+      } catch {
+        // Permisos limitados
       }
-    } catch {
-      // ignore
-    }
 
-    setDevices(found);
-    const totalActive = physicalCount + (hasActiveMobileCompanion ? 1 : 0);
-    if (totalActive === 0) {
-      setNoScannerModalOpen(true);
-      setStatusMsg('NO SE ENCONTRÓ ESCÁNER CONECTADO');
-    } else {
-      setNoScannerModalOpen(false);
-      setStatusMsg(`${totalActive} dispositivo(s) activo(s) detectado(s) (Físico USB/COM o Móvil QR).`);
-    }
-  }, []);
+      let webBluetoothDevices: WebBluetoothDeviceLike[] = [];
+      try {
+        if (nav.bluetooth?.getDevices) {
+          webBluetoothDevices = await nav.bluetooth.getDevices();
+        }
+      } catch {
+        // Permisos limitados
+      }
 
+      let remoteMobileDevices: RemoteMobileDeviceLike[] = [];
+      try {
+        const resp = await fetch(`/api/scanner/devices?t=${Date.now()}`, {
+          cache: 'no-store',
+        });
+        if (resp.ok) {
+          const data = (await resp.json()) as {
+            devices?: RemoteMobileDeviceLike[];
+          };
+          if (Array.isArray(data.devices)) {
+            remoteMobileDevices = data.devices;
+          }
+        }
+      } catch {
+        // Sin servidor remoto disponible
+      }
+
+      const evaluation = evaluateScannerDetection({
+        hubDevices,
+        webHidDevices,
+        webUsbDevices,
+        webSerialPorts,
+        webBluetoothDevices,
+        remoteMobileDevices,
+      });
+
+      const found: DetectedDevice[] = evaluation.activeScanners.map((item) => ({
+        id: item.id,
+        name: item.name,
+        type: item.typeLabel,
+        status: item.status,
+      }));
+
+      found.push({
+        id: 'hid-wedge',
+        name: 'Receptor HID Automático (Lector USB / Bluetooth)',
+        type: 'HID Plug & Play',
+        status: evaluation.hasConnectedScanner
+          ? 'En escucha continua junto a tus escáneres activos'
+          : 'Listo al conectar cualquier lector físico o celular QR',
+        isPassive: true,
+      });
+
+      setDevices(found);
+
+      if (evaluation.hasConnectedScanner) {
+        setNoScannerModalOpen(false);
+        setStatusMsg(evaluation.statusMessage);
+      } else {
+        if (showAlertIfNone) {
+          setNoScannerModalOpen(true);
+          setStatusMsg('NO SE ENCONTRÓ ESCÁNER CONECTADO');
+        } else {
+          setNoScannerModalOpen(false);
+          setStatusMsg(
+            'Sin escáneres activos reportados aún. Conecta un lector USB/Bluetooth/COM o abre el QR en tu celular.'
+          );
+        }
+      }
+    },
+    [hubDevices]
+  );
+
+  // Refresco silencioso al entrar a Ventas o cuando cambia la lista de dispositivos conectados
   useEffect(() => {
-    refreshDetectedDevices();
+    void refreshDetectedDevices(false);
   }, [refreshDetectedDevices]);
 
   const handleLinkUsbDevice = async () => {
@@ -146,6 +191,14 @@ export function WindowsScannerDetector({
           filters: unknown[];
         }) => Promise<Array<{ productName?: string; vendorId: number }>>;
       };
+      usb?: {
+        requestDevice: (opts: {
+          filters: unknown[];
+        }) => Promise<{ productName?: string; vendorId: number }>;
+      };
+      bluetooth?: {
+        requestDevice: (opts: { acceptAllDevices: boolean }) => Promise<{ name?: string }>;
+      };
     };
 
     try {
@@ -153,7 +206,7 @@ export function WindowsScannerDetector({
         const port = await nav.serial.requestPort();
         await port.open({ baudRate: 9600 });
         setStatusMsg('Lector COM / Bluetooth SPP conectado a 9600 bps y escuchando.');
-        refreshDetectedDevices();
+        await refreshDetectedDevices(false);
 
         if (port.readable) {
           const reader = port.readable.getReader();
@@ -186,8 +239,22 @@ export function WindowsScannerDetector({
 
       if (nav.hid) {
         await nav.hid.requestDevice({ filters: [] });
-        refreshDetectedDevices();
+        await refreshDetectedDevices(false);
         setStatusMsg('Dispositivo USB / Bluetooth HID vinculado y listo.');
+        return;
+      }
+
+      if (nav.usb) {
+        await nav.usb.requestDevice({ filters: [] });
+        await refreshDetectedDevices(false);
+        setStatusMsg('Dispositivo USB físico vinculado y listo.');
+        return;
+      }
+
+      if (nav.bluetooth) {
+        await nav.bluetooth.requestDevice({ acceptAllDevices: true });
+        await refreshDetectedDevices(false);
+        setStatusMsg('Dispositivo Bluetooth vinculado y listo.');
         return;
       }
 
@@ -210,7 +277,7 @@ export function WindowsScannerDetector({
         </div>
         <button
           type="button"
-          onClick={() => refreshDetectedDevices()}
+          onClick={() => void refreshDetectedDevices(true)}
           className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md whitespace-nowrap shrink-0"
         >
           <RefreshCw className="w-3 h-3" />
@@ -227,7 +294,11 @@ export function WindowsScannerDetector({
                 {dev.type} · {dev.status}
               </p>
             </div>
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+            <CheckCircle2
+              className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
+                dev.isPassive ? 'text-slate-400' : 'text-emerald-600'
+              }`}
+            />
           </div>
         ))}
       </div>
@@ -267,7 +338,7 @@ export function WindowsScannerDetector({
               </div>
             </div>
             <p className="text-xs text-slate-600">
-              No se detectó ningún lector físico USB, Bluetooth o puerto COM conectado actualmente en el equipo.
+              No se detectó ningún escáner físico (USB, Bluetooth o puerto COM) ni celular QR conectado actualmente en el equipo.
             </p>
             <button
               type="button"

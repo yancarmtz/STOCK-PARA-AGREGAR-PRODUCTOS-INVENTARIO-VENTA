@@ -286,6 +286,47 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- QR para usar celular como escáner (solo Ventas, sin fotos/galería) -->
+                    <Border Background="#FFFFFF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="10" Padding="14" Margin="0,0,0,16">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0"
+                                    Width="104"
+                                    Height="104"
+                                    Background="#FFFFFF"
+                                    BorderBrush="#E2E8F0"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="4"
+                                    VerticalAlignment="Center">
+                                <Image Source="{Binding QrMovilImagen}"
+                                       Stretch="Uniform"
+                                       RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                            </Border>
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                <TextBlock Text="QR PARA USAR CELULAR COMO ESCANER"
+                                           FontSize="12"
+                                           FontWeight="Bold"
+                                           Foreground="#0F172A"
+                                           TextWrapping="Wrap" />
+                                <TextBlock Text="Escanea este código con tu teléfono para usarlo como escáner en la venta de productos (sin cámara de fotos ni galería)."
+                                           FontSize="11"
+                                           Foreground="#64748B"
+                                           TextWrapping="Wrap"
+                                           Margin="0,4,0,6" />
+                                <TextBlock Text="{Binding UrlMovilQr}"
+                                           FontSize="10"
+                                           FontFamily="Consolas"
+                                           Foreground="#0F6CBD"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
                     <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="18">
                         <StackPanel>
                             <TextBlock Text="Resumen de Cobro (MXN)" FontSize="16" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,10" />

@@ -16,6 +16,7 @@ import {
 import { BrowserMultiFormatReader } from '@zxing/browser';
 import { BarcodeFormat, DecodeHintType } from '@zxing/library';
 import { playCameraShutterSound, playScannerBeep, unlockAudioContext } from '../utils/barcode';
+import { createCameraConsensusFilter } from '../utils/barcodeMatch';
 
 const CLIENT_SCANNER_UI_VERSION = '2026-12-16-inapp-cam-v2';
 
@@ -41,6 +42,13 @@ function getOrCreateDeviceId(): string {
 }
 
 export function MobileScannerPage() {
+  const [posScanOnly] = useState<boolean>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('mode') === 'pos';
+    } catch {
+      return false;
+    }
+  });
   const [deviceId] = useState<string>(() => getOrCreateDeviceId());
   const [deviceName, setDeviceName] = useState<string>(
     () => localStorage.getItem('stockpro_mobile_device_name') || `Teléfono ${deviceId.slice(-4)}`
@@ -149,7 +157,9 @@ export function MobileScannerPage() {
 
   useEffect(() => {
     registerPhone();
-    const evtSource = new EventSource('/api/scanner/events');
+    const evtSource = new EventSource(
+      `/api/scanner/events?deviceId=${encodeURIComponent(deviceId)}`
+    );
 
     evtSource.addEventListener('ping', (e) => {
       try {
@@ -351,7 +361,8 @@ export function MobileScannerPage() {
           companionToken: 'STOCKPRO_COMPANION_2026',
         });
         if (navigator.sendBeacon) {
-          navigator.sendBeacon('/api/scanner/unregister', payload);
+          const blob = new Blob([payload], { type: 'application/json' });
+          navigator.sendBeacon('/api/scanner/unregister', blob);
         } else {
           fetch('/api/scanner/unregister', {
             method: 'POST',
@@ -495,13 +506,22 @@ export function MobileScannerPage() {
       setTorchSupported(Boolean(caps.torch));
 
       unlockAudioContext();
+      const consensusFilter = createCameraConsensusFilter({
+        requiredFrames: 2,
+        windowMs: 750,
+        cooldownMs: 1100,
+      });
       const reader = new BrowserMultiFormatReader(buildHints());
       const controls = await reader.decodeFromVideoElement(
         videoRef.current,
         (result) => {
           if (result) {
-            playScannerBeep();
-            sendCodeToPc(result.getText(), String(result.getBarcodeFormat()));
+            const formatStr = String(result.getBarcodeFormat());
+            const confirmedCode = consensusFilter.feed(result.getText(), formatStr);
+            if (confirmedCode) {
+              playScannerBeep();
+              sendCodeToPc(confirmedCode, formatStr);
+            }
           }
         }
       );
@@ -928,16 +948,20 @@ export function MobileScannerPage() {
                   <div className="text-xs text-sky-300 truncate">{activeProduct.nombre}</div>
                 )}
               </div>
-              <span className="text-[10px] font-semibold text-slate-400 shrink-0">
-                {activeProduct.hasPhoto || savedPhoto ? 'Con foto' : 'Sin foto'}
-              </span>
+              {!posScanOnly && (
+                <span className="text-[10px] font-semibold text-slate-400 shrink-0">
+                  {activeProduct.hasPhoto || savedPhoto ? 'Con foto' : 'Sin foto'}
+                </span>
+              )}
             </div>
           ) : (
             <p className="text-xs text-slate-500">
-              Escanea un código con el celular o desde la PC para asociar automáticamente su foto.
+              {posScanOnly
+                ? 'Modo Escáner de Ventas activo: escanea códigos de barras para cobrarlos en tu PC.'
+                : 'Escanea un código con el celular o desde la PC para asociar automáticamente su foto.'}
             </p>
           )}
-          {photoRequestBanner && (
+          {!posScanOnly && photoRequestBanner && (
             <div className="bg-sky-950/70 border border-sky-500/60 rounded-lg p-3 space-y-2.5">
               <div className="text-xs font-bold text-sky-200">
                 Solicitud desde Productos e Inventario:
@@ -1030,94 +1054,98 @@ export function MobileScannerPage() {
           )}
         </div>
 
-        <label className="block bg-slate-900 border border-slate-800 rounded-xl p-3 text-xs text-slate-300 space-y-2 cursor-pointer">
-          <span className="font-semibold block">
-            Escanear código desde foto (alternativa si el navegador bloquea video sin HTTPS):
-          </span>
-          <input
-            type="file"
-            accept="image/*"
-            capture="environment"
-            onChange={handlePhotoCapture}
-            className="block w-full text-xs text-slate-400"
-          />
-        </label>
-
-        {/* Foto de producto: guardar en celular + enviar automática a PC */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-3">
-          <div className="text-xs text-slate-300">
-            <span className="font-semibold text-white block">
-              Foto del producto (enviar a PC)
-            </span>
-            <span className="text-[11px] text-slate-400 block mt-0.5">
-              El visor superior es exclusivo para escanear códigos. Usa Cámara o Galería para enviar la foto a la PC (solo se guarda en tu celular si tocas &quot;Descargar copia&quot;).
-            </span>
-          </div>
-
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                void openInAppPhotoCamera();
-              }}
-              disabled={sendingPhoto}
-              className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-[#0F6CBD] hover:bg-[#0c5aa1] disabled:opacity-60 text-xs font-bold text-white"
-            >
-              <Camera className="w-4 h-4" />
-              {sendingPhoto ? 'Enviando...' : 'Cámara'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                unlockAudioContext();
-                galleryPhotoInputRef.current?.click();
-              }}
-              disabled={sendingPhoto}
-              className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-60 text-xs font-bold text-slate-100"
-            >
-              <ImagePlus className="w-4 h-4" />
-              Galería
-            </button>
-          </div>
-
-          <input
-            ref={cameraPhotoInputRef}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            onChange={(e) => handleProductPhotoFile(e, 'camera')}
-            className="hidden"
-          />
-          <input
-            ref={galleryPhotoInputRef}
-            type="file"
-            accept="image/*"
-            onChange={(e) => handleProductPhotoFile(e, 'gallery')}
-            className="hidden"
-          />
-
-          {savedPhoto && (
-            <div className="rounded-lg bg-slate-950 border border-slate-800 p-2.5 space-y-2">
-              <img
-                key={savedPhoto.fileName}
-                src={savedPhoto.dataUrl}
-                alt={savedPhoto.fileName}
-                className="w-full max-h-48 object-contain rounded"
+        {!posScanOnly && (
+          <>
+            <label className="block bg-slate-900 border border-slate-800 rounded-xl p-3 text-xs text-slate-300 space-y-2 cursor-pointer">
+              <span className="font-semibold block">
+                Escanear código desde foto (alternativa si el navegador bloquea video sin HTTPS):
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={handlePhotoCapture}
+                className="block w-full text-xs text-slate-400"
               />
-              <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="text-slate-400 truncate font-mono">{savedPhoto.fileName}</span>
-                <a
-                  href={savedPhoto.dataUrl}
-                  download={savedPhoto.fileName}
-                  className="inline-flex items-center gap-1 text-sky-400 font-semibold hover:underline shrink-0"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Descargar copia
-                </a>
+            </label>
+
+            {/* Foto de producto: guardar en celular + enviar automática a PC */}
+            <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-3">
+              <div className="text-xs text-slate-300">
+                <span className="font-semibold text-white block">
+                  Foto del producto (enviar a PC)
+                </span>
+                <span className="text-[11px] text-slate-400 block mt-0.5">
+                  El visor superior es exclusivo para escanear códigos. Usa Cámara o Galería para enviar la foto a la PC (solo se guarda en tu celular si tocas &quot;Descargar copia&quot;).
+                </span>
               </div>
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void openInAppPhotoCamera();
+                  }}
+                  disabled={sendingPhoto}
+                  className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-[#0F6CBD] hover:bg-[#0c5aa1] disabled:opacity-60 text-xs font-bold text-white"
+                >
+                  <Camera className="w-4 h-4" />
+                  {sendingPhoto ? 'Enviando...' : 'Cámara'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    unlockAudioContext();
+                    galleryPhotoInputRef.current?.click();
+                  }}
+                  disabled={sendingPhoto}
+                  className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-60 text-xs font-bold text-slate-100"
+                >
+                  <ImagePlus className="w-4 h-4" />
+                  Galería
+                </button>
+              </div>
+
+              <input
+                ref={cameraPhotoInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={(e) => handleProductPhotoFile(e, 'camera')}
+                className="hidden"
+              />
+              <input
+                ref={galleryPhotoInputRef}
+                type="file"
+                accept="image/*"
+                onChange={(e) => handleProductPhotoFile(e, 'gallery')}
+                className="hidden"
+              />
+
+              {savedPhoto && (
+                <div className="rounded-lg bg-slate-950 border border-slate-800 p-2.5 space-y-2">
+                  <img
+                    key={savedPhoto.fileName}
+                    src={savedPhoto.dataUrl}
+                    alt={savedPhoto.fileName}
+                    className="w-full max-h-48 object-contain rounded"
+                  />
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="text-slate-400 truncate font-mono">{savedPhoto.fileName}</span>
+                    <a
+                      href={savedPhoto.dataUrl}
+                      download={savedPhoto.fileName}
+                      className="inline-flex items-center gap-1 text-sky-400 font-semibold hover:underline shrink-0"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Descargar copia
+                    </a>
+                  </div>
+                </div>
+              )}
             </div>
-          )}
-        </div>
+          </>
+        )}
 
         {feedback && (
           <div

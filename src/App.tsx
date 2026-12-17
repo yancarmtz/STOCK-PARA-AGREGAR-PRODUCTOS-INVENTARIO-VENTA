@@ -47,6 +47,7 @@ import {
   normalizeBarcodePreserveZeros,
   UniversalScannerHub,
 } from './services/universalScannerHub';
+import { findByEquivalentBarcode } from './utils/barcodeMatch';
 import {
   ScannerConfig,
   ScannerDeviceInfo,
@@ -1018,9 +1019,7 @@ function DesktopApp() {
       const code = normalizeBarcodePreserveZeros(rawCode);
       if (!code) return;
 
-      const encontrado = productos.find(
-        (p) => p.codigoBarras.trim().toLowerCase() === code.toLowerCase()
-      );
+      const encontrado = findByEquivalentBarcode(productos, (p) => p.codigoBarras, code);
 
       if (!bypassUnsavedModalGuard && codigoModalDesconocidoRef.current !== null) {
         const unsavedCode = codigoModalDesconocidoRef.current.trim();
@@ -1065,6 +1064,7 @@ function DesktopApp() {
             return;
           }
 
+          setSection('ventas');
           if (abrirPantallaAlEscanear) {
             setVentaRapidaProductoId(encontrado.id);
           } else {
@@ -1089,12 +1089,11 @@ function DesktopApp() {
           source: sourceLabel,
         });
         showBanner(
-          `El producto con código "${code}" no existe. Redirigiendo a Productos e Inventario para registrarlo.`,
+          `El producto con código "${code}" no existe. Registra el producto para agregarlo a la venta.`,
           true
         );
         setUnsavedModalScanNotice(null);
         setCodigoModalDesconocido(code);
-        setSection('inventario');
       }
     },
     [
@@ -1106,7 +1105,6 @@ function DesktopApp() {
       showBanner,
       syncActiveBarcodeToMobile,
       nextEventSeq,
-      setSection,
     ]
   );
 
@@ -1127,12 +1125,12 @@ function DesktopApp() {
   const productosRef = useRef(productos);
   productosRef.current = productos;
 
-  useEffect(() => {
+  const syncCatalogToServer = useCallback((itemsList: Producto[]) => {
     fetch('/api/scanner/catalog-sync', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        items: productos.map((p) => ({
+        items: itemsList.map((p) => ({
           codigoBarras: p.codigoBarras,
           nombre: p.nombre,
           precioVenta: p.precioVenta,
@@ -1141,11 +1139,23 @@ function DesktopApp() {
         })),
       }),
     }).catch(() => {});
-  }, [productos]);
+  }, []);
+
+  useEffect(() => {
+    syncCatalogToServer(productos);
+  }, [productos, syncCatalogToServer]);
 
   useEffect(() => {
     if (!scannerConfig.wifiServerEnabled) return;
     const evt = new EventSource('/api/scanner/events');
+
+    evt.onopen = () => {
+      syncCatalogToServer(productosRef.current);
+    };
+
+    evt.addEventListener('server-version', () => {
+      syncCatalogToServer(productosRef.current);
+    });
 
     evt.addEventListener('devices', (e) => {
       try {
@@ -1719,17 +1729,22 @@ function DesktopApp() {
             productos={productos}
             movimientos={movimientos}
             carrito={carrito}
+            scannerDevices={scannerDevices}
             abrirPantallaAlEscanear={abrirPantallaAlEscanear}
             cajaSesion={cajaSesion}
             gastosCaja={gastosCaja}
             onToggleAbrirPantalla={() => setAbrirPantallaAlEscanear((prev) => !prev)}
-            onScanCode={(code) => {
+            onScanCode={(code, isHardwareBurst) => {
               scannerHub.receiveExternalCode({
                 rawCode: code,
-                deviceId: 'POS-SCANNER',
-                deviceName: 'Campo Escáner POS',
+                deviceId: isHardwareBurst ? 'HID-UNIVERSAL' : 'POS-SCANNER',
+                deviceName: isHardwareBurst
+                  ? 'Escáner Físico HID (USB / Bluetooth)'
+                  : 'Campo Escáner POS',
                 deviceType: 'usb-hid',
-                connectionMethod: 'Teclado / Escáner POS',
+                connectionMethod: isHardwareBurst
+                  ? 'Teclado HID (USB / Bluetooth)'
+                  : 'Teclado / Escáner POS',
                 bypassDuplicateWait: true,
               });
             }}
@@ -1878,7 +1893,10 @@ function DesktopApp() {
           producto={ventaRapidaProducto}
           onClose={() => setVentaRapidaProductoId(null)}
           onCobrarVentaDirecta={handleDirectSale}
-          onAgregarAlCarrito={handleAddToCart}
+          onAgregarAlCarrito={(prod, qty) => {
+            setSection('ventas');
+            handleAddToCart(prod, qty);
+          }}
           onReabastecer={(prod, qty) => handleReabastecer(prod.id, qty)}
           onUpdateFoto={(prod, ruta) => handleUpdateProductoFoto(prod.id, ruta)}
           onEditarEnInventario={(prod) => {
@@ -1933,6 +1951,7 @@ function DesktopApp() {
                 onClick={() => {
                   const target = pendingRegisteredScanPrompt.product;
                   setPendingRegisteredScanPrompt(null);
+                  setSection('ventas');
                   if (abrirPantallaAlEscanear) {
                     setVentaRapidaProductoId(target.id);
                   } else {
@@ -2046,6 +2065,7 @@ function DesktopApp() {
                   const target = pendingRepeatPosScanPrompt.product;
                   confirmedRepeatProductIdsRef.current.add(target.id);
                   setPendingRepeatPosScanPrompt(null);
+                  setSection('ventas');
                   if (abrirPantallaAlEscanear) {
                     setVentaRapidaProductoId(target.id);
                   } else {
@@ -2085,6 +2105,7 @@ function DesktopApp() {
             if (existingInCart) {
               confirmedRepeatProductIdsRef.current.add(existingProd.id);
             }
+            setSection('ventas');
             if (abrirPantallaAlEscanear) {
               setVentaRapidaProductoId(existingProd.id);
             } else {
@@ -2106,6 +2127,7 @@ function DesktopApp() {
             }
             setUnsavedModalScanNotice(null);
             setCodigoModalDesconocido(null);
+            setSection('ventas');
             syncActiveBarcodeToMobile({
               barcode: res.producto.codigoBarras,
               nombre: res.producto.nombre,

@@ -3,16 +3,18 @@ import { Barcode, History, Wallet } from 'lucide-react';
 import { CartItem, CajaSesion, GastoCaja, MovimientoVenta, Producto, SalePaymentDetails } from '../types/inventory';
 import { PosView } from './PosView';
 import { CajaView } from './CajaView';
+import { ScannerDeviceInfo } from '../types/scanner';
 
 interface VentasHubViewProps {
   productos: Producto[];
   movimientos: MovimientoVenta[];
   carrito: CartItem[];
+  scannerDevices?: ScannerDeviceInfo[];
   abrirPantallaAlEscanear: boolean;
   cajaSesion: CajaSesion;
   gastosCaja: GastoCaja[];
   onToggleAbrirPantalla: () => void;
-  onScanCode: (code: string) => void;
+  onScanCode: (code: string, isHardwareBurst?: boolean) => void;
   onUpdateCartQuantity: (productId: number, delta: number) => string | null;
   onRemoveFromCart: (id: number) => void;
   onClearCart: () => void;
@@ -26,6 +28,7 @@ export function VentasHubView({
   productos,
   movimientos,
   carrito,
+  scannerDevices = [],
   abrirPantallaAlEscanear,
   cajaSesion,
   gastosCaja,
@@ -82,6 +85,7 @@ export function VentasHubView({
           productos={productos}
           movimientos={movimientos}
           carrito={carrito}
+          scannerDevices={scannerDevices}
           abrirPantallaAlEscanear={abrirPantallaAlEscanear}
           onToggleAbrirPantalla={onToggleAbrirPantalla}
           onScanCode={onScanCode}

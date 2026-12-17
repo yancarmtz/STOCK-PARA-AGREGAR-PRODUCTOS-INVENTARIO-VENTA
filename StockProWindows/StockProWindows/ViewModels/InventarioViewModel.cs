@@ -591,9 +591,9 @@ public partial class InventarioViewModel : ObservableObject
 
     public async Task<Producto?> BuscarProductoPorCodigoAsync(string codigo)
     {
-        string clean = (codigo ?? string.Empty).Trim();
+        string clean = BarcodeScannerService.LimpiarCodigoConservandoCeros(codigo);
         if (string.IsNullOrEmpty(clean)) return null;
-        return await _db.Productos.AsNoTracking().FirstOrDefaultAsync(p => p.CodigoBarras == clean);
+        return await BarcodeScannerService.BuscarProductoPorCodigoEquivalenteAsync(_db.Productos.AsNoTracking(), clean);
     }
 
     [RelayCommand]
@@ -620,8 +620,9 @@ public partial class InventarioViewModel : ObservableObject
 
         CodigoBarras = code;
 
-        var existente = await _db.Productos.AsNoTracking()
-            .FirstOrDefaultAsync(p => p.CodigoBarras == code);
+        var existente = await BarcodeScannerService.BuscarProductoPorCodigoEquivalenteAsync(
+            _db.Productos.AsNoTracking(),
+            code);
         if (existente is not null)
         {
             _scannerService.SincronizarCodigoActivoConMovil(
@@ -728,12 +729,7 @@ public partial class InventarioViewModel : ObservableObject
 
         if (!string.IsNullOrWhiteSpace(codeClean))
         {
-            prodExistente = await _db.Productos.FirstOrDefaultAsync(p => p.CodigoBarras == codeClean);
-            if (prodExistente is null)
-            {
-                string codeLower = codeClean.ToLowerInvariant();
-                prodExistente = await _db.Productos.FirstOrDefaultAsync(p => p.CodigoBarras.ToLower() == codeLower);
-            }
+            prodExistente = await BarcodeScannerService.BuscarProductoPorCodigoEquivalenteAsync(_db.Productos, codeClean);
         }
 
         if (prodExistente is null && ProductoIdEditando != 0)

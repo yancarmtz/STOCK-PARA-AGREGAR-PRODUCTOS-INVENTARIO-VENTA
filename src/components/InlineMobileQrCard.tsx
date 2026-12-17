@@ -14,8 +14,13 @@ export function InlineMobileQrCard({ url, compact = false, scanOnly = false }: I
   const qrHostRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    const withMode = (base: string) => {
+      if (!scanOnly || !base) return base;
+      if (/[?&]mode=pos(&|$)/.test(base)) return base;
+      return `${base}${base.includes('?') ? '&' : '?'}mode=pos`;
+    };
     if (url) {
-      setResolvedUrl(url);
+      setResolvedUrl(withMode(url));
       return;
     }
     let active = true;
@@ -26,20 +31,20 @@ export function InlineMobileQrCard({ url, compact = false, scanOnly = false }: I
         const isLocal =
           window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
         if (isLocal && data?.primaryUrl) {
-          setResolvedUrl(data.primaryUrl);
+          setResolvedUrl(withMode(data.primaryUrl));
         } else {
-          setResolvedUrl(`${window.location.origin}/mobile-scanner`);
+          setResolvedUrl(withMode(`${window.location.origin}/mobile-scanner`));
         }
       })
       .catch(() => {
         if (active) {
-          setResolvedUrl(`${window.location.origin}/mobile-scanner`);
+          setResolvedUrl(withMode(`${window.location.origin}/mobile-scanner`));
         }
       });
     return () => {
       active = false;
     };
-  }, [url]);
+  }, [url, scanOnly]);
 
   const qrSize = compact ? 92 : 108;
 

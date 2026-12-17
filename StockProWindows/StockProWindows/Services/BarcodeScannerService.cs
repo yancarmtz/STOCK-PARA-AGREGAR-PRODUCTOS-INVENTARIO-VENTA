@@ -10,6 +10,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Channels;
 using System.Windows;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Win32;
 using StockProWindows.Models;
 
@@ -27,6 +28,15 @@ public record EscannerAprendido(
     string Nombre,
     string TipoConexion,
     DateTime AprendidoEn);
+
+public record ResumenEscaneresConectados(
+    int TotalActivos,
+    int UsbCount,
+    int BluetoothCount,
+    int ComCount,
+    int MovilQrCount,
+    int HidActivoCount,
+    IReadOnlyList<string> NombresActivos);
 
 public interface IBarcodeScannerService : IDisposable
 {
@@ -52,6 +62,7 @@ public interface IBarcodeScannerService : IDisposable
     event Func<string, string, bool, bool, bool, bool, Task>? CodigoActivoMovilSolicitado;
 
     List<EscanerDetectado> DetectarEscaneresWindows();
+    ResumenEscaneresConectados ObtenerResumenEscaneresConectados();
     bool ConectarPuertoCom(string puertoCom, int baudRate = 9600);
     void DesconectarPuertoCom();
     void IniciarCalibracionHid();
@@ -564,6 +575,91 @@ public class BarcodeScannerService : IBarcodeScannerService
         return sb.ToString().Trim();
     }
 
+    public static List<string> ObtenerCandidatosEquivalentesCodigo(string? raw)
+    {
+        string clean = LimpiarCodigoConservandoCeros(raw);
+        var candidatos = new List<string>();
+        if (string.IsNullOrEmpty(clean))
+            return candidatos;
+
+        void AgregarUnico(string val)
+        {
+            if (!string.IsNullOrEmpty(val) && !candidatos.Contains(val, StringComparer.OrdinalIgnoreCase))
+                candidatos.Add(val);
+        }
+
+        AgregarUnico(clean);
+        string sinEspacios = string.Concat(clean.Where(c => !char.IsWhiteSpace(c)));
+        AgregarUnico(sinEspacios);
+
+        if (sinEspacios.All(char.IsDigit))
+        {
+            if (sinEspacios.Length == 13 && sinEspacios.StartsWith('0'))
+                AgregarUnico(sinEspacios[1..]);
+            if (sinEspacios.Length == 12)
+                AgregarUnico("0" + sinEspacios);
+            if (sinEspacios.Length == 14 && sinEspacios.StartsWith('0'))
+            {
+                AgregarUnico(sinEspacios[1..]);
+                if (sinEspacios.StartsWith("00", StringComparison.Ordinal))
+                    AgregarUnico(sinEspacios[2..]);
+            }
+        }
+
+        return candidatos;
+    }
+
+    public static async Task<Producto?> BuscarProductoPorCodigoEquivalenteAsync(
+        IQueryable<Producto> query,
+        string? rawCode)
+    {
+        var candidatos = ObtenerCandidatosEquivalentesCodigo(rawCode);
+        if (candidatos.Count == 0)
+            return null;
+
+        var candidatosLower = candidatos.Select(c => c.ToLowerInvariant()).ToList();
+        var posibles = await query
+            .Where(p => candidatosLower.Contains(p.CodigoBarras.ToLower()))
+            .ToListAsync();
+
+        if (posibles.Count > 0)
+        {
+            foreach (string cand in candidatos)
+            {
+                var exacto = posibles.FirstOrDefault(p =>
+                    string.Equals(LimpiarCodigoConservandoCeros(p.CodigoBarras), cand, StringComparison.OrdinalIgnoreCase));
+                if (exacto is not null)
+                    return exacto;
+            }
+            return posibles[0];
+        }
+
+        string soloDigitos = string.Concat(candidatos[0].Where(c => !char.IsWhiteSpace(c)));
+        if (soloDigitos.Length >= 6 && soloDigitos.All(char.IsDigit))
+        {
+            string sinCeros = soloDigitos.TrimStart('0');
+            if (sinCeros.Length >= 6)
+            {
+                var terminadosIgual = await query
+                    .Where(p => p.CodigoBarras.EndsWith(sinCeros))
+                    .ToListAsync();
+
+                var equivalentes = terminadosIgual
+                    .Where(p =>
+                    {
+                        string norm = string.Concat(LimpiarCodigoConservandoCeros(p.CodigoBarras).Where(c => !char.IsWhiteSpace(c)));
+                        return norm.Length >= 6 && norm.All(char.IsDigit) && norm.TrimStart('0') == sinCeros;
+                    })
+                    .ToList();
+
+                if (equivalentes.Count == 1)
+                    return equivalentes[0];
+            }
+        }
+
+        return null;
+    }
+
     private void ActualizarDispositivoAlLeer(
         string id,
         string nombre,
@@ -965,10 +1061,27 @@ public class BarcodeScannerService : IBarcodeScannerService
             "Activo en toda la app",
             "Auto-aprende cualquier escáner nuevo al primer disparo"));
 
-        EscaneresDetectados = lista;
         SincronizarMapaUniversalConHardware(lista);
 
-        var bluetoothEncontrados = lista.Where(d => d.TipoConexion.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase)).ToList();
+        foreach (var movil in _dispositivosMapa.Values
+            .Where(d => d.TipoDispositivo == TipoDispositivoEscaneo.AndroidWifi &&
+                        d.Estado == EstadoDispositivoEscaneo.Conectado &&
+                        !EsDispositivoBloqueado(d.Id))
+            .OrderBy(d => d.Nombre, StringComparer.CurrentCultureIgnoreCase))
+        {
+            lista.Insert(0, new EscanerDetectado(
+                $"Celular QR ({movil.Nombre})",
+                "Celular QR (Wi-Fi / Bluetooth)",
+                movil.Id,
+                "Conectado",
+                movil.DetalleDriver));
+        }
+
+        EscaneresDetectados = lista;
+
+        var bluetoothEncontrados = lista.Where(d =>
+            d.TipoConexion.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase) &&
+            !d.TipoConexion.Contains("Celular QR", StringComparison.OrdinalIgnoreCase)).ToList();
         if (bluetoothEncontrados.Count > 0)
         {
             var primerBt = bluetoothEncontrados.First();
@@ -1004,6 +1117,65 @@ public class BarcodeScannerService : IBarcodeScannerService
         return lista;
     }
 
+    public ResumenEscaneresConectados ObtenerResumenEscaneresConectados()
+    {
+        int usb = 0;
+        int bt = 0;
+        int com = 0;
+        int movilQr = 0;
+        int hidActivo = 0;
+        var nombres = new List<string>();
+
+        foreach (var dev in _dispositivosMapa.Values)
+        {
+            if (EsDispositivoBloqueado(dev.Id) || dev.Estado == EstadoDispositivoEscaneo.Desconectado)
+                continue;
+
+            if (dev.TipoDispositivo == TipoDispositivoEscaneo.AndroidWifi)
+            {
+                if (dev.Estado == EstadoDispositivoEscaneo.Conectado)
+                {
+                    movilQr++;
+                    nombres.Add($"Celular QR ({dev.Nombre})");
+                }
+                continue;
+            }
+
+            if (string.Equals(dev.Id, "HID-UNIVERSAL", StringComparison.OrdinalIgnoreCase))
+            {
+                if (dev.UltimaLecturaFechaHora.HasValue)
+                {
+                    hidActivo++;
+                    nombres.Add(dev.Nombre);
+                }
+                continue;
+            }
+
+            switch (dev.TipoDispositivo)
+            {
+                case TipoDispositivoEscaneo.BluetoothHid:
+                case TipoDispositivoEscaneo.BluetoothSpp:
+                    bt++;
+                    nombres.Add(dev.Nombre);
+                    break;
+                case TipoDispositivoEscaneo.UsbCom:
+                    com++;
+                    nombres.Add(dev.Nombre);
+                    break;
+                case TipoDispositivoEscaneo.UsbHid:
+                    if (dev.Estado == EstadoDispositivoEscaneo.Conectado)
+                    {
+                        usb++;
+                        nombres.Add(dev.Nombre);
+                    }
+                    break;
+            }
+        }
+
+        int total = usb + bt + com + movilQr + hidActivo;
+        return new ResumenEscaneresConectados(total, usb, bt, com, movilQr, hidActivo, nombres);
+    }
+
     private void SincronizarMapaUniversalConHardware(List<EscanerDetectado> hardwareLista)
     {
         var idsHardwarePresentes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1012,7 +1184,8 @@ public class BarcodeScannerService : IBarcodeScannerService
         {
             if (item.PuertoOId == "HID-UNIVERSAL" ||
                 item.PuertoOId.StartsWith("SRV:", StringComparison.OrdinalIgnoreCase) ||
-                item.PuertoOId.StartsWith("OPOS:", StringComparison.OrdinalIgnoreCase))
+                item.PuertoOId.StartsWith("OPOS:", StringComparison.OrdinalIgnoreCase) ||
+                item.TipoConexion.Contains("Celular QR", StringComparison.OrdinalIgnoreCase))
                 continue;
 
             string id = item.PuertoOId;

@@ -1,6 +1,7 @@
 import express, { Router } from 'express';
 import os from 'os';
 import type { Response } from 'express';
+import { lookupInBarcodeMap } from './src/utils/barcodeMatch';
 
 export interface CatalogLookupItem {
   codigoBarras: string;
@@ -83,6 +84,7 @@ function normalizeBarcodeString(raw: unknown): string {
 export function createScannerRouter(): Router {
   const router = express.Router();
   const sseClients = new Set<Response>();
+  const sseCountByDeviceId = new Map<string, number>();
   const remoteDevices = new Map<string, RemoteAndroidDevice>();
   const catalogIndex = new Map<string, CatalogLookupItem>();
   let activeBarcodeState: ActiveBarcodeState | null = null;
@@ -98,10 +100,27 @@ export function createScannerRouter(): Router {
   };
   const COMPANION_TOKEN = 'STOCKPRO_COMPANION_2026';
   const SERVER_BOOT_ID = `sp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const MOBILE_STALE_TIMEOUT_MS = 40_000;
 
-  const verifyCompanionToken = (req: express.Request): boolean => {
+  const parseBeaconBody = (req: express.Request): Record<string, unknown> => {
+    if (req.body && typeof req.body === 'object') {
+      return req.body as Record<string, unknown>;
+    }
+    if (typeof req.body === 'string' && req.body.trim()) {
+      try {
+        const parsed = JSON.parse(req.body);
+        if (parsed && typeof parsed === 'object') return parsed as Record<string, unknown>;
+      } catch {
+        // ignore invalid json
+      }
+    }
+    return {};
+  };
+
+  const verifyCompanionToken = (req: express.Request, parsedBody?: Record<string, unknown>): boolean => {
     const headerToken = req.headers['x-stockpro-companion-token'];
-    const bodyToken = req.body?.companionToken;
+    const bodyObj = parsedBody ?? parseBeaconBody(req);
+    const bodyToken = bodyObj.companionToken;
     return headerToken === COMPANION_TOKEN || bodyToken === COMPANION_TOKEN;
   };
 
@@ -115,6 +134,32 @@ export function createScannerRouter(): Router {
       }
     }
   };
+
+  const pruneStaleMobileDevices = (broadcastIfChanged = true): boolean => {
+    const now = Date.now();
+    let changed = false;
+    for (const [devId, dev] of remoteDevices.entries()) {
+      if (!dev.connected || dev.blocked) continue;
+      if ((sseCountByDeviceId.get(devId) ?? 0) > 0) continue;
+      const seenMs = Date.parse(dev.lastSeenAt);
+      if (Number.isFinite(seenMs) && now - seenMs > MOBILE_STALE_TIMEOUT_MS) {
+        remoteDevices.set(devId, {
+          ...dev,
+          connected: false,
+        });
+        changed = true;
+      }
+    }
+    if (changed && broadcastIfChanged) {
+      broadcastSse('devices', { devices: Array.from(remoteDevices.values()) });
+    }
+    return changed;
+  };
+
+  const staleSweepTimer = setInterval(() => {
+    pruneStaleMobileDevices(true);
+  }, 15_000);
+  staleSweepTimer.unref?.();
 
   router.get('/network-info', (req, res) => {
     const { ips, bluetoothIps } = getLocalNetworkInfo();
@@ -148,6 +193,8 @@ export function createScannerRouter(): Router {
   });
 
   router.get('/devices', (_req, res) => {
+    pruneStaleMobileDevices(false);
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.json({
       devices: Array.from(remoteDevices.values()),
     });
@@ -265,7 +312,7 @@ export function createScannerRouter(): Router {
       return;
     }
 
-    const match = catalogIndex.get(barcode.toLowerCase());
+    const match = lookupInBarcodeMap(catalogIndex, barcode);
     const resolvedHasPhoto = photoRemoved
       ? false
       : typeof req.body?.hasPhoto === 'boolean'
@@ -300,7 +347,24 @@ export function createScannerRouter(): Router {
     res.setHeader('Connection', 'keep-alive');
     res.flushHeaders?.();
 
+    const mobileDeviceId =
+      typeof req.query.deviceId === 'string' ? req.query.deviceId.trim() : '';
+
     sseClients.add(res);
+    if (mobileDeviceId) {
+      sseCountByDeviceId.set(mobileDeviceId, (sseCountByDeviceId.get(mobileDeviceId) ?? 0) + 1);
+      const existing = remoteDevices.get(mobileDeviceId);
+      if (existing && !existing.blocked && !existing.connected) {
+        remoteDevices.set(mobileDeviceId, {
+          ...existing,
+          connected: true,
+          lastSeenAt: new Date().toISOString(),
+        });
+        broadcastSse('devices', { devices: Array.from(remoteDevices.values()) });
+      }
+    }
+
+    pruneStaleMobileDevices(false);
     res.write(
       `event: server-version\ndata: ${JSON.stringify({ buildId: SERVER_BOOT_ID, scannerUiVersion: '2026-12-16-inapp-cam-v2' })}\n\n`
     );
@@ -327,6 +391,23 @@ export function createScannerRouter(): Router {
     req.on('close', () => {
       clearInterval(keepAlive);
       sseClients.delete(res);
+      if (mobileDeviceId) {
+        const nextCount = Math.max(0, (sseCountByDeviceId.get(mobileDeviceId) ?? 1) - 1);
+        if (nextCount === 0) {
+          sseCountByDeviceId.delete(mobileDeviceId);
+          const existing = remoteDevices.get(mobileDeviceId);
+          if (existing && existing.connected) {
+            remoteDevices.set(mobileDeviceId, {
+              ...existing,
+              connected: false,
+              lastSeenAt: new Date().toISOString(),
+            });
+            broadcastSse('devices', { devices: Array.from(remoteDevices.values()) });
+          }
+        } else {
+          sseCountByDeviceId.set(mobileDeviceId, nextCount);
+        }
+      }
     });
   });
 
@@ -376,13 +457,15 @@ export function createScannerRouter(): Router {
     res.json({ ok: true, blocked: false, device: updated, buildId: SERVER_BOOT_ID });
   });
 
-  router.post('/unregister', (req, res) => {
-    if (!verifyCompanionToken(req)) {
+  router.post('/unregister', express.text({ type: 'text/plain' }), (req, res) => {
+    const body = parseBeaconBody(req);
+    if (!verifyCompanionToken(req, body)) {
       res.status(401).json({ ok: false });
       return;
     }
-    const deviceId = String(req.body?.deviceId || '').trim();
+    const deviceId = String(body.deviceId || '').trim();
     if (deviceId && remoteDevices.has(deviceId)) {
+      sseCountByDeviceId.delete(deviceId);
       const existing = remoteDevices.get(deviceId)!;
       remoteDevices.set(deviceId, {
         ...existing,
@@ -459,7 +542,7 @@ export function createScannerRouter(): Router {
       timestamp: nowIso,
     });
 
-    const match = catalogIndex.get(code.toLowerCase());
+    const match = lookupInBarcodeMap(catalogIndex, code);
     activeBarcodeState = {
       barcode: match?.codigoBarras || code,
       nombre: match?.nombre || '',
