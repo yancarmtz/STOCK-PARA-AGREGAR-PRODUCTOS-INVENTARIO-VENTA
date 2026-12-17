@@ -6,68 +6,20 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <StackPanel Grid.Row="0" Margin="0,0,0,16">
-            <TextBlock Text="Resumen de Inventario y Corte de Ventas" FontSize="24" FontWeight="Bold" Foreground="#0F172A" />
-            <TextBlock Text="Ventas del día, ventas del mes, valor de inventario y control de stock mínimo en MXN." FontSize="13" Foreground="#64748B" Margin="0,2,0,0" />
+            <TextBlock Text="Panel de Inventario Actual" FontSize="24" FontWeight="Bold" Foreground="#0F172A" />
+            <TextBlock Text="Consulta rápida de inventario actual, buscador por nombre o código de barras y control de stock mínimo." FontSize="13" Foreground="#64748B" Margin="0,2,0,0" />
         </StackPanel>
 
-        <!-- 4 Tarjetas de Métricas: Hoy, Mes, Inventario, Ganancia -->
-        <Grid Grid.Row="1" Margin="0,0,0,16">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="12" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="12" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="12" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-
-            <Border Grid.Column="0" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16">
-                <StackPanel>
-                    <TextBlock Text="Ventas del Día (MXN)" FontSize="12" Foreground="#64748B" />
-                    <TextBlock Text="{Binding VentasDelDia, StringFormat='{}{0:C2}'}" FontSize="22" FontWeight="Bold" Foreground="#0F6CBD" Margin="0,4,0,0" />
-                    <TextBlock Text="{Binding UnidadesVendidasHoy, StringFormat='{}{0} uds. vendidas hoy'}" FontSize="11" Foreground="#64748B" Margin="0,2,0,0" />
-                </StackPanel>
-            </Border>
-
-            <Border Grid.Column="2" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16">
-                <StackPanel>
-                    <TextBlock Text="Ventas del Mes (MXN)" FontSize="12" Foreground="#64748B" />
-                    <TextBlock Text="{Binding VentasDelMes, StringFormat='{}{0:C2}'}" FontSize="22" FontWeight="Bold" Foreground="#0F172A" Margin="0,4,0,0" />
-                    <TextBlock Text="{Binding GananciaDelMes, StringFormat='Ganancia mes: {0:C2}'}" FontSize="11" Foreground="#16A34A" Margin="0,2,0,0" />
-                </StackPanel>
-            </Border>
-
-            <Border Grid.Column="4" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16">
-                <StackPanel>
-                    <TextBlock Text="Valor Inventario (MXN)" FontSize="12" Foreground="#64748B" />
-                    <TextBlock Text="{Binding ValorTotalInventario, StringFormat='{}{0:C2}'}" FontSize="22" FontWeight="Bold" Foreground="#0F172A" Margin="0,4,0,0" />
-                    <TextBlock Text="{Binding ProductosStockBajo, StringFormat='{}{0} con stock mínimo'}" FontSize="11" Foreground="#DC2626" Margin="0,2,0,0" />
-                </StackPanel>
-            </Border>
-
-            <Border Grid.Column="6" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16">
-                <StackPanel>
-                    <TextBlock Text="Ganancia Neta Total" FontSize="12" Foreground="#64748B" />
-                    <TextBlock Text="{Binding GananciaNeta, StringFormat='{}{0:C2}'}" FontSize="22" FontWeight="Bold" Foreground="#16A34A" Margin="0,4,0,0" />
-                    <TextBlock Text="{Binding VentasTotales, StringFormat='Acumulado: {0:C2}'}" FontSize="11" Foreground="#64748B" Margin="0,2,0,0" />
-                </StackPanel>
-            </Border>
-        </Grid>
-
-        <!-- Pestañas: Inventario Actual vs Corte de Ventas Recientes -->
-        <TabControl Grid.Row="2" Grid.RowSpan="2" Background="Transparent" BorderThickness="0">
-            <TabItem Header="Inventario Actual">
-                <Grid Margin="0,8,0,0">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
+        <!-- Barra de búsqueda y filtros -->
+        <Grid Grid.Row="1" Grid.RowSpan="2">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
 
                     <!-- Barra de búsqueda y filtros -->
                     <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14" Margin="0,0,0,14">
@@ -267,33 +219,6 @@
                             </DataGrid>
                         </Grid>
                     </Border>
-                </Grid>
-            </TabItem>
-
-            <TabItem Header="Corte de Ventas Recientes">
-                <Border Margin="0,8,0,0" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="6">
-                    <DataGrid ItemsSource="{Binding MovimientosRecientes}"
-                              AutoGenerateColumns="False"
-                              IsReadOnly="True"
-                              CanUserAddRows="False"
-                              HeadersVisibility="Column"
-                              GridLinesVisibility="Horizontal"
-                              RowHeight="44"
-                              Background="Transparent"
-                              BorderThickness="0">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="Folio" Binding="{Binding FolioVenta}" Width="90" FontFamily="Consolas" />
-                            <DataGridTextColumn Header="Fecha / Hora" Binding="{Binding FechaHora, StringFormat='{}{0:dd/MM/yyyy HH:mm}'}" Width="140" />
-                            <DataGridTextColumn Header="Producto" Binding="{Binding Producto.Nombre}" Width="*" FontWeight="SemiBold" />
-                            <DataGridTextColumn Header="Método" Binding="{Binding MetodoPago}" Width="95" FontWeight="SemiBold" />
-                            <DataGridTextColumn Header="Cantidad" Binding="{Binding CantidadVendida}" Width="85" />
-                            <DataGridTextColumn Header="Precio Unit. (MXN)" Binding="{Binding PrecioUnitario, StringFormat='{}{0:C2}'}" Width="130" />
-                            <DataGridTextColumn Header="Total (MXN)" Binding="{Binding Subtotal, StringFormat='{}{0:C2}'}" Width="125" FontWeight="Bold" />
-                            <DataGridTextColumn Header="Ganancia (MXN)" Binding="{Binding Ganancia, StringFormat='{}{0:C2}'}" Width="125" />
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </Border>
-            </TabItem>
-        </TabControl>
+        </Grid>
     </Grid>
 </UserControl>

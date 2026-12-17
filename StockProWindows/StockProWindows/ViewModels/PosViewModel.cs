@@ -73,17 +73,75 @@ public partial class PosViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(EsSubTabPos))]
     [NotifyPropertyChangedFor(nameof(EsSubTabCaja))]
     [NotifyPropertyChangedFor(nameof(EsSubTabHistorial))]
+    [NotifyPropertyChangedFor(nameof(EsSubTabResumen))]
+    [NotifyPropertyChangedFor(nameof(EsSubTabCorte))]
     [NotifyPropertyChangedFor(nameof(TabPosAppearance))]
     [NotifyPropertyChangedFor(nameof(TabCajaAppearance))]
     [NotifyPropertyChangedFor(nameof(TabHistorialAppearance))]
+    [NotifyPropertyChangedFor(nameof(TabResumenAppearance))]
+    [NotifyPropertyChangedFor(nameof(TabCorteAppearance))]
     private string subTabActiva = "POS";
 
     public bool EsSubTabPos => SubTabActiva == "POS";
     public bool EsSubTabCaja => SubTabActiva == "Caja";
     public bool EsSubTabHistorial => SubTabActiva == "Historial";
+    public bool EsSubTabResumen => SubTabActiva == "Resumen";
+    public bool EsSubTabCorte => SubTabActiva == "Corte";
     public ControlAppearance TabPosAppearance => EsSubTabPos ? ControlAppearance.Primary : ControlAppearance.Secondary;
     public ControlAppearance TabCajaAppearance => EsSubTabCaja ? ControlAppearance.Primary : ControlAppearance.Secondary;
     public ControlAppearance TabHistorialAppearance => EsSubTabHistorial ? ControlAppearance.Primary : ControlAppearance.Secondary;
+    public ControlAppearance TabResumenAppearance => EsSubTabResumen ? ControlAppearance.Primary : ControlAppearance.Secondary;
+    public ControlAppearance TabCorteAppearance => EsSubTabCorte ? ControlAppearance.Primary : ControlAppearance.Secondary;
+
+    // Resumen de Ventas (movido desde Inicio)
+    [ObservableProperty]
+    private decimal resumenVentasDelDia;
+
+    [ObservableProperty]
+    private int resumenUnidadesHoy;
+
+    [ObservableProperty]
+    private decimal resumenVentasDelMes;
+
+    [ObservableProperty]
+    private decimal resumenGananciaDelMes;
+
+    [ObservableProperty]
+    private decimal resumenValorInventario;
+
+    [ObservableProperty]
+    private int resumenProductosStockBajo;
+
+    [ObservableProperty]
+    private decimal resumenGananciaNeta;
+
+    [ObservableProperty]
+    private decimal resumenVentasTotales;
+
+    // Corte de Ventas / Historial por periodo (movido desde Inicio)
+    private List<MovimientoVenta> _todosMovimientosCorte = [];
+    public ObservableCollection<MovimientoVenta> MovimientosCorteFiltrados { get; } = [];
+    public IReadOnlyList<string> PeriodosFiltroCorte { get; } = ["Hoy", "Este Mes", "Todo"];
+
+    [ObservableProperty]
+    private string filtroPeriodoCorte = "Hoy";
+
+    [ObservableProperty]
+    private decimal corteIngresosPeriodo;
+
+    [ObservableProperty]
+    private decimal corteEfectivoPeriodo;
+
+    [ObservableProperty]
+    private decimal corteTarjetaPeriodo;
+
+    [ObservableProperty]
+    private int corteUnidadesPeriodo;
+
+    [ObservableProperty]
+    private decimal corteGananciaPeriodo;
+
+    partial void OnFiltroPeriodoCorteChanged(string value) => FiltrarCorteVentas();
 
     [ObservableProperty]
     private string textoBusquedaHistorial = string.Empty;
@@ -373,12 +431,14 @@ public partial class PosViewModel : ObservableObject
         {
             "Caja" => "Caja",
             "Historial" => "Historial",
+            "Resumen" => "Resumen",
+            "Corte" => "Corte",
             _ => "POS"
         };
 
         if (SubTabActiva == "Caja")
             await CargarCajaAsync();
-        else if (SubTabActiva == "Historial")
+        else if (SubTabActiva is "Historial" or "Resumen" or "Corte")
             await CargarVentasRegistradasAsync();
     }
 
@@ -666,6 +726,52 @@ public partial class PosViewModel : ObservableObject
             VentasRegistradas.Add(item);
 
         FiltrarHistorialVentas();
+        await CargarResumenYCorteInternoAsync(recientes);
+    }
+
+    private async Task CargarResumenYCorteInternoAsync(List<MovimientoVenta> recientes)
+    {
+        _todosMovimientosCorte = recientes;
+
+        var productos = await _db.Productos.AsNoTracking().ToListAsync();
+        var todosMovs = await _db.MovimientosVenta.AsNoTracking().ToListAsync();
+
+        var hoy = DateTime.Today;
+        var inicioMes = new DateTime(hoy.Year, hoy.Month, 1);
+
+        ResumenVentasDelDia = todosMovs.Where(m => m.FechaHora.Date == hoy).Sum(m => m.Subtotal);
+        ResumenUnidadesHoy = todosMovs.Where(m => m.FechaHora.Date == hoy).Sum(m => m.CantidadVendida);
+        ResumenVentasDelMes = todosMovs.Where(m => m.FechaHora >= inicioMes).Sum(m => m.Subtotal);
+        ResumenGananciaDelMes = todosMovs.Where(m => m.FechaHora >= inicioMes).Sum(m => m.Ganancia);
+        ResumenValorInventario = productos.Sum(p => p.StockActual * p.PrecioCosto);
+        ResumenProductosStockBajo = productos.Count(p => p.StockActual <= p.StockMinimo);
+        ResumenGananciaNeta = todosMovs.Sum(m => m.Ganancia);
+        ResumenVentasTotales = todosMovs.Sum(m => m.Subtotal);
+
+        FiltrarCorteVentas();
+    }
+
+    private void FiltrarCorteVentas()
+    {
+        var hoy = DateTime.Today;
+        var inicioMes = new DateTime(hoy.Year, hoy.Month, 1);
+
+        IEnumerable<MovimientoVenta> query = _todosMovimientosCorte;
+        if (FiltroPeriodoCorte == "Hoy")
+            query = query.Where(m => m.FechaHora.Date == hoy);
+        else if (FiltroPeriodoCorte == "Este Mes")
+            query = query.Where(m => m.FechaHora >= inicioMes);
+
+        var lista = query.ToList();
+        MovimientosCorteFiltrados.Clear();
+        foreach (var mov in lista)
+            MovimientosCorteFiltrados.Add(mov);
+
+        CorteIngresosPeriodo = lista.Sum(m => m.Subtotal);
+        CorteEfectivoPeriodo = lista.Where(m => NormalizarMetodoPago(m.MetodoPago) == "Efectivo").Sum(m => m.Subtotal);
+        CorteTarjetaPeriodo = lista.Where(m => NormalizarMetodoPago(m.MetodoPago) == "Tarjeta").Sum(m => m.Subtotal);
+        CorteUnidadesPeriodo = lista.Sum(m => m.CantidadVendida);
+        CorteGananciaPeriodo = lista.Sum(m => m.Ganancia);
     }
 
     private void FiltrarHistorialVentas()
