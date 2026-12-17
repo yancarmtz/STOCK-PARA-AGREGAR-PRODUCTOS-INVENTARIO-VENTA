@@ -14,7 +14,15 @@ import {
   ShoppingCart,
   TrendingUp,
 } from 'lucide-react';
-import { INITIAL_MOVIMIENTOS, INITIAL_PRODUCTOS } from './data/seedData';
+import {
+  INITIAL_CAJA_SESION,
+  INITIAL_COMPRAS,
+  INITIAL_GASTOS_CAJA,
+  INITIAL_MOVIMIENTOS,
+  INITIAL_MOVIMIENTOS_STOCK,
+  INITIAL_PRODUCTOS,
+  INITIAL_PROVEEDORES,
+} from './data/seedData';
 import {
   CajaSesion,
   Compra,
@@ -81,6 +89,7 @@ const STORAGE_KEYS = {
   gastosCaja: 'stockpro_gastos_caja_v1',
   configNegocio: 'stockpro_config_negocio_v1',
   usuarios: 'stockpro_usuarios_v1',
+  demoSeeded: 'stockpro_web_demo_seeded_v1',
 };
 
 const sortProductosByName = (list: Producto[]) =>
@@ -229,7 +238,34 @@ function DesktopApp() {
   const hidLastKeyTimeRef = useRef<number>(0);
   const hidFlushTimerRef = useRef<number | null>(null);
 
+  const shouldSeedWebDemo = useMemo(() => {
+    try {
+      const alreadySeeded = localStorage.getItem(STORAGE_KEYS.demoSeeded) === 'true';
+      const savedProds = localStorage.getItem(STORAGE_KEYS.productos);
+      if (!savedProds) return true;
+      const parsed = JSON.parse(savedProds);
+      if (Array.isArray(parsed) && parsed.length === 0 && !alreadySeeded) {
+        return true;
+      }
+      return false;
+    } catch {
+      return true;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!shouldSeedWebDemo) return;
+    try {
+      localStorage.setItem(STORAGE_KEYS.demoSeeded, 'true');
+    } catch {
+      // ignore
+    }
+  }, [shouldSeedWebDemo]);
+
   const [productos, setProductos] = useState<Producto[]>(() => {
+    if (shouldSeedWebDemo) {
+      return sortProductosByName(INITIAL_PRODUCTOS);
+    }
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.productos);
       if (saved) {
@@ -247,50 +283,62 @@ function DesktopApp() {
     } catch {
       // fallback
     }
-    return [];
+    return sortProductosByName(INITIAL_PRODUCTOS);
   });
 
   const [movimientos, setMovimientos] = useState<MovimientoVenta[]>(() => {
+    if (shouldSeedWebDemo) {
+      return INITIAL_MOVIMIENTOS;
+    }
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.movimientos);
       if (saved) return JSON.parse(saved) as MovimientoVenta[];
     } catch {
       // fallback
     }
-    return [];
+    return INITIAL_MOVIMIENTOS;
   });
 
   const [proveedores, setProveedores] = useState<Proveedor[]>(() => {
+    if (shouldSeedWebDemo) {
+      return INITIAL_PROVEEDORES;
+    }
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.proveedores);
-      if (saved) return JSON.parse(saved) as Proveedor[];
+      if (saved) {
+        const parsed = JSON.parse(saved) as Proveedor[];
+        if (parsed.length > 0) return parsed;
+      }
     } catch {
       // ignore
     }
-    return [
-      { id: 1, nombreComercial: 'Distribuidora del Centro SA', razonSocial: 'Distribuidora SA de CV', rfc: 'DCE120101XYZ', telefono: '5511223344', correo: 'ventas@distribuidoracentro.com', direccion: 'Av. Industrial 120, CDMX', activo: true },
-      { id: 2, nombreComercial: 'Comercializadora Unicel', razonSocial: 'Unicel y Envases SA', rfc: 'CUE150320AB1', telefono: '5599887766', correo: 'contacto@unicelcomercial.com', direccion: 'Calle Bodegas 45, Monterrey', activo: true },
-    ];
+    return INITIAL_PROVEEDORES;
   });
 
   const [compras, setCompras] = useState<Compra[]>(() => {
+    if (shouldSeedWebDemo) {
+      return INITIAL_COMPRAS;
+    }
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.compras);
       if (saved) return JSON.parse(saved) as Compra[];
     } catch {
       // ignore
     }
-    return [];
+    return INITIAL_COMPRAS;
   });
 
   const [movimientosStock, setMovimientosStock] = useState<MovimientoStock[]>(() => {
+    if (shouldSeedWebDemo) {
+      return INITIAL_MOVIMIENTOS_STOCK;
+    }
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.movimientosStock);
       if (saved) return JSON.parse(saved) as MovimientoStock[];
     } catch {
       // ignore
     }
-    return [];
+    return INITIAL_MOVIMIENTOS_STOCK;
   });
 
   const [sesionesFisicas, setSesionesFisicas] = useState<InventarioFisicoSesion[]>(() => {
@@ -304,32 +352,29 @@ function DesktopApp() {
   });
 
   const [cajaSesion, setCajaSesion] = useState<CajaSesion>(() => {
+    if (shouldSeedWebDemo) {
+      return INITIAL_CAJA_SESION;
+    }
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.cajaSesion);
       if (saved) return JSON.parse(saved) as CajaSesion;
     } catch {
       // ignore
     }
-    return {
-      id: 1,
-      fechaApertura: new Date().toISOString(),
-      fondoInicial: 500,
-      retirosTotal: 0,
-      gastosTotal: 0,
-      ventasEfectivoTotal: 0,
-      ventasTarjetaTotal: 0,
-      estado: 'Abierta',
-    };
+    return INITIAL_CAJA_SESION;
   });
 
   const [gastosCaja, setGastosCaja] = useState<GastoCaja[]>(() => {
+    if (shouldSeedWebDemo) {
+      return INITIAL_GASTOS_CAJA;
+    }
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.gastosCaja);
       if (saved) return JSON.parse(saved) as GastoCaja[];
     } catch {
       // ignore
     }
-    return [];
+    return INITIAL_GASTOS_CAJA;
   });
 
   const [configNegocio, setConfigNegocio] = useState<ConfiguracionNegocio>(() => {
