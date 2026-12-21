@@ -23,10 +23,25 @@ public partial class MainWindow : FluentWindow
         DataContext = viewModel;
 
         SourceInitialized += MainWindow_SourceInitialized;
+        StateChanged += MainWindow_StateChanged;
         Closing += MainWindow_Closing;
         Closed += MainWindow_Closed;
         PreviewTextInput += MainWindow_PreviewTextInput;
         PreviewKeyDown += MainWindow_PreviewKeyDown;
+    }
+
+    private void MainWindow_StateChanged(object? sender, EventArgs e)
+    {
+        if (_isClosing) return;
+        // Evitar que la barra de título quede recortada por el borde invisible de Windows al maximizar
+        if (WindowState == WindowState.Maximized)
+        {
+            RootLayoutGrid.Margin = new Thickness(6, 6, 6, 0);
+        }
+        else if (WindowState == WindowState.Normal)
+        {
+            RootLayoutGrid.Margin = new Thickness(0);
+        }
     }
 
     private void MainWindow_SourceInitialized(object? sender, EventArgs e)
@@ -38,6 +53,7 @@ public partial class MainWindow : FluentWindow
             _hwndSource.AddHook(WndProc);
             _scannerService.RegistrarRawInput(helper.Handle);
         }
+        MainWindow_StateChanged(this, EventArgs.Empty);
     }
 
     private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)

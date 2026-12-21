@@ -31,29 +31,56 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(RespaldosAppearance))]
     [NotifyPropertyChangedFor(nameof(ConfiguracionAppearance))]
     [NotifyPropertyChangedFor(nameof(AyudaAppearance))]
+    [NotifyPropertyChangedFor(nameof(EsSeccionInicio))]
+    [NotifyPropertyChangedFor(nameof(EsSeccionVentas))]
+    [NotifyPropertyChangedFor(nameof(EsSeccionInventario))]
+    [NotifyPropertyChangedFor(nameof(EsSeccionCompras))]
+    [NotifyPropertyChangedFor(nameof(EsSeccionReportes))]
     [NotifyPropertyChangedFor(nameof(EsSeccionAdministracion))]
+    [NotifyPropertyChangedFor(nameof(EsSubTabRespaldos))]
+    [NotifyPropertyChangedFor(nameof(EsSubTabDispositivos))]
+    [NotifyPropertyChangedFor(nameof(EsSubTabConfiguracion))]
+    [NotifyPropertyChangedFor(nameof(EsSubTabAyuda))]
     [NotifyPropertyChangedFor(nameof(SubRespaldosAppearance))]
     [NotifyPropertyChangedFor(nameof(SubDispositivosAppearance))]
     [NotifyPropertyChangedFor(nameof(SubConfiguracionAppearance))]
     [NotifyPropertyChangedFor(nameof(SubAyudaAppearance))]
     private string seccionActiva = "Inicio";
 
-    public ControlAppearance InicioAppearance => SeccionActiva == "Inicio" ? ControlAppearance.Primary : ControlAppearance.Transparent;
-    public ControlAppearance VentasAppearance => (SeccionActiva == "Ventas" || SeccionActiva == "POS") ? ControlAppearance.Primary : ControlAppearance.Transparent;
-    public ControlAppearance InventarioAppearance => SeccionActiva == "Inventario" ? ControlAppearance.Primary : ControlAppearance.Transparent;
-    public ControlAppearance ComprasAppearance => SeccionActiva == "Compras" ? ControlAppearance.Primary : ControlAppearance.Transparent;
-    public ControlAppearance ReportesAppearance => SeccionActiva == "Reportes" ? ControlAppearance.Primary : ControlAppearance.Transparent;
+    private readonly HashSet<string> _seccionesSucias = new(StringComparer.OrdinalIgnoreCase);
+
+    public bool EsSeccionInicio => SeccionActiva == "Inicio";
+    public bool EsSeccionVentas => SeccionActiva is "Ventas" or "POS";
+    public bool EsSeccionInventario => SeccionActiva == "Inventario";
+    public bool EsSeccionCompras => SeccionActiva == "Compras";
+    public bool EsSeccionReportes => SeccionActiva == "Reportes";
     public bool EsSeccionAdministracion => SeccionActiva is "Administracion" or "Dispositivos" or "Respaldos" or "Configuracion" or "Ayuda";
+    public bool EsSubTabRespaldos => SeccionActiva is "Administracion" or "Respaldos";
+    public bool EsSubTabDispositivos => SeccionActiva == "Dispositivos";
+    public bool EsSubTabConfiguracion => SeccionActiva == "Configuracion";
+    public bool EsSubTabAyuda => SeccionActiva == "Ayuda";
+
+    public ControlAppearance InicioAppearance => EsSeccionInicio ? ControlAppearance.Primary : ControlAppearance.Transparent;
+    public ControlAppearance VentasAppearance => EsSeccionVentas ? ControlAppearance.Primary : ControlAppearance.Transparent;
+    public ControlAppearance InventarioAppearance => EsSeccionInventario ? ControlAppearance.Primary : ControlAppearance.Transparent;
+    public ControlAppearance ComprasAppearance => EsSeccionCompras ? ControlAppearance.Primary : ControlAppearance.Transparent;
+    public ControlAppearance ReportesAppearance => EsSeccionReportes ? ControlAppearance.Primary : ControlAppearance.Transparent;
     public ControlAppearance AdministracionAppearance => EsSeccionAdministracion ? ControlAppearance.Primary : ControlAppearance.Transparent;
-    public ControlAppearance SubRespaldosAppearance => (SeccionActiva is "Administracion" or "Respaldos") ? ControlAppearance.Primary : ControlAppearance.Secondary;
-    public ControlAppearance SubDispositivosAppearance => SeccionActiva == "Dispositivos" ? ControlAppearance.Primary : ControlAppearance.Secondary;
-    public ControlAppearance SubConfiguracionAppearance => SeccionActiva == "Configuracion" ? ControlAppearance.Primary : ControlAppearance.Secondary;
-    public ControlAppearance SubAyudaAppearance => SeccionActiva == "Ayuda" ? ControlAppearance.Primary : ControlAppearance.Secondary;
+    public ControlAppearance SubRespaldosAppearance => EsSubTabRespaldos ? ControlAppearance.Primary : ControlAppearance.Secondary;
+    public ControlAppearance SubDispositivosAppearance => EsSubTabDispositivos ? ControlAppearance.Primary : ControlAppearance.Secondary;
+    public ControlAppearance SubConfiguracionAppearance => EsSubTabConfiguracion ? ControlAppearance.Primary : ControlAppearance.Secondary;
+    public ControlAppearance SubAyudaAppearance => EsSubTabAyuda ? ControlAppearance.Primary : ControlAppearance.Secondary;
     public ControlAppearance PosAppearance => VentasAppearance;
     public ControlAppearance DispositivosAppearance => AdministracionAppearance;
     public ControlAppearance RespaldosAppearance => AdministracionAppearance;
     public ControlAppearance ConfiguracionAppearance => AdministracionAppearance;
     public ControlAppearance AyudaAppearance => AdministracionAppearance;
+
+    private void MarcarSucias(params string[] secciones)
+    {
+        foreach (string s in secciones)
+            _seccionesSucias.Add(s);
+    }
 
     private static readonly CultureInfo MxCulture = new("es-MX");
 
@@ -104,33 +131,34 @@ public partial class MainViewModel : ObservableObject
 
         InventarioVM.ContextoFotoCambiado += ActualizarContextoFotoDesktopActual;
         PosVM.ModalFotoEstadoCambiado += ActualizarContextoFotoDesktopActual;
+        PosVM.ProductoNoRegistradoDetectado += async codigo => await AbrirRegistroProductoNoEncontradoAsync(codigo);
 
         AyudaVM.SolicitarNavegacion += async destino => await NavegarAsync(destino);
         DashboardVM.ProductoSeleccionadoParaInventario += async prod =>
         {
             SeccionActiva = "Inventario";
             VistaActual = InventarioVM;
+            if (_seccionesSucias.Remove("Inventario"))
+                await InventarioVM.CargarProductosAsync();
             await InventarioVM.MostrarProductoDesdeInicioAsync(prod);
+            ActualizarContextoFotoDesktopActual();
         };
-        DashboardVM.CatalogoEjemploCargado += async () =>
+        DashboardVM.CatalogoEjemploCargado += () =>
         {
-            await InventarioVM.CargarProductosAsync();
-            await ReportesVM.CargarReportesAsync();
-            await ComprasVM.CargarDatosAsync();
-        };
-
-        InventarioVM.InventarioActualizado += async () =>
-        {
-            await DashboardVM.CargarDatosAsync();
-            await ReportesVM.CargarReportesAsync();
-            await ComprasVM.CargarDatosAsync();
+            MarcarSucias("Inventario", "Reportes", "Compras", "Ventas");
+            return Task.CompletedTask;
         };
 
-        ComprasVM.CompraRegistrada += async () =>
+        InventarioVM.InventarioActualizado += () =>
         {
-            await DashboardVM.CargarDatosAsync();
-            await InventarioVM.CargarProductosAsync();
-            await ReportesVM.CargarReportesAsync();
+            MarcarSucias("Inicio", "Reportes", "Compras", "Ventas");
+            return Task.CompletedTask;
+        };
+
+        ComprasVM.CompraRegistrada += () =>
+        {
+            MarcarSucias("Inicio", "Inventario", "Reportes", "Ventas");
+            return Task.CompletedTask;
         };
 
         _scannerService.LecturaUniversalRecibida += async lectura =>
@@ -175,30 +203,21 @@ public partial class MainViewModel : ObservableObject
             await InventarioVM.AplicarFotoDesdeBluetoothAsync(rutaRelativa, nombreArchivo);
         };
 
-        PosVM.VentaCompletada += async () =>
+        PosVM.VentaCompletada += () =>
         {
-            await DashboardVM.CargarDatosAsync();
-            await InventarioVM.CargarProductosAsync();
-            await ReportesVM.CargarReportesAsync();
+            MarcarSucias("Inicio", "Inventario", "Reportes", "Ventas");
+            return Task.CompletedTask;
         };
 
-        ReportesVM.InventarioActualizadoDesdeExcel += async () =>
+        ReportesVM.InventarioActualizadoDesdeExcel += () =>
         {
-            await DashboardVM.CargarDatosAsync();
-            await InventarioVM.CargarProductosAsync();
-            await PosVM.CargarVentasRegistradasAsync();
-            await ComprasVM.CargarDatosAsync();
+            MarcarSucias("Inicio", "Inventario", "Ventas", "Compras");
+            return Task.CompletedTask;
         };
 
-        RespaldosVM.RespaldoRestaurado += async () =>
+        RespaldosVM.RespaldoRestaurado += () =>
         {
-            await DashboardVM.CargarDatosAsync();
-            await InventarioVM.CargarProductosAsync();
-            await PosVM.CargarVentasRegistradasAsync();
-            await PosVM.CargarCajaAsync();
-            await ComprasVM.CargarDatosAsync();
-            await ReportesVM.CargarReportesAsync();
-            await ConfiguracionVM.CargarAsync();
+            MarcarSucias("Inicio", "Inventario", "Ventas", "Compras", "Reportes", "Configuracion");
         };
 
         vistaActual = DashboardVM;
@@ -219,6 +238,18 @@ public partial class MainViewModel : ObservableObject
     {
         if (PosVM.TieneModalFotoActivo)
             return;
+
+        if (SeccionActiva == "Inventario" && InventarioVM.ModalFotoProductoVisible)
+        {
+            _wifiService.ActualizarContextoFotoDesktop(
+                canAcceptPhoto: true,
+                targetType: "inventario-modal",
+                targetLabel: "Fotografía del Producto (PC o Celular)",
+                barcode: InventarioVM.ModalFotoProductoCodigo ?? string.Empty,
+                productName: InventarioVM.ModalFotoProductoNombre ?? string.Empty,
+                hasPhoto: !string.IsNullOrWhiteSpace(InventarioVM.ModalFotoRutaActual));
+            return;
+        }
 
         if (SeccionActiva == "Inventario" && InventarioVM.EsSubTabCatalogo)
         {
@@ -301,8 +332,10 @@ public partial class MainViewModel : ObservableObject
                     {
                         SeccionActiva = "Inventario";
                         VistaActual = InventarioVM;
-                        await InventarioVM.CargarProductosAsync();
+                        if (_seccionesSucias.Remove("Inventario"))
+                            await InventarioVM.CargarProductosAsync();
                         InventarioVM.CargarParaEditar(existente);
+                        ActualizarContextoFotoDesktopActual();
                     }
                     else
                     {
@@ -312,19 +345,25 @@ public partial class MainViewModel : ObservableObject
                 }
                 else
                 {
-                    _scannerService.SincronizarCodigoActivoConMovil(lectura.Codigo, string.Empty, false, false);
-                    await PosVM.ProcesarLecturaUniversalAsync(lectura);
+                    await AbrirRegistroProductoNoEncontradoAsync(lectura.Codigo);
                 }
             }
             else
             {
                 var existente = await InventarioVM.BuscarProductoPorCodigoAsync(lectura.Codigo);
-                _scannerService.SincronizarCodigoActivoConMovil(
-                    lectura.Codigo,
-                    existente?.Nombre ?? string.Empty,
-                    existente is not null,
-                    !string.IsNullOrWhiteSpace(existente?.RutaFoto));
-                await PosVM.ProcesarLecturaUniversalAsync(lectura);
+                if (existente is null)
+                {
+                    await AbrirRegistroProductoNoEncontradoAsync(lectura.Codigo);
+                }
+                else
+                {
+                    _scannerService.SincronizarCodigoActivoConMovil(
+                        existente.CodigoBarras,
+                        existente.Nombre,
+                        true,
+                        !string.IsNullOrWhiteSpace(existente.RutaFoto));
+                    await PosVM.ProcesarLecturaUniversalAsync(lectura);
+                }
             }
         }
         catch (Exception ex)
@@ -340,51 +379,77 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    private async Task AbrirRegistroProductoNoEncontradoAsync(string codigo)
+    {
+        string cleanCode = BarcodeScannerService.LimpiarCodigoConservandoCeros(codigo);
+        if (string.IsNullOrWhiteSpace(cleanCode))
+            return;
+
+        _scannerService.SincronizarCodigoActivoConMovil(cleanCode, string.Empty, false, false);
+        await NavegarAsync("Inventario");
+        await InventarioVM.CambiarSubTabAsync("Catalogo");
+        await InventarioVM.ProcesarCodigoEscaneadoInventarioAsync(cleanCode);
+    }
+
     [RelayCommand]
     public async Task NavegarAsync(string destino)
     {
         SeccionActiva = destino;
+        ActualizarContextoFotoDesktopActual();
         switch (destino)
         {
             case "Inicio":
                 VistaActual = DashboardVM;
-                await DashboardVM.CargarDatosAsync();
+                if (_seccionesSucias.Remove("Inicio"))
+                    await DashboardVM.CargarDatosAsync();
                 break;
             case "Ventas":
             case "POS":
                 VistaActual = PosVM;
                 PosVM.ActualizarQrMovil();
                 PosVM.DetectarEscaneresSilencioso();
-                await PosVM.CargarVentasRegistradasAsync();
-                await PosVM.CargarCajaAsync();
+                if (_seccionesSucias.Remove("Ventas"))
+                {
+                    await PosVM.CargarVentasRegistradasAsync();
+                    await PosVM.CargarCajaAsync();
+                }
                 break;
             case "Inventario":
                 VistaActual = InventarioVM;
                 InventarioVM.ActualizarQrMovil();
-                await InventarioVM.CargarProductosAsync();
-                await InventarioVM.CargarKardexAsync();
-                await InventarioVM.CargarInventarioFisicoAsync();
+                if (_seccionesSucias.Remove("Inventario"))
+                {
+                    await InventarioVM.CargarProductosAsync();
+                    if (InventarioVM.SubTabActiva == "Movimientos")
+                        await InventarioVM.CargarKardexAsync();
+                    else if (InventarioVM.SubTabActiva == "Fisico")
+                        await InventarioVM.CargarInventarioFisicoAsync();
+                }
                 break;
             case "Compras":
                 VistaActual = ComprasVM;
-                await ComprasVM.CargarDatosAsync();
+                if (_seccionesSucias.Remove("Compras"))
+                    await ComprasVM.CargarDatosAsync();
                 break;
             case "Reportes":
                 VistaActual = ReportesVM;
-                await ReportesVM.CargarReportesAsync();
+                if (_seccionesSucias.Remove("Reportes"))
+                    await ReportesVM.CargarReportesAsync();
                 break;
             case "Administracion":
             case "Respaldos":
                 VistaActual = RespaldosVM;
-                RespaldosVM.CargarEstado();
+                if (_seccionesSucias.Remove("Respaldos"))
+                    RespaldosVM.CargarEstado();
                 break;
             case "Dispositivos":
                 VistaActual = DispositivosVM;
-                DispositivosVM.Refrescar();
+                DispositivosVM.ActualizarInfoWifi();
                 break;
             case "Configuracion":
                 VistaActual = ConfiguracionVM;
-                await ConfiguracionVM.CargarAsync();
+                if (_seccionesSucias.Remove("Configuracion"))
+                    await ConfiguracionVM.CargarAsync();
                 break;
             case "Ayuda":
                 VistaActual = AyudaVM;

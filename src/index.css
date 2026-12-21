@@ -46,21 +46,38 @@
 
 @keyframes laserSweepVertical {
   0% {
-    top: 6%;
-    opacity: 0.85;
+    transform: translate3d(0, 0%, 0);
+    opacity: 0.9;
   }
   50% {
-    top: 92%;
+    transform: translate3d(0, 96%, 0);
     opacity: 1;
   }
   100% {
-    top: 6%;
-    opacity: 0.85;
+    transform: translate3d(0, 0%, 0);
+    opacity: 0.9;
   }
 }
 
 .animate-laser-sweep {
+  will-change: transform;
+  transform: translate3d(0, 0%, 0);
   animation: laserSweepVertical 1.6s ease-in-out infinite;
+}
+
+@keyframes slideDownFieldMessage {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-slide-down-msg {
+  animation: slideDownFieldMessage 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 button:not(:disabled):active,

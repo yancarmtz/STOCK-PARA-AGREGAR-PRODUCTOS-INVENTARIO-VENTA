@@ -60,7 +60,15 @@
                                     Text="{Binding CodigoBarras, UpdateSourceTrigger=PropertyChanged}"
                                     KeyDown="CodigoBox_KeyDown"
                                     PlaceholderText="Escanea o escribe el código de barras"
-                                    Margin="0,0,0,8" />
+                                    Margin="0,0,0,4" />
+                        <Border Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,2,0,6"
+                                Visibility="{Binding ErrorCodigoBarras, Converter={StaticResource NullToVisibilityConverter}}">
+                            <TextBlock Text="{Binding ErrorCodigoBarras}"
+                                       FontSize="11"
+                                       Foreground="#B91C1C"
+                                       FontWeight="SemiBold"
+                                       TextWrapping="Wrap" />
+                        </Border>
 
                         <ui:Button Content="Generar código interno"
                                    Appearance="Secondary"
@@ -68,15 +76,32 @@
                                    Margin="0,0,0,10"
                                    Command="{Binding GenerarCodigoInternoCommand}" />
 
-                        <TextBlock Text="Nombre del producto" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
-                        <ui:TextBox x:Name="NombreBox" Text="{Binding Nombre, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
+                        <TextBlock Text="Nombre del producto *" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                        <ui:TextBox x:Name="NombreBox" Text="{Binding Nombre, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,4" />
+                        <Border Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,2,0,10"
+                                Visibility="{Binding ErrorNombre, Converter={StaticResource NullToVisibilityConverter}}">
+                            <TextBlock Text="{Binding ErrorNombre}"
+                                       FontSize="11"
+                                       Foreground="#B91C1C"
+                                       FontWeight="SemiBold"
+                                       TextWrapping="Wrap" />
+                        </Border>
 
-                        <TextBlock Text="Categoría" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
-                        <ComboBox ItemsSource="{Binding CategoriasDisponibles}"
+                        <TextBlock Text="Categoría *" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                        <ComboBox x:Name="CategoriaCombo"
+                                  ItemsSource="{Binding CategoriasDisponibles}"
                                   Text="{Binding Categoria, UpdateSourceTrigger=PropertyChanged}"
                                   IsEditable="True"
                                   Height="36"
-                                  Margin="0,0,0,14" />
+                                  Margin="0,0,0,4" />
+                        <Border Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,2,0,14"
+                                Visibility="{Binding ErrorCategoria, Converter={StaticResource NullToVisibilityConverter}}">
+                            <TextBlock Text="{Binding ErrorCategoria}"
+                                       FontSize="11"
+                                       Foreground="#B91C1C"
+                                       FontWeight="SemiBold"
+                                       TextWrapping="Wrap" />
+                        </Border>
 
                         <Border Background="#F8FAFC" Padding="8,4" CornerRadius="4" Margin="0,0,0,8">
                             <TextBlock Text="2. PRECIOS (MXN)" FontWeight="Bold" FontSize="11" Foreground="#475569" />
@@ -89,12 +114,28 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
-                                <TextBlock Text="Precio Costo (MXN)" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
-                                <ui:TextBox Text="{Binding PrecioCosto, UpdateSourceTrigger=PropertyChanged}" />
+                                <TextBlock Text="Precio Costo (MXN) *" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                <ui:TextBox x:Name="PrecioCostoBox" Text="{Binding PrecioCosto, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,4" />
+                                <Border Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="4" Padding="6,3" Margin="0,2,0,4"
+                                        Visibility="{Binding ErrorPrecioCosto, Converter={StaticResource NullToVisibilityConverter}}">
+                                    <TextBlock Text="{Binding ErrorPrecioCosto}"
+                                               FontSize="10.5"
+                                               Foreground="#B91C1C"
+                                               FontWeight="SemiBold"
+                                               TextWrapping="Wrap" />
+                                </Border>
                             </StackPanel>
                             <StackPanel Grid.Column="2">
-                                <TextBlock Text="Precio Venta (MXN)" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
-                                <ui:TextBox Text="{Binding PrecioVenta, UpdateSourceTrigger=PropertyChanged}" />
+                                <TextBlock Text="Precio Venta (MXN) *" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                <ui:TextBox x:Name="PrecioVentaBox" Text="{Binding PrecioVenta, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,4" />
+                                <Border Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="4" Padding="6,3" Margin="0,2,0,4"
+                                        Visibility="{Binding ErrorPrecioVenta, Converter={StaticResource NullToVisibilityConverter}}">
+                                    <TextBlock Text="{Binding ErrorPrecioVenta}"
+                                               FontSize="10.5"
+                                               Foreground="#B91C1C"
+                                               FontWeight="SemiBold"
+                                               TextWrapping="Wrap" />
+                                </Border>
                             </StackPanel>
                         </Grid>
 
@@ -111,16 +152,40 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
-                                <TextBlock Text="Stock Inicial" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
-                                <ui:TextBox Text="{Binding StockActual, UpdateSourceTrigger=PropertyChanged}" />
+                                <TextBlock Text="Stock Inicial *" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                <ui:TextBox x:Name="StockActualBox" Text="{Binding StockActual, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,4" />
+                                <Border Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="4" Padding="6,3" Margin="0,2,0,4"
+                                        Visibility="{Binding ErrorStockActual, Converter={StaticResource NullToVisibilityConverter}}">
+                                    <TextBlock Text="{Binding ErrorStockActual}"
+                                               FontSize="10"
+                                               Foreground="#B91C1C"
+                                               FontWeight="SemiBold"
+                                               TextWrapping="Wrap" />
+                                </Border>
                             </StackPanel>
                             <StackPanel Grid.Column="2">
-                                <TextBlock Text="Stock Mínimo" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
-                                <ui:TextBox Text="{Binding StockMinimo, UpdateSourceTrigger=PropertyChanged}" />
+                                <TextBlock Text="Stock Mínimo *" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                <ui:TextBox x:Name="StockMinimoBox" Text="{Binding StockMinimo, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,4" />
+                                <Border Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="4" Padding="6,3" Margin="0,2,0,4"
+                                        Visibility="{Binding ErrorStockMinimo, Converter={StaticResource NullToVisibilityConverter}}">
+                                    <TextBlock Text="{Binding ErrorStockMinimo}"
+                                               FontSize="10"
+                                               Foreground="#B91C1C"
+                                               FontWeight="SemiBold"
+                                               TextWrapping="Wrap" />
+                                </Border>
                             </StackPanel>
                             <StackPanel Grid.Column="4">
-                                <TextBlock Text="Stock Máximo" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
-                                <ui:TextBox Text="{Binding StockMaximo, UpdateSourceTrigger=PropertyChanged}" />
+                                <TextBlock Text="Stock Máximo *" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                <ui:TextBox x:Name="StockMaximoBox" Text="{Binding StockMaximo, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,4" />
+                                <Border Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="4" Padding="6,3" Margin="0,2,0,4"
+                                        Visibility="{Binding ErrorStockMaximo, Converter={StaticResource NullToVisibilityConverter}}">
+                                    <TextBlock Text="{Binding ErrorStockMaximo}"
+                                               FontSize="10"
+                                               Foreground="#B91C1C"
+                                               FontWeight="SemiBold"
+                                               TextWrapping="Wrap" />
+                                </Border>
                             </StackPanel>
                         </Grid>
                         <TextBlock Text="Puedes ajustar manualmente el Stock Mínimo (alerta roja) y Stock Máximo aquí en Inventario o en Excel."
@@ -222,7 +287,7 @@
                                                FontSize="11.5"
                                                FontWeight="Bold"
                                                Foreground="#0F172A" />
-                                    <TextBlock Text="Escanea este código con tu teléfono para abrir el escáner y subir la foto directamente sin salir de aquí."
+                                    <TextBlock Text="Escanea este código con tu teléfono para abrir solo Cámara y Galería (sin escáner) y enviar la foto directamente."
                                                FontSize="10.5"
                                                Foreground="#64748B"
                                                TextWrapping="Wrap"
@@ -234,40 +299,6 @@
                                                TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </Grid>
-                        </Border>
-
-                        <Border CornerRadius="6"
-                                BorderThickness="1"
-                                Padding="10,7"
-                                Margin="0,0,0,12"
-                                Visibility="{Binding MensajeEstado, Converter={StaticResource NullToVisibilityConverter}}">
-                            <Border.Style>
-                                <Style TargetType="Border">
-                                    <Setter Property="Background" Value="#EFF6FF" />
-                                    <Setter Property="BorderBrush" Value="#BFDBFE" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding EsErrorEstado}" Value="True">
-                                            <Setter Property="Background" Value="#FEF2F2" />
-                                            <Setter Property="BorderBrush" Value="#FECACA" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Border.Style>
-                            <TextBlock Text="{Binding MensajeEstado}"
-                                       FontSize="12"
-                                       FontWeight="SemiBold"
-                                       TextWrapping="Wrap">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Foreground" Value="#0F6CBD" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding EsErrorEstado}" Value="True">
-                                                <Setter Property="Foreground" Value="#B91C1C" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
                         </Border>
 
                         <Grid>
@@ -534,7 +565,7 @@
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                             <ui:Button Content="Foto" Margin="0,0,6,0"
-                                                       ToolTip="Sacar foto con el celular para actualizar este producto"
+                                                       ToolTip="Cargar imagen desde PC o tomar foto con el celular"
                                                        Command="{Binding DataContext.SacarFotoProductoConCelularCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                        CommandParameter="{Binding}" />
                                             <ui:Button Content="Editar" Margin="0,0,6,0"
@@ -751,6 +782,152 @@
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>
+            </Border>
+        </Grid>
+
+        <!-- MODAL FOTOGRAFÍA DEL PRODUCTO (CARGAR DESDE PC O QR CELULAR SOLO CÁMARA) -->
+        <Grid Grid.Row="0" Grid.RowSpan="2"
+              Background="#990F172A"
+              Visibility="{Binding ModalFotoProductoVisible, Converter={StaticResource BoolToVisibilityConverter}}">
+            <Border Background="#FFFFFF"
+                    BorderBrush="#CBD5E1"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="20"
+                    MaxWidth="640"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <StackPanel>
+                    <StackPanel Margin="0,0,0,10">
+                        <TextBlock Text="Fotografía del Producto (PC o Celular)"
+                                   FontSize="17"
+                                   FontWeight="Bold"
+                                   Foreground="#0F172A" />
+                            <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                                <TextBlock Text="{Binding ModalFotoProductoNombre}"
+                                           FontSize="12.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="#0F6CBD" />
+                                <TextBlock Text=" · Código: "
+                                           FontSize="12"
+                                           Foreground="#64748B"
+                                           Visibility="{Binding ModalFotoProductoCodigo, Converter={StaticResource NullToVisibilityConverter}}" />
+                                <TextBlock Text="{Binding ModalFotoProductoCodigo}"
+                                           FontSize="12"
+                                           FontFamily="Consolas"
+                                           Foreground="#334155"
+                                           Visibility="{Binding ModalFotoProductoCodigo, Converter={StaticResource NullToVisibilityConverter}}" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <Border CornerRadius="8" BorderThickness="1" Padding="10,8" Margin="0,0,0,12">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="#EFF6FF" />
+                                <Setter Property="BorderBrush" Value="#BFDBFE" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ModalFotoRecibida}" Value="True">
+                                        <Setter Property="Background" Value="#ECFDF5" />
+                                        <Setter Property="BorderBrush" Value="#A7F3D0" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBlock Text="{Binding ModalFotoMensaje}"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="#0F172A"
+                                   TextWrapping="Wrap" />
+                    </Border>
+
+                    <Grid Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Izquierda: Vista previa + Cargar imagen desde PC -->
+                        <Border Grid.Column="0" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14">
+                            <StackPanel HorizontalAlignment="Stretch">
+                                <TextBlock Text="Cargar imagen desde la PC"
+                                           FontSize="12.5"
+                                           FontWeight="Bold"
+                                           Foreground="#0F172A"
+                                           HorizontalAlignment="Center"
+                                           Margin="0,0,0,10" />
+                                <Border Width="140" Height="140"
+                                        Background="#FFFFFF"
+                                        BorderBrush="#CBD5E1"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Padding="4"
+                                        HorizontalAlignment="Center"
+                                        Margin="0,0,0,12">
+                                    <Grid>
+                                        <Image Source="{Binding ModalFotoRutaActual, Converter={StaticResource PathToImageConverter}}"
+                                               Stretch="Uniform"
+                                               Visibility="{Binding ModalFotoRutaActual, Converter={StaticResource NullToVisibilityConverter}}" />
+                                        <TextBlock Text="Sin imagen"
+                                                   FontSize="12"
+                                                   Foreground="#94A3B8"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center"
+                                                   Visibility="{Binding ModalFotoRutaActual, Converter={StaticResource NullToVisibilityConverter}, ConverterParameter=Invert}" />
+                                    </Grid>
+                                </Border>
+                                <ui:Button Content="Cargar imagen desde PC"
+                                           Appearance="Primary"
+                                           HorizontalAlignment="Stretch"
+                                           Margin="0,0,0,6"
+                                           Command="{Binding CargarFotoDesdePcModalCommand}" />
+                                <ui:Button Content="Quitar foto"
+                                           Appearance="Secondary"
+                                           HorizontalAlignment="Stretch"
+                                           Visibility="{Binding ModalFotoRutaActual, Converter={StaticResource NullToVisibilityConverter}}"
+                                           Command="{Binding QuitarFotoDesdeModalCommand}" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Derecha: QR para usar celular solo como cámara y galería -->
+                        <Border Grid.Column="2" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14">
+                            <StackPanel HorizontalAlignment="Stretch">
+                                <TextBlock Text="Usar celular como cámara (QR)"
+                                           FontSize="12.5"
+                                           FontWeight="Bold"
+                                           Foreground="#0F172A"
+                                           HorizontalAlignment="Center" />
+                                <TextBlock Text="Escanea este QR para abrir solo Cámara y Galería en tu teléfono (sin escáner)"
+                                           FontSize="11"
+                                           Foreground="#64748B"
+                                           TextWrapping="Wrap"
+                                           TextAlignment="Center"
+                                           Margin="0,2,0,10" />
+                                <Border Background="#FFFFFF"
+                                        BorderBrush="#CBD5E1"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Padding="6"
+                                        HorizontalAlignment="Center"
+                                        Margin="0,0,0,8">
+                                    <Image Source="{Binding QrMovilImagen}" Width="144" Height="144" Stretch="Uniform" />
+                                </Border>
+                                <TextBlock Text="{Binding UrlMovilQr}"
+                                           FontSize="10.5"
+                                           FontFamily="Consolas"
+                                           Foreground="#0F6CBD"
+                                           TextWrapping="Wrap"
+                                           TextAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <ui:Button Content="Cerrar"
+                                   Appearance="Primary"
+                                   Command="{Binding CerrarModalFotoProductoCommand}" />
+                    </StackPanel>
+                </StackPanel>
             </Border>
         </Grid>
     </Grid>

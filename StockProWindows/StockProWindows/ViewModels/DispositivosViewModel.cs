@@ -116,22 +116,35 @@ public partial class DispositivosViewModel : ObservableObject
             : _bluetoothPhotoWatcher.CarpetaVigilada;
     }
 
+    private int _refrescoEnCurso;
+    private string _ultimoUrlQrDispositivos = string.Empty;
+
     [RelayCommand]
     public async Task Refrescar()
     {
-        MensajeEstado = "Detectando hardware y dispositivos Bluetooth / USB en segundo plano...";
-        EsAlertaError = false;
+        if (Interlocked.Exchange(ref _refrescoEnCurso, 1) == 1)
+            return;
 
-        await Task.Run(() =>
+        try
         {
-            _scannerService.DetectarEscaneresWindows();
-        });
+            MensajeEstado = "Detectando hardware y dispositivos Bluetooth / USB en segundo plano...";
+            EsAlertaError = false;
 
-        SincronizarDispositivos();
-        SincronizarErrores();
-        ActualizarInfoWifi();
-        MensajeEstado = $"Escaneo de dispositivos actualizado ({Dispositivos.Count} dispositivo(s) detectado(s)).";
-        EsAlertaError = false;
+            await Task.Run(() =>
+            {
+                _scannerService.DetectarEscaneresWindows();
+            });
+
+            SincronizarDispositivos();
+            SincronizarErrores();
+            ActualizarInfoWifi();
+            MensajeEstado = $"Escaneo de dispositivos actualizado ({Dispositivos.Count} dispositivo(s) detectado(s)).";
+            EsAlertaError = false;
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _refrescoEnCurso, 0);
+        }
     }
 
     public void ActualizarInfoWifi()
@@ -164,10 +177,14 @@ public partial class DispositivosViewModel : ObservableObject
         }
 
         string qrUrl = _wifiService.HttpsActivo ? UrlEmparejamientoHttps : UrlEmparejamientoHttp;
+        if (string.Equals(_ultimoUrlQrDispositivos, qrUrl, StringComparison.Ordinal) && QrImagen is not null)
+            return;
+
         try
         {
             if (!string.IsNullOrWhiteSpace(qrUrl))
             {
+                _ultimoUrlQrDispositivos = qrUrl;
                 byte[] png = _wifiService.GenerarQrEmparejamientoPng(qrUrl);
                 using var ms = new MemoryStream(png);
                 var bmp = new BitmapImage();

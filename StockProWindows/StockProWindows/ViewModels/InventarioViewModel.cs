@@ -135,7 +135,7 @@ public partial class InventarioViewModel : ObservableObject
             : (!string.IsNullOrWhiteSpace(CodigoBarras) ? $"Producto nuevo ({CodigoBarras.Trim()})" : "Producto nuevo");
 
     [ObservableProperty]
-    private string categoria = CatalogoCategorias.Todas[0];
+    private string categoria = string.Empty;
 
     public IReadOnlyList<string> CategoriasDisponibles => CatalogoCategorias.Todas;
 
@@ -149,10 +149,46 @@ public partial class InventarioViewModel : ObservableObject
     private int stockActual;
 
     [ObservableProperty]
-    private int stockMinimo = 5;
+    private int stockMinimo;
 
     [ObservableProperty]
-    private int stockMaximo = 50;
+    private int stockMaximo;
+
+    [ObservableProperty]
+    private string errorCodigoBarras = string.Empty;
+
+    [ObservableProperty]
+    private string errorNombre = string.Empty;
+
+    [ObservableProperty]
+    private string errorCategoria = string.Empty;
+
+    [ObservableProperty]
+    private string errorPrecioCosto = string.Empty;
+
+    [ObservableProperty]
+    private string errorPrecioVenta = string.Empty;
+
+    [ObservableProperty]
+    private string errorStockActual = string.Empty;
+
+    [ObservableProperty]
+    private string errorStockMinimo = string.Empty;
+
+    [ObservableProperty]
+    private string errorStockMaximo = string.Empty;
+
+    public void LimpiarErroresFormulario()
+    {
+        ErrorCodigoBarras = string.Empty;
+        ErrorNombre = string.Empty;
+        ErrorCategoria = string.Empty;
+        ErrorPrecioCosto = string.Empty;
+        ErrorPrecioVenta = string.Empty;
+        ErrorStockActual = string.Empty;
+        ErrorStockMinimo = string.Empty;
+        ErrorStockMaximo = string.Empty;
+    }
 
     [ObservableProperty]
     private string? rutaFoto;
@@ -175,17 +211,51 @@ public partial class InventarioViewModel : ObservableObject
     [ObservableProperty]
     private bool mostrarBadgeDuplicado;
 
+    [ObservableProperty]
+    private bool modalFotoProductoVisible;
+
+    [ObservableProperty]
+    private int modalFotoProductoId;
+
+    [ObservableProperty]
+    private string modalFotoProductoNombre = string.Empty;
+
+    [ObservableProperty]
+    private string modalFotoProductoCodigo = string.Empty;
+
+    [ObservableProperty]
+    private string? modalFotoRutaActual;
+
+    [ObservableProperty]
+    private string modalFotoMensaje = string.Empty;
+
+    [ObservableProperty]
+    private bool modalFotoRecibida;
+
     public ObservableCollection<Producto> Productos { get; } = [];
 
     public event Action<Producto>? ProductoResaltadoSolicitado;
     public event Action? EdicionSolicitada;
+    public event Action<string>? CampoErrorSolicitado;
     public event Func<Task>? InventarioActualizado;
     public event Action? ContextoFotoCambiado;
 
     partial void OnSubTabActivaChanged(string value) => ContextoFotoCambiado?.Invoke();
     partial void OnProductoIdEditandoChanged(int value) => ContextoFotoCambiado?.Invoke();
-    partial void OnNombreChanged(string value) => ContextoFotoCambiado?.Invoke();
+    partial void OnNombreChanged(string value)
+    {
+        ErrorNombre = string.Empty;
+        ContextoFotoCambiado?.Invoke();
+    }
+    partial void OnCategoriaChanged(string value) => ErrorCategoria = string.Empty;
+    partial void OnPrecioCostoChanged(decimal value) => ErrorPrecioCosto = string.Empty;
+    partial void OnPrecioVentaChanged(decimal value) => ErrorPrecioVenta = string.Empty;
+    partial void OnStockActualChanged(int value) => ErrorStockActual = string.Empty;
+    partial void OnStockMinimoChanged(int value) => ErrorStockMinimo = string.Empty;
+    partial void OnStockMaximoChanged(int value) => ErrorStockMaximo = string.Empty;
     partial void OnRutaFotoChanged(string? value) => ContextoFotoCambiado?.Invoke();
+    partial void OnModalFotoProductoVisibleChanged(bool value) => ContextoFotoCambiado?.Invoke();
+    partial void OnModalFotoRutaActualChanged(string? value) => ContextoFotoCambiado?.Invoke();
 
     public InventarioViewModel(
         AppDbContext db,
@@ -216,14 +286,27 @@ public partial class InventarioViewModel : ObservableObject
         };
     }
 
+    private string _ultimoUrlQrInventario = string.Empty;
+
     public void ActualizarQrMovil()
     {
         try
         {
-            string url = _wifiService.HttpsActivo
+            string baseUrl = _wifiService.HttpsActivo
                 ? _wifiService.UrlEmparejamientoHttps
                 : _wifiService.UrlEmparejamientoHttp;
+            string url = string.IsNullOrWhiteSpace(baseUrl)
+                ? string.Empty
+                : (baseUrl.Contains('?') ? $"{baseUrl}&mode=photo" : $"{baseUrl}?mode=photo");
+
+            if (string.Equals(_ultimoUrlQrInventario, url, StringComparison.Ordinal) &&
+                (QrMovilImagen is not null || string.IsNullOrWhiteSpace(url)))
+            {
+                return;
+            }
+
             UrlMovilQr = url;
+            _ultimoUrlQrInventario = url;
             if (!string.IsNullOrWhiteSpace(url))
             {
                 byte[] png = _wifiService.GenerarQrEmparejamientoPng(url);
@@ -235,6 +318,10 @@ public partial class InventarioViewModel : ObservableObject
                 bmp.EndInit();
                 bmp.Freeze();
                 QrMovilImagen = bmp;
+            }
+            else
+            {
+                QrMovilImagen = null;
             }
         }
         catch
@@ -554,6 +641,7 @@ public partial class InventarioViewModel : ObservableObject
 
     partial void OnCodigoBarrasChanged(string value)
     {
+        ErrorCodigoBarras = string.Empty;
         ContextoFotoCambiado?.Invoke();
         if (ProductoResaltadoId != 0)
         {
@@ -727,7 +815,12 @@ public partial class InventarioViewModel : ObservableObject
         string? codeClean = string.IsNullOrWhiteSpace(codigoSugerido) ? null : codigoSugerido.Trim();
         Producto? prodExistente = null;
 
-        if (!string.IsNullOrWhiteSpace(codeClean))
+        if (ModalFotoProductoVisible && ModalFotoProductoId != 0)
+        {
+            prodExistente = await _db.Productos.FirstOrDefaultAsync(p => p.Id == ModalFotoProductoId);
+        }
+
+        if (prodExistente is null && !string.IsNullOrWhiteSpace(codeClean))
         {
             prodExistente = await BarcodeScannerService.BuscarProductoPorCodigoEquivalenteAsync(_db.Productos, codeClean);
         }
@@ -753,6 +846,15 @@ public partial class InventarioViewModel : ObservableObject
                 ProductoSeleccionado?.Id == prodExistente.Id)
             {
                 RutaFoto = rutaRelativa;
+            }
+
+            if (ModalFotoProductoVisible &&
+                (ModalFotoProductoId == prodExistente.Id ||
+                 string.Equals(ModalFotoProductoCodigo.Trim(), prodExistente.CodigoBarras, StringComparison.OrdinalIgnoreCase)))
+            {
+                ModalFotoRutaActual = rutaRelativa;
+                ModalFotoRecibida = true;
+                ModalFotoMensaje = "¡Foto recibida desde el celular y actualizada directamente en el producto!";
             }
 
             _scannerService.SincronizarCodigoActivoConMovil(
@@ -781,6 +883,12 @@ public partial class InventarioViewModel : ObservableObject
         }
 
         RutaFoto = rutaRelativa;
+        if (ModalFotoProductoVisible)
+        {
+            ModalFotoRutaActual = rutaRelativa;
+            ModalFotoRecibida = true;
+            ModalFotoMensaje = "¡Foto recibida desde el celular y agregada al formulario! Guarda el producto para conservarla.";
+        }
         _scannerService.SincronizarCodigoActivoConMovil(
             CodigoBarras.Trim(),
             Nombre.Trim(),
@@ -807,18 +915,28 @@ public partial class InventarioViewModel : ObservableObject
     [RelayCommand]
     public void SacarFotoConCelular()
     {
+        ActualizarQrMovil();
         string cleanCode = CodigoBarras.Trim();
+        string cleanName = string.IsNullOrWhiteSpace(Nombre) ? "Producto en registro" : Nombre.Trim();
+        ModalFotoProductoId = ProductoIdEditando;
+        ModalFotoProductoCodigo = cleanCode;
+        ModalFotoProductoNombre = cleanName;
+        ModalFotoRutaActual = RutaFoto;
+        ModalFotoRecibida = false;
+        ModalFotoMensaje = "El aviso se envió automáticamente a tu celular: si la app ya está abierta se refrescará sola en modo Cámara y Galería; si aún no está abierta, escanea el QR para abrirla o carga una imagen desde la PC.";
+        ModalFotoProductoVisible = true;
+
         _scannerService.SincronizarCodigoActivoConMovil(
             cleanCode,
-            Nombre.Trim(),
+            cleanName,
             ProductoIdEditando != 0,
             !string.IsNullOrWhiteSpace(RutaFoto),
             solicitarFoto: true);
 
         EsErrorEstado = false;
         MensajeEstado = string.IsNullOrWhiteSpace(cleanCode)
-            ? "Solicitud enviada al celular. Toma la foto desde tu teléfono (Wi-Fi o Red Bluetooth) y se agregará aquí al instante."
-            : $"Producto '{(string.IsNullOrWhiteSpace(Nombre) ? cleanCode : Nombre.Trim())}' ({cleanCode}) enviado al celular. Toma la foto en tu teléfono para actualizarla aquí automáticamente.";
+            ? "Solicitud enviada al celular. Toma la foto desde tu teléfono o cárgala desde la PC."
+            : $"Producto '{cleanName}' ({cleanCode}) listo para actualizar fotografía desde PC o celular.";
     }
 
     [RelayCommand]
@@ -827,7 +945,16 @@ public partial class InventarioViewModel : ObservableObject
         if (producto is null)
             return;
 
+        ActualizarQrMovil();
         CargarParaEditarInterno(producto, notificarMovil: false);
+        ModalFotoProductoId = producto.Id;
+        ModalFotoProductoCodigo = producto.CodigoBarras;
+        ModalFotoProductoNombre = producto.Nombre;
+        ModalFotoRutaActual = producto.RutaFoto;
+        ModalFotoRecibida = false;
+        ModalFotoMensaje = "El aviso se envió automáticamente a tu celular: si la app ya está abierta se refrescará sola en modo Cámara y Galería; si aún no está abierta, escanea el QR para abrirla o carga una imagen desde la PC.";
+        ModalFotoProductoVisible = true;
+
         _scannerService.SincronizarCodigoActivoConMovil(
             producto.CodigoBarras,
             producto.Nombre,
@@ -837,7 +964,110 @@ public partial class InventarioViewModel : ObservableObject
 
         EsErrorEstado = false;
         MensajeEstado =
-            $"Producto '{producto.Nombre}' ({producto.CodigoBarras}) enviado al celular. Toma la foto desde tu teléfono para actualizar la imagen del producto automáticamente.";
+            $"Producto '{producto.Nombre}' ({producto.CodigoBarras}) listo para cargar imagen desde PC o tomar foto con el celular.";
+    }
+
+    [RelayCommand]
+    public async Task CargarFotoDesdePcModalAsync()
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = $"Cargar imagen desde PC para {ModalFotoProductoNombre}",
+            Filter = "Imágenes (*.jpg;*.jpeg;*.png;*.webp)|*.jpg;*.jpeg;*.png;*.webp"
+        };
+
+        if (dialog.ShowDialog() != true)
+            return;
+
+        string baseCode = string.IsNullOrWhiteSpace(ModalFotoProductoCodigo)
+            ? $"PROD-{DateTime.Now:yyyyMMddHHmmss}"
+            : ModalFotoProductoCodigo;
+        string? rutaLocal = await _lookupService.CopiarImagenLocalAsync(dialog.FileName, baseCode);
+        if (string.IsNullOrWhiteSpace(rutaLocal))
+            return;
+
+        if (ModalFotoProductoId > 0)
+        {
+            var entity = await _db.Productos.FirstOrDefaultAsync(p => p.Id == ModalFotoProductoId);
+            if (entity is not null)
+            {
+                entity.RutaFoto = rutaLocal;
+                await _db.SaveChangesAsync();
+                if (ProductoIdEditando == entity.Id)
+                    RutaFoto = rutaLocal;
+
+                ModalFotoRutaActual = rutaLocal;
+                ModalFotoRecibida = true;
+                ModalFotoMensaje = "¡Imagen cargada desde la PC y actualizada directamente en el producto!";
+                MensajeEstado = $"Imagen cargada desde la PC para '{entity.Nombre}'.";
+                EsErrorEstado = false;
+                _scannerService.SincronizarCodigoActivoConMovil(
+                    entity.CodigoBarras,
+                    entity.Nombre,
+                    true,
+                    true,
+                    solicitarFoto: false);
+                await CargarProductosAsync();
+                if (InventarioActualizado is not null)
+                    await InventarioActualizado.Invoke();
+                return;
+            }
+        }
+
+        RutaFoto = rutaLocal;
+        ModalFotoRutaActual = rutaLocal;
+        ModalFotoRecibida = true;
+        ModalFotoMensaje = "¡Imagen cargada desde la PC y agregada al formulario! Guarda el producto para conservarla.";
+        MensajeEstado = "Imagen cargada desde la PC correctamente.";
+        EsErrorEstado = false;
+        _scannerService.SincronizarCodigoActivoConMovil(
+            ModalFotoProductoCodigo,
+            ModalFotoProductoNombre,
+            false,
+            true,
+            solicitarFoto: false);
+    }
+
+    [RelayCommand]
+    public async Task QuitarFotoDesdeModalAsync()
+    {
+        if (ModalFotoProductoId > 0)
+        {
+            var entity = await _db.Productos.FirstOrDefaultAsync(p => p.Id == ModalFotoProductoId);
+            if (entity is not null)
+            {
+                entity.RutaFoto = null;
+                await _db.SaveChangesAsync();
+                if (ProductoIdEditando == entity.Id)
+                    RutaFoto = null;
+                await CargarProductosAsync();
+                if (InventarioActualizado is not null)
+                    await InventarioActualizado.Invoke();
+            }
+        }
+        else
+        {
+            RutaFoto = null;
+        }
+
+        ModalFotoRutaActual = null;
+        ModalFotoRecibida = false;
+        ModalFotoMensaje = "Foto quitada. Puedes cargar una imagen desde la PC o tomar una nueva con tu celular.";
+        MensajeEstado = $"Imagen quitada de '{ModalFotoProductoNombre}'.";
+        EsErrorEstado = false;
+        _scannerService.SincronizarCodigoActivoConMovil(
+            ModalFotoProductoCodigo,
+            ModalFotoProductoNombre,
+            ModalFotoProductoId > 0,
+            false,
+            solicitarFoto: false,
+            fotoEliminada: true);
+    }
+
+    [RelayCommand]
+    public void CerrarModalFotoProducto()
+    {
+        ModalFotoProductoVisible = false;
     }
 
     [RelayCommand]
@@ -876,39 +1106,92 @@ public partial class InventarioViewModel : ObservableObject
     [RelayCommand]
     public async Task GuardarProductoAsync()
     {
-        if (string.IsNullOrWhiteSpace(CodigoBarras) || string.IsNullOrWhiteSpace(Nombre))
+        LimpiarErroresFormulario();
+        MensajeEstado = string.Empty;
+        EsErrorEstado = false;
+
+        string code = (CodigoBarras ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(code))
         {
-            MensajeEstado = "El código de barras y el nombre son obligatorios.";
-            EsErrorEstado = true;
+            ErrorCodigoBarras = "El código de barras es obligatorio. Escanéalo o genera uno interno.";
+            CampoErrorSolicitado?.Invoke(nameof(CodigoBarras));
             return;
         }
 
-        if (PrecioVenta < 0 || PrecioCosto < 0 || StockActual < 0 || StockMinimo < 0 || StockMaximo < 0)
+        string nombreClean = (Nombre ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(nombreClean))
         {
-            MensajeEstado = "Los precios y cantidades no pueden ser negativos.";
-            EsErrorEstado = true;
+            ErrorNombre = "El nombre del producto es obligatorio. Escribe el nombre o descripción.";
+            CampoErrorSolicitado?.Invoke(nameof(Nombre));
+            return;
+        }
+
+        string categoriaClean = (Categoria ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(categoriaClean))
+        {
+            ErrorCategoria = "Debes seleccionar o escribir una categoría para clasificar el producto.";
+            CampoErrorSolicitado?.Invoke(nameof(Categoria));
+            return;
+        }
+
+        if (PrecioCosto <= 0)
+        {
+            ErrorPrecioCosto = "El costo de compra no puede ser 0 MXN ni estar vacío (debe ser mayor a $0.00).";
+            CampoErrorSolicitado?.Invoke(nameof(PrecioCosto));
+            return;
+        }
+
+        if (PrecioVenta <= 0)
+        {
+            ErrorPrecioVenta = "El precio de venta no puede ser 0 MXN ni estar vacío (debe ser mayor a $0.00).";
+            CampoErrorSolicitado?.Invoke(nameof(PrecioVenta));
+            return;
+        }
+
+        if (StockActual <= 0)
+        {
+            ErrorStockActual = "El stock inicial no puede estar en 0 ni vacío (debe ser mayor a 0 unidades).";
+            CampoErrorSolicitado?.Invoke(nameof(StockActual));
+            return;
+        }
+
+        if (StockMinimo <= 0)
+        {
+            ErrorStockMinimo = "El stock mínimo no puede estar en 0 ni vacío (debe ser mayor a 0 unidades).";
+            CampoErrorSolicitado?.Invoke(nameof(StockMinimo));
+            return;
+        }
+
+        if (StockMaximo <= 0)
+        {
+            ErrorStockMaximo = "El stock máximo no puede estar en 0 ni vacío (debe ser mayor a 0 unidades).";
+            CampoErrorSolicitado?.Invoke(nameof(StockMaximo));
+            return;
+        }
+        if (StockMaximo < StockMinimo)
+        {
+            ErrorStockMaximo = $"El stock máximo ({StockMaximo}) no puede ser menor al mínimo ({StockMinimo}).";
+            CampoErrorSolicitado?.Invoke(nameof(StockMaximo));
             return;
         }
 
         int minVal = Math.Max(0, StockMinimo);
         int maxVal = Math.Max(minVal, StockMaximo);
-        string code = CodigoBarras.Trim();
 
         if (ProductoIdEditando == 0)
         {
             bool duplicado = await _db.Productos.AnyAsync(p => p.CodigoBarras == code);
             if (duplicado)
             {
-                MensajeEstado = $"Ya existe un producto con el código {code}.";
-                EsErrorEstado = true;
+                ErrorCodigoBarras = $"Ya existe un producto con el código {code}.";
                 return;
             }
 
             var nuevo = new Producto
             {
                 CodigoBarras = code,
-                Nombre = Nombre.Trim(),
-                Categoria = string.IsNullOrWhiteSpace(Categoria) ? "General" : Categoria.Trim(),
+                Nombre = nombreClean,
+                Categoria = categoriaClean,
                 PrecioCosto = PrecioCosto,
                 PrecioVenta = PrecioVenta,
                 StockActual = StockActual,
@@ -931,14 +1214,13 @@ public partial class InventarioViewModel : ObservableObject
             bool codigoEnUso = await _db.Productos.AnyAsync(p => p.CodigoBarras == code && p.Id != ProductoIdEditando);
             if (codigoEnUso)
             {
-                MensajeEstado = $"Otro producto ya utiliza el código {code}.";
-                EsErrorEstado = true;
+                ErrorCodigoBarras = $"Otro producto ya utiliza el código {code}.";
                 return;
             }
 
             existente.CodigoBarras = code;
-            existente.Nombre = Nombre.Trim();
-            existente.Categoria = string.IsNullOrWhiteSpace(Categoria) ? "General" : Categoria.Trim();
+            existente.Nombre = nombreClean;
+            existente.Categoria = categoriaClean;
             existente.PrecioCosto = PrecioCosto;
             existente.PrecioVenta = PrecioVenta;
             existente.StockActual = StockActual;
@@ -950,7 +1232,7 @@ public partial class InventarioViewModel : ObservableObject
             MensajeEstado = $"Producto '{existente.Nombre}' actualizado.";
         }
 
-        string savedNombre = Nombre.Trim();
+        string savedNombre = (Nombre ?? string.Empty).Trim();
         string? savedRutaFoto = RutaFoto;
 
         EsErrorEstado = false;
@@ -973,6 +1255,7 @@ public partial class InventarioViewModel : ObservableObject
     {
         if (producto is null) return;
 
+        LimpiarErroresFormulario();
         SubTabActiva = "Catalogo";
         ProductoResaltadoId = 0;
         MostrarBadgeDuplicado = false;
@@ -1039,17 +1322,18 @@ public partial class InventarioViewModel : ObservableObject
 
     private void LimpiarCamposInterno()
     {
+        LimpiarErroresFormulario();
         ProductoIdEditando = 0;
         ProductoResaltadoId = 0;
         MostrarBadgeDuplicado = false;
         CodigoBarras = string.Empty;
         Nombre = string.Empty;
-        Categoria = CatalogoCategorias.Todas[0];
+        Categoria = string.Empty;
         PrecioCosto = 0;
         PrecioVenta = 0;
         StockActual = 0;
-        StockMinimo = 5;
-        StockMaximo = 50;
+        StockMinimo = 0;
+        StockMaximo = 0;
         RutaFoto = null;
     }
 }

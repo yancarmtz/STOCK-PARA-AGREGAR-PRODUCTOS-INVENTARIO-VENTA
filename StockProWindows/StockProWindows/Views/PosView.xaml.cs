@@ -30,11 +30,30 @@ public partial class PosView : UserControl
             }
         };
         Unloaded += PosView_Unloaded;
+        IsVisibleChanged += PosView_IsVisibleChanged;
     }
 
     private void PosView_Loaded(object sender, RoutedEventArgs e)
     {
-        ScannerInputBox.Focus();
+        if (IsVisible)
+            ScannerInputBox.Focus();
+    }
+
+    private void PosView_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!IsVisible)
+        {
+            _quietFlushTimer.Stop();
+            _rapidKeyCount = 0;
+        }
+        else if (IsLoaded)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+            {
+                if (IsVisible && IsLoaded)
+                    ScannerInputBox.Focus();
+            });
+        }
     }
 
     private void PosView_Unloaded(object sender, RoutedEventArgs e)

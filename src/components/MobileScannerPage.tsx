@@ -11,12 +11,14 @@ import {
   Wifi,
   WifiOff,
   AlertCircle,
+  AlertTriangle,
   X,
 } from 'lucide-react';
 import { BrowserMultiFormatReader } from '@zxing/browser';
 import { BarcodeFormat, DecodeHintType } from '@zxing/library';
 import { playCameraShutterSound, playScannerBeep, unlockAudioContext } from '../utils/barcode';
 import { createCameraConsensusFilter } from '../utils/barcodeMatch';
+import { StockAlertPayload } from '../utils/stockAlerts';
 
 const CLIENT_SCANNER_UI_VERSION = '2026-12-16-inapp-cam-v2';
 
@@ -45,6 +47,13 @@ export function MobileScannerPage() {
   const [posScanOnly] = useState<boolean>(() => {
     try {
       return new URLSearchParams(window.location.search).get('mode') === 'pos';
+    } catch {
+      return false;
+    }
+  });
+  const [photoOnlyUrlMode] = useState<boolean>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('mode') === 'photo';
     } catch {
       return false;
     }
@@ -111,11 +120,28 @@ export function MobileScannerPage() {
   const serverBuildIdRef = useRef<string | null>(null);
   const desktopPhotoCtxRef = useRef<{
     canAcceptPhoto: boolean;
+    targetType?: string;
     hasPhoto: boolean;
     targetLabel?: string;
     productName?: string;
     barcode?: string;
   } | null>(null);
+  const [desktopPhotoCtx, setDesktopPhotoCtx] = useState<{
+    canAcceptPhoto: boolean;
+    targetType?: string;
+    hasPhoto: boolean;
+    targetLabel?: string;
+    productName?: string;
+    barcode?: string;
+  } | null>(null);
+  const [pendingUnregisteredPhoto, setPendingUnregisteredPhoto] = useState(false);
+  const [stockAlertModal, setStockAlertModal] = useState<StockAlertPayload | null>(null);
+  const stockAlertModalRef = useRef<StockAlertPayload | null>(null);
+  stockAlertModalRef.current = stockAlertModal;
+  const isPhotoOnlyMode =
+    photoOnlyUrlMode || desktopPhotoCtx?.targetType === 'inventario-modal';
+  const isPhotoOnlyModeRef = useRef(isPhotoOnlyMode);
+  isPhotoOnlyModeRef.current = isPhotoOnlyMode;
 
   const notifyUser = useCallback((type: 'found' | 'new' | 'err', text: string, silent = false) => {
     setFeedback({ type, text });
@@ -157,6 +183,36 @@ export function MobileScannerPage() {
 
   useEffect(() => {
     registerPhone();
+    fetch(`/api/scanner/photo-context?t=${Date.now()}`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then(
+        (
+          payload: {
+            context?: {
+              canAcceptPhoto?: boolean;
+              targetType?: string;
+              hasPhoto?: boolean;
+              targetLabel?: string;
+              productName?: string;
+              barcode?: string;
+            };
+          } | null
+        ) => {
+          const ctx = payload?.context;
+          if (!ctx) return;
+          const nextCtx = {
+            canAcceptPhoto: Boolean(ctx.canAcceptPhoto),
+            targetType: ctx.targetType || 'none',
+            hasPhoto: Boolean(ctx.hasPhoto),
+            targetLabel: ctx.targetLabel || undefined,
+            productName: ctx.productName || undefined,
+            barcode: ctx.barcode || undefined,
+          };
+          desktopPhotoCtxRef.current = nextCtx;
+          setDesktopPhotoCtx(nextCtx);
+        }
+      )
+      .catch(() => {});
     const evtSource = new EventSource(
       `/api/scanner/events?deviceId=${encodeURIComponent(deviceId)}`
     );
@@ -215,18 +271,73 @@ export function MobileScannerPage() {
       try {
         const ctx = JSON.parse((e as MessageEvent).data) as {
           canAcceptPhoto?: boolean;
+          targetType?: string;
           hasPhoto?: boolean;
           targetLabel?: string;
           productName?: string;
           barcode?: string;
         };
-        desktopPhotoCtxRef.current = {
+        const nextCtx = {
           canAcceptPhoto: Boolean(ctx.canAcceptPhoto),
+          targetType: ctx.targetType || 'none',
           hasPhoto: Boolean(ctx.hasPhoto),
           targetLabel: ctx.targetLabel || undefined,
           productName: ctx.productName || undefined,
           barcode: ctx.barcode || undefined,
         };
+        const prevTargetType = desktopPhotoCtxRef.current?.targetType;
+        const prevCtxCode = desktopPhotoCtxRef.current?.barcode || '';
+        desktopPhotoCtxRef.current = nextCtx;
+        setDesktopPhotoCtx(nextCtx);
+        setPendingUnregisteredPhoto(false);
+
+        if (nextCtx.targetType === 'inventario-modal') {
+          const ctxCode = (nextCtx.barcode || '').trim();
+          const ctxName = (nextCtx.productName || '').trim();
+          if (ctxCode && currentProductRef.current?.code !== ctxCode) {
+            savedPhotoRef.current = null;
+            setSavedPhoto(null);
+            setPendingPhotoConfirm(null);
+            const syncedProd = {
+              code: ctxCode,
+              nombre: ctxName || undefined,
+              found: true,
+              hasPhoto: nextCtx.hasPhoto,
+            };
+            currentProductRef.current = syncedProd;
+            setActiveProduct(syncedProd);
+          }
+          if (prevTargetType !== 'inventario-modal' || prevCtxCode !== ctxCode) {
+            const msg = ctxName
+              ? `Modo solo cámara activo para "${ctxName}"${ctxCode ? ` (${ctxCode})` : ''}. Usa Cámara o Galería.`
+              : 'Modo solo cámara activo desde la PC. Usa Cámara o Galería para enviar la foto.';
+            notifyUser('found', msg);
+            try {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            } catch {
+              // ignore
+            }
+            try {
+              if (
+                document.hidden &&
+                'Notification' in window &&
+                Notification.permission === 'granted'
+              ) {
+                const n = new Notification('StockPro — Tomar foto de producto', {
+                  body: msg,
+                  tag: 'stockpro-photo-request',
+                });
+                n.onclick = () => {
+                  window.focus();
+                  n.close();
+                };
+              }
+            } catch {
+              // ignore
+            }
+          }
+        }
+
         if (!ctx.hasPhoto) {
           setPendingPhotoConfirm(null);
           if (currentProductRef.current) {
@@ -353,6 +464,18 @@ export function MobileScannerPage() {
       }
     });
 
+    evtSource.addEventListener('stock-alert', (e) => {
+      try {
+        const alertData = JSON.parse((e as MessageEvent).data) as StockAlertPayload;
+        if (!alertData?.message) return;
+        stockAlertModalRef.current = alertData;
+        setStockAlertModal(alertData);
+        notifyUser('err', `${alertData.title}: ${alertData.message}`);
+      } catch {
+        // Ignorar
+      }
+    });
+
     const hb = window.setInterval(registerPhone, 15000);
     const handleUnload = () => {
       try {
@@ -388,7 +511,8 @@ export function MobileScannerPage() {
   }, [deviceId, registerPhone, notifyUser]);
 
   const sendCodeToPc = useCallback(
-    async (rawCode: string, format: string) => {
+    async (rawCode: string, format: string, alreadyBeeped = false) => {
+      if (stockAlertModalRef.current || isPhotoOnlyModeRef.current) return;
       const clean = rawCode.trim();
       if (!clean) return;
 
@@ -438,19 +562,28 @@ export function MobileScannerPage() {
         currentProductRef.current = nextProd;
         setActiveProduct(nextProd);
         if (data.found) {
+          setPendingUnregisteredPhoto(false);
           sessionScannedCodesRef.current.add(clean);
           notifyUser(
             'found',
-            `El código ${data.codigo} ya fue dado de alta: "${data.nombre}" ($${Number(data.precioVenta || 0).toFixed(2)} MXN).`
+            `El código ${data.codigo} ya fue dado de alta: "${data.nombre}" ($${Number(data.precioVenta || 0).toFixed(2)} MXN).`,
+            alreadyBeeped
           );
         } else if (sessionScannedCodesRef.current.has(clean)) {
+          setPendingUnregisteredPhoto(true);
           notifyUser(
             'found',
-            `El código ${clean} ya fue registrado (ya se pasó anteriormente en esta sesión).`
+            `El código ${clean} ya fue registrado (ya se pasó anteriormente en esta sesión).`,
+            alreadyBeeped
           );
         } else {
+          setPendingUnregisteredPhoto(true);
           sessionScannedCodesRef.current.add(clean);
-          notifyUser('new', data.message || `Código ${clean} enviado al inventario (nuevo producto).`);
+          notifyUser(
+            'new',
+            data.message || `Código ${clean} enviado al inventario (nuevo producto).`,
+            alreadyBeeped
+          );
         }
       } catch {
         notifyUser('err', 'No se pudo conectar con la computadora por Wi-Fi o Red Bluetooth.');
@@ -475,6 +608,7 @@ export function MobileScannerPage() {
   };
 
   const startCamera = async () => {
+    if (isPhotoOnlyModeRef.current) return;
     if (!navigator.mediaDevices?.getUserMedia || !videoRef.current) {
       notifyUser(
         'err',
@@ -515,12 +649,12 @@ export function MobileScannerPage() {
       const controls = await reader.decodeFromVideoElement(
         videoRef.current,
         (result) => {
-          if (result) {
+          if (result && !stockAlertModalRef.current) {
             const formatStr = String(result.getBarcodeFormat());
             const confirmedCode = consensusFilter.feed(result.getText(), formatStr);
             if (confirmedCode) {
               playScannerBeep();
-              sendCodeToPc(confirmedCode, formatStr);
+              void sendCodeToPc(confirmedCode, formatStr, true);
             }
           }
         }
@@ -533,6 +667,20 @@ export function MobileScannerPage() {
       );
     }
   };
+
+  useEffect(() => {
+    if (!isPhotoOnlyMode) return;
+    readerControlsRef.current?.stop();
+    readerControlsRef.current = null;
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraActive(false);
+    setTorchOn(false);
+    setTorchSupported(false);
+  }, [isPhotoOnlyMode]);
 
   useEffect(() => {
     return () => {
@@ -550,9 +698,11 @@ export function MobileScannerPage() {
     }
     setPhotoCamReady(false);
     setPhotoCamOpen(false);
-    if (resumeScannerCamRef.current) {
+    if (resumeScannerCamRef.current && !isPhotoOnlyModeRef.current) {
       resumeScannerCamRef.current = false;
       await startCamera();
+    } else {
+      resumeScannerCamRef.current = false;
     }
   }, []);
 
@@ -887,14 +1037,34 @@ export function MobileScannerPage() {
     }
   };
 
+  const isUnregisteredActive = Boolean(activeProduct && !activeProduct.found);
+  const pcAllowsPhoto = desktopPhotoCtx
+    ? Boolean(desktopPhotoCtx.canAcceptPhoto && desktopPhotoCtx.targetType !== 'venta-rapida')
+    : !posScanOnly;
+  const showPhotoControls = isPhotoOnlyMode || pcAllowsPhoto || pendingUnregisteredPhoto;
+  const photoTargetProductName =
+    desktopPhotoCtx?.productName || activeProduct?.nombre || '';
+  const photoTargetBarcode =
+    desktopPhotoCtx?.barcode || activeProduct?.code || '';
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
       <header className="px-4 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <Smartphone className="w-5 h-5 text-sky-400 shrink-0" />
+          {isPhotoOnlyMode ? (
+            <Camera className="w-5 h-5 text-sky-400 shrink-0" />
+          ) : (
+            <Smartphone className="w-5 h-5 text-sky-400 shrink-0" />
+          )}
           <div className="min-w-0">
-            <h1 className="text-sm font-bold truncate">Escáner Móvil (Wi-Fi / Red Bluetooth) — StockPro</h1>
-            <p className="text-[11px] text-slate-400 font-mono">ID: {deviceId}</p>
+            <h1 className="text-sm font-bold truncate">
+              {isPhotoOnlyMode
+                ? 'Cámara y Galería de Producto — StockPro'
+                : 'Escáner Móvil (Wi-Fi / Red Bluetooth) — StockPro'}
+            </h1>
+            {!isPhotoOnlyMode && (
+              <p className="text-[11px] text-slate-400 font-mono">ID: {deviceId}</p>
+            )}
           </div>
         </div>
         <span
@@ -916,235 +1086,269 @@ export function MobileScannerPage() {
       </header>
 
       <main className="p-4 max-w-lg w-full mx-auto space-y-4">
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold text-slate-400 inline-flex items-center gap-1.5">
-              <Barcode className="w-3.5 h-3.5 text-sky-400" />
-              Código de barras activo / registrado
-            </span>
-            {activeProduct ? (
-              <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                  activeProduct.found
-                    ? 'bg-emerald-950 text-emerald-300 border border-emerald-700'
-                    : 'bg-amber-950 text-amber-300 border border-amber-700'
-                }`}
-              >
-                {activeProduct.found ? 'Registrado' : 'Nuevo'}
-              </span>
-            ) : (
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-400">
-                Sin código
-              </span>
+        {isPhotoOnlyMode && (photoTargetProductName || photoTargetBarcode) && (
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-3">
+            <div className="text-[11px] text-slate-400 font-semibold">Producto seleccionado en PC</div>
+            {photoTargetProductName && (
+              <div className="text-sm font-bold text-white truncate mt-0.5">
+                {photoTargetProductName}
+              </div>
+            )}
+            {photoTargetBarcode && (
+              <div className="text-xs font-mono text-sky-300 truncate">{photoTargetBarcode}</div>
             )}
           </div>
-          {activeProduct ? (
-            <div className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="text-sm font-mono font-bold text-white truncate">
-                  {activeProduct.code}
-                </div>
-                {activeProduct.nombre && (
-                  <div className="text-xs text-sky-300 truncate">{activeProduct.nombre}</div>
+        )}
+
+        {!isPhotoOnlyMode && (
+          <>
+            <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-slate-400 inline-flex items-center gap-1.5">
+                  <Barcode className="w-3.5 h-3.5 text-sky-400" />
+                  Código de barras activo / registrado
+                </span>
+                {activeProduct ? (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      activeProduct.found
+                        ? 'bg-emerald-950 text-emerald-300 border border-emerald-700'
+                        : 'bg-amber-950 text-amber-300 border border-amber-700'
+                    }`}
+                  >
+                    {activeProduct.found ? 'Registrado' : 'Nuevo'}
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-400">
+                    Sin código
+                  </span>
                 )}
               </div>
-              {!posScanOnly && (
-                <span className="text-[10px] font-semibold text-slate-400 shrink-0">
-                  {activeProduct.hasPhoto || savedPhoto ? 'Con foto' : 'Sin foto'}
-                </span>
+              {activeProduct ? (
+                <div className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-sm font-mono font-bold text-white truncate">
+                      {activeProduct.code}
+                    </div>
+                    {activeProduct.nombre && (
+                      <div className="text-xs text-sky-300 truncate">{activeProduct.nombre}</div>
+                    )}
+                  </div>
+                  {showPhotoControls && (
+                    <span className="text-[10px] font-semibold text-slate-400 shrink-0">
+                      {activeProduct.hasPhoto || savedPhoto ? 'Con foto' : 'Sin foto'}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500">
+                  {showPhotoControls
+                    ? 'Productos e Inventario activo en PC: escanea un código o usa Cámara / Galería para enviar su fotografía.'
+                    : `PC en ${desktopPhotoCtx?.targetLabel || 'Ventas'}: modo escáner activo. Si el producto no existe o cambias a Productos e Inventario, aparecerán Cámara y Galería.`}
+                </p>
               )}
-            </div>
-          ) : (
-            <p className="text-xs text-slate-500">
-              {posScanOnly
-                ? 'Modo Escáner de Ventas activo: escanea códigos de barras para cobrarlos en tu PC.'
-                : 'Escanea un código con el celular o desde la PC para asociar automáticamente su foto.'}
-            </p>
-          )}
-          {!posScanOnly && photoRequestBanner && (
-            <div className="bg-sky-950/70 border border-sky-500/60 rounded-lg p-3 space-y-2.5">
-              <div className="text-xs font-bold text-sky-200">
-                Solicitud desde Productos e Inventario:
-                <span className="block font-normal text-sky-100 mt-0.5">
-                  {photoRequestBanner.nombre
-                    ? `Toma o elige la foto para "${photoRequestBanner.nombre}"`
-                    : 'Toma o elige la foto para actualizar el producto en PC'}
-                </span>
-              </div>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    void openInAppPhotoCamera();
-                  }}
-                  disabled={sendingPhoto}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[#0F6CBD] hover:bg-[#0c5aa1] text-xs font-bold text-white"
-                >
-                  <Camera className="w-3.5 h-3.5" />
-                  Tomar Foto Ahora
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    unlockAudioContext();
-                    galleryPhotoInputRef.current?.click();
-                  }}
-                  disabled={sendingPhoto}
-                  className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-100"
-                >
-                  <ImagePlus className="w-3.5 h-3.5" />
-                  Galería
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2">
-          <label className="text-xs text-slate-400 block">
-            Nombre identificador de este teléfono
-          </label>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={deviceName}
-              onChange={(e) => setDeviceName(e.target.value)}
-              className="flex-1 px-3 py-2 text-sm bg-slate-950 border border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                localStorage.setItem('stockpro_mobile_device_name', deviceName.trim());
-                registerPhone();
-                notifyUser('found', `Nombre guardado: ${deviceName.trim()}`);
-              }}
-              className="px-3.5 py-2 text-xs font-semibold bg-slate-800 hover:bg-slate-700 rounded-lg"
-            >
-              Guardar
-            </button>
-          </div>
-        </div>
-
-        <div className="relative rounded-xl overflow-hidden bg-black border-2 border-slate-800 aspect-[4/3]">
-          <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
-          <div className="pointer-events-none absolute inset-[14%_8%] border-2 border-sky-400/90 rounded-xl overflow-hidden shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]">
-            {/* Línea roja láser que sube y baja continuamente */}
-            <div className="animate-laser-sweep absolute left-2 right-2 h-0.5 bg-red-500 shadow-[0_0_12px_3px_rgba(239,68,68,0.95)]" />
-          </div>
-        </div>
-
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={startCamera}
-            className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-sm font-bold text-white"
-          >
-            <Camera className="w-4 h-4" />
-            {cameraActive ? 'Cámara Trasera Activa' : 'Activar Cámara Trasera'}
-          </button>
-          {torchSupported && (
-            <button
-              type="button"
-              onClick={toggleTorch}
-              className="px-4 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-semibold inline-flex items-center gap-1.5"
-            >
-              <Flashlight className="w-4 h-4" />
-              {torchOn ? 'Apagar' : 'Luz'}
-            </button>
-          )}
-        </div>
-
-        {!posScanOnly && (
-          <>
-            <label className="block bg-slate-900 border border-slate-800 rounded-xl p-3 text-xs text-slate-300 space-y-2 cursor-pointer">
-              <span className="font-semibold block">
-                Escanear código desde foto (alternativa si el navegador bloquea video sin HTTPS):
-              </span>
-              <input
-                type="file"
-                accept="image/*"
-                capture="environment"
-                onChange={handlePhotoCapture}
-                className="block w-full text-xs text-slate-400"
-              />
-            </label>
-
-            {/* Foto de producto: guardar en celular + enviar automática a PC */}
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-3">
-              <div className="text-xs text-slate-300">
-                <span className="font-semibold text-white block">
-                  Foto del producto (enviar a PC)
-                </span>
-                <span className="text-[11px] text-slate-400 block mt-0.5">
-                  El visor superior es exclusivo para escanear códigos. Usa Cámara o Galería para enviar la foto a la PC (solo se guarda en tu celular si tocas &quot;Descargar copia&quot;).
-                </span>
-              </div>
-
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    void openInAppPhotoCamera();
-                  }}
-                  disabled={sendingPhoto}
-                  className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-[#0F6CBD] hover:bg-[#0c5aa1] disabled:opacity-60 text-xs font-bold text-white"
-                >
-                  <Camera className="w-4 h-4" />
-                  {sendingPhoto ? 'Enviando...' : 'Cámara'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    unlockAudioContext();
-                    galleryPhotoInputRef.current?.click();
-                  }}
-                  disabled={sendingPhoto}
-                  className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-60 text-xs font-bold text-slate-100"
-                >
-                  <ImagePlus className="w-4 h-4" />
-                  Galería
-                </button>
-              </div>
-
-              <input
-                ref={cameraPhotoInputRef}
-                type="file"
-                accept="image/*"
-                capture="environment"
-                onChange={(e) => handleProductPhotoFile(e, 'camera')}
-                className="hidden"
-              />
-              <input
-                ref={galleryPhotoInputRef}
-                type="file"
-                accept="image/*"
-                onChange={(e) => handleProductPhotoFile(e, 'gallery')}
-                className="hidden"
-              />
-
-              {savedPhoto && (
-                <div className="rounded-lg bg-slate-950 border border-slate-800 p-2.5 space-y-2">
-                  <img
-                    key={savedPhoto.fileName}
-                    src={savedPhoto.dataUrl}
-                    alt={savedPhoto.fileName}
-                    className="w-full max-h-48 object-contain rounded"
-                  />
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="text-slate-400 truncate font-mono">{savedPhoto.fileName}</span>
-                    <a
-                      href={savedPhoto.dataUrl}
-                      download={savedPhoto.fileName}
-                      className="inline-flex items-center gap-1 text-sky-400 font-semibold hover:underline shrink-0"
+              {showPhotoControls && photoRequestBanner && (
+                <div className="bg-sky-950/70 border border-sky-500/60 rounded-lg p-3 space-y-2.5">
+                  <div className="text-xs font-bold text-sky-200">
+                    Solicitud desde Productos e Inventario:
+                    <span className="block font-normal text-sky-100 mt-0.5">
+                      {photoRequestBanner.nombre
+                        ? `Toma o elige la foto para "${photoRequestBanner.nombre}"`
+                        : 'Toma o elige la foto para actualizar el producto en PC'}
+                    </span>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void openInAppPhotoCamera();
+                      }}
+                      disabled={sendingPhoto}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[#0F6CBD] hover:bg-[#0c5aa1] text-xs font-bold text-white"
                     >
-                      <Download className="w-3.5 h-3.5" />
-                      Descargar copia
-                    </a>
+                      <Camera className="w-3.5 h-3.5" />
+                      Tomar Foto Ahora
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        unlockAudioContext();
+                        galleryPhotoInputRef.current?.click();
+                      }}
+                      disabled={sendingPhoto}
+                      className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-100"
+                    >
+                      <ImagePlus className="w-3.5 h-3.5" />
+                      Galería
+                    </button>
                   </div>
                 </div>
               )}
             </div>
+
+            <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2">
+              <label className="text-xs text-slate-400 block">
+                Nombre identificador de este teléfono
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={deviceName}
+                  onChange={(e) => setDeviceName(e.target.value)}
+                  className="flex-1 px-3 py-2 text-sm bg-slate-950 border border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    localStorage.setItem('stockpro_mobile_device_name', deviceName.trim());
+                    registerPhone();
+                    notifyUser('found', `Nombre guardado: ${deviceName.trim()}`);
+                  }}
+                  className="px-3.5 py-2 text-xs font-semibold bg-slate-800 hover:bg-slate-700 rounded-lg"
+                >
+                  Guardar
+                </button>
+              </div>
+            </div>
+
+            <div className="relative rounded-xl overflow-hidden bg-black border-2 border-slate-800 aspect-[4/3]">
+              <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
+              <div className="pointer-events-none absolute inset-[14%_8%] border-2 border-sky-400/90 rounded-xl overflow-hidden shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]">
+                {/* Línea roja láser acelerada por GPU (sin pausas al detectar códigos) */}
+                <div className="animate-laser-sweep pointer-events-none absolute inset-[6%_8px]">
+                  <div className="absolute left-0 right-0 top-0 h-[2.5px] bg-red-500 shadow-[0_0_12px_3px_rgba(239,68,68,0.95)]" />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={startCamera}
+                className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-sm font-bold text-white"
+              >
+                <Camera className="w-4 h-4" />
+                {cameraActive ? 'Cámara Trasera Activa' : 'Activar Cámara Trasera'}
+              </button>
+              {torchSupported && (
+                <button
+                  type="button"
+                  onClick={toggleTorch}
+                  className="px-4 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Flashlight className="w-4 h-4" />
+                  {torchOn ? 'Apagar' : 'Luz'}
+                </button>
+              )}
+            </div>
+
+            {showPhotoControls && (
+              <label className="block bg-slate-900 border border-slate-800 rounded-xl p-3 text-xs text-slate-300 space-y-2 cursor-pointer">
+                <span className="font-semibold block">
+                  Escanear código desde foto (alternativa si el navegador bloquea video sin HTTPS):
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={handlePhotoCapture}
+                  className="block w-full text-xs text-slate-400"
+                />
+              </label>
+            )}
           </>
+        )}
+
+        {showPhotoControls && (
+          /* Foto de producto: guardar en celular + enviar automática a PC */
+          <div
+            className={`border rounded-xl p-3 space-y-3 ${
+              isUnregisteredActive && !isPhotoOnlyMode
+                ? 'bg-amber-950/35 border-amber-600/70'
+                : 'bg-slate-900 border-slate-800'
+            }`}
+          >
+            <div className="text-xs text-slate-300">
+              <span className="font-semibold text-white block">
+                {isPhotoOnlyMode
+                  ? 'Tomar o elegir foto del producto'
+                  : isUnregisteredActive
+                    ? 'Producto no registrado · Foto del producto (Cámara o Galería)'
+                    : 'Foto del producto (enviar a PC)'}
+              </span>
+              <span className="text-[11px] text-slate-400 block mt-0.5">
+                {isPhotoOnlyMode
+                  ? 'Modo solo cámara activo (escáner deshabilitado). Usa Cámara o Galería para enviar la fotografía directamente al producto en la PC.'
+                  : isUnregisteredActive
+                    ? 'Este producto no existe en tu catálogo. Ya se abrió Productos e Inventario en la PC: usa Cámara o Galería para agregarle su foto.'
+                    : 'El visor superior es exclusivo para escanear códigos. Usa Cámara o Galería para enviar la foto a la PC (solo se guarda en tu celular si tocas "Descargar copia").'}
+              </span>
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  void openInAppPhotoCamera();
+                }}
+                disabled={sendingPhoto}
+                className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-[#0F6CBD] hover:bg-[#0c5aa1] disabled:opacity-60 text-xs font-bold text-white"
+              >
+                <Camera className="w-4 h-4" />
+                {sendingPhoto ? 'Enviando...' : 'Cámara'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  unlockAudioContext();
+                  galleryPhotoInputRef.current?.click();
+                }}
+                disabled={sendingPhoto}
+                className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-60 text-xs font-bold text-slate-100"
+              >
+                <ImagePlus className="w-4 h-4" />
+                Galería
+              </button>
+            </div>
+
+            <input
+              ref={cameraPhotoInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={(e) => handleProductPhotoFile(e, 'camera')}
+              className="hidden"
+            />
+            <input
+              ref={galleryPhotoInputRef}
+              type="file"
+              accept="image/*"
+              onChange={(e) => handleProductPhotoFile(e, 'gallery')}
+              className="hidden"
+            />
+
+            {savedPhoto && (
+              <div className="rounded-lg bg-slate-950 border border-slate-800 p-2.5 space-y-2">
+                <img
+                  key={savedPhoto.fileName}
+                  src={savedPhoto.dataUrl}
+                  alt={savedPhoto.fileName}
+                  className="w-full max-h-48 object-contain rounded"
+                />
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="text-slate-400 truncate font-mono">{savedPhoto.fileName}</span>
+                  <a
+                    href={savedPhoto.dataUrl}
+                    download={savedPhoto.fileName}
+                    className="inline-flex items-center gap-1 text-sky-400 font-semibold hover:underline shrink-0"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Descargar copia
+                  </a>
+                </div>
+              </div>
+            )}
+          </div>
         )}
 
         {feedback && (
@@ -1166,40 +1370,44 @@ export function MobileScannerPage() {
           </div>
         )}
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const val = manualCode;
-            setManualCode('');
-            sendCodeToPc(val, 'MANUAL');
-          }}
-          className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2"
-        >
-          <label className="text-xs text-slate-400 block">
-            Envío manual directo (conserva ceros iniciales)
-          </label>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={manualCode}
-              onChange={(e) => setManualCode(e.target.value)}
-              placeholder="Ej. 007501055300075"
-              className="flex-1 px-3 py-2 text-sm font-mono bg-slate-950 border border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500"
-            />
-            <button
-              type="submit"
-              className="px-4 py-2 bg-[#0F6CBD] hover:bg-[#0c5aa1] rounded-lg text-sm font-bold inline-flex items-center gap-1.5"
+        {!isPhotoOnlyMode && (
+          <>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const val = manualCode;
+                setManualCode('');
+                sendCodeToPc(val, 'MANUAL');
+              }}
+              className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2"
             >
-              <Send className="w-4 h-4" />
-              Enviar
-            </button>
-          </div>
-        </form>
+              <label className="text-xs text-slate-400 block">
+                Envío manual directo (conserva ceros iniciales)
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={manualCode}
+                  onChange={(e) => setManualCode(e.target.value)}
+                  placeholder="Ej. 007501055300075"
+                  className="flex-1 px-3 py-2 text-sm font-mono bg-slate-950 border border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-[#0F6CBD] hover:bg-[#0c5aa1] rounded-lg text-sm font-bold inline-flex items-center gap-1.5"
+                >
+                  <Send className="w-4 h-4" />
+                  Enviar
+                </button>
+              </div>
+            </form>
 
-        <p className="text-[11px] text-slate-400 leading-relaxed">
-          Compatible por Wi-Fi local y por Red Bluetooth (Anclaje Bluetooth). Cada código o
-          fotografía se envía al instante al inventario o punto de venta de StockPro.
-        </p>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Compatible por Wi-Fi local y por Red Bluetooth (Anclaje Bluetooth). Cada código o
+              fotografía se envía al instante al inventario o punto de venta de StockPro.
+            </p>
+          </>
+        )}
       </main>
 
       {photoCamOpen && (
@@ -1342,6 +1550,93 @@ export function MobileScannerPage() {
                 {pendingPhotoConfirm.isUpdate ? 'Sí, actualizar' : 'Sí, agregar'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {stockAlertModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={stockAlertModal.title}
+          className="fixed inset-0 z-[60] bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4 shadow-2xl">
+            <div className="flex items-start gap-3">
+              <div
+                className={`p-2.5 rounded-xl shrink-0 ${
+                  stockAlertModal.severity === 'danger'
+                    ? 'bg-red-950 text-red-300 border border-red-800'
+                    : 'bg-amber-950 text-amber-300 border border-amber-800'
+                }`}
+              >
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <div
+                  className={`text-[11px] font-bold uppercase tracking-wider ${
+                    stockAlertModal.severity === 'danger' ? 'text-red-300' : 'text-amber-300'
+                  }`}
+                >
+                  {stockAlertModal.kind === 'out_of_stock'
+                    ? 'Inventario agotado'
+                    : stockAlertModal.kind === 'low_stock'
+                      ? 'Stock por debajo del límite mínimo'
+                      : stockAlertModal.kind === 'min_reached'
+                        ? 'Límite de cantidad mínima'
+                        : 'Límite disponible alcanzado'}
+                </div>
+                <h2 className="text-base font-bold text-white">{stockAlertModal.title}</h2>
+              </div>
+            </div>
+
+            <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2">
+              <div>
+                <div className="text-sm font-bold text-white">{stockAlertModal.productName}</div>
+                {stockAlertModal.barcode && (
+                  <div className="text-xs text-slate-400 font-mono">
+                    Código: {stockAlertModal.barcode}
+                  </div>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5">
+                  <div className="text-[10px] text-slate-400">En inventario</div>
+                  <div className="font-bold text-white">{stockAlertModal.stockActual} uds.</div>
+                </div>
+                <div className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5">
+                  <div className="text-[10px] text-slate-400">En esta venta</div>
+                  <div className="font-bold text-sky-300">{stockAlertModal.enCarrito} uds.</div>
+                </div>
+                <div className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5">
+                  <div className="text-[10px] text-slate-400">Restantes en stock</div>
+                  <div
+                    className={`font-bold ${
+                      stockAlertModal.stockRestante <= 0 ? 'text-red-400' : 'text-amber-300'
+                    }`}
+                  >
+                    {stockAlertModal.stockRestante} uds.
+                  </div>
+                </div>
+                <div className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5">
+                  <div className="text-[10px] text-slate-400">Límite mínimo</div>
+                  <div className="font-bold text-slate-200">{stockAlertModal.stockMinimo} uds.</div>
+                </div>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-200 leading-relaxed">{stockAlertModal.message}</p>
+
+            <button
+              type="button"
+              onClick={() => {
+                stockAlertModalRef.current = null;
+                setStockAlertModal(null);
+              }}
+              className="w-full py-3 px-4 rounded-xl bg-[#0F6CBD] hover:bg-[#0c5aa1] text-sm font-bold text-white"
+            >
+              Aceptar
+            </button>
           </div>
         </div>
       )}

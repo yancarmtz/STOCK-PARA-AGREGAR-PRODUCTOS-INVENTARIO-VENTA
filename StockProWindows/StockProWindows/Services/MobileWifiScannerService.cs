@@ -49,6 +49,17 @@ public interface IMobileWifiScannerService : IDisposable
         string productName,
         bool hasPhoto);
     DesktopPhotoContextInfo ObtenerContextoFotoDesktop();
+    void EnviarAlertaStockMovil(
+        string kind,
+        string severity,
+        string title,
+        string message,
+        string productName,
+        string barcode,
+        int stockActual,
+        int stockMinimo,
+        int enCarrito,
+        int stockRestante);
 }
 
 public class MobileWifiScannerService : IMobileWifiScannerService
@@ -175,6 +186,43 @@ public class MobileWifiScannerService : IMobileWifiScannerService
             productName = ctx.ProductName,
             hasPhoto = ctx.HasPhoto
         });
+
+    public void EnviarAlertaStockMovil(
+        string kind,
+        string severity,
+        string title,
+        string message,
+        string productName,
+        string barcode,
+        int stockActual,
+        int stockMinimo,
+        int enCarrito,
+        int stockRestante)
+    {
+        if (string.IsNullOrWhiteSpace(message))
+            return;
+
+        string payload = JsonSerializer.Serialize(new
+        {
+            type = "stock_alert",
+            kind = string.IsNullOrWhiteSpace(kind) ? "low_stock" : kind,
+            severity = string.Equals(severity, "danger", StringComparison.OrdinalIgnoreCase) ? "danger" : "warning",
+            title = string.IsNullOrWhiteSpace(title) ? "Aviso de stock" : title,
+            message,
+            productName = productName ?? string.Empty,
+            barcode = barcode ?? string.Empty,
+            stockActual = Math.Max(0, stockActual),
+            stockMinimo = Math.Max(0, stockMinimo),
+            enCarrito = Math.Max(0, enCarrito),
+            stockRestante = Math.Max(0, stockRestante),
+            timestamp = DateTime.UtcNow.ToString("O")
+        });
+
+        foreach (var session in _wsSessions.Values)
+        {
+            _ = EnviarTextoWebSocketAsync(session, payload);
+        }
+    }
 
     public void Iniciar()
     {
@@ -1168,12 +1216,13 @@ public class MobileWifiScannerService : IMobileWifiScannerService
   .cam-wrap { position: relative; border-radius: 12px; overflow: hidden; background: #000; aspect-ratio: 4/3; border: 2px solid #334155; }
   video { width: 100%; height: 100%; object-fit: cover; display: block; }
   @keyframes laserSweep {
-    0% { top: 6%; opacity: 0.85; }
-    50% { top: 92%; opacity: 1; }
-    100% { top: 6%; opacity: 0.85; }
+    0% { transform: translate3d(0, 0%, 0); opacity: 0.9; }
+    50% { transform: translate3d(0, 96%, 0); opacity: 1; }
+    100% { transform: translate3d(0, 0%, 0); opacity: 0.9; }
   }
   .reticle { position: absolute; inset: 16% 8%; border: 2px solid rgba(56, 189, 248, 0.9); border-radius: 12px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.35); pointer-events: none; overflow: hidden; }
-  .laser { position: absolute; left: 4%; right: 4%; height: 2.5px; background: #ef4444; box-shadow: 0 0 12px 3px rgba(239, 68, 68, 0.95); animation: laserSweep 1.6s ease-in-out infinite; }
+  .laser-track { position: absolute; inset: 6% 4%; pointer-events: none; will-change: transform; transform: translate3d(0, 0%, 0); animation: laserSweep 1.6s ease-in-out infinite; }
+  .laser { position: absolute; left: 0; right: 0; top: 0; height: 2.5px; background: #ef4444; box-shadow: 0 0 12px 3px rgba(239, 68, 68, 0.95); }
   .flash { padding: 12px; border-radius: 10px; font-size: 14px; font-weight: 600; display: none; }
   .flash.show { display: block; }
   .flash.found { background: #064e3b; border: 1px solid #10b981; color: #ecfdf5; }
@@ -1191,13 +1240,19 @@ public class MobileWifiScannerService : IMobileWifiScannerService
 <body>
 <header>
   <div>
-    <h1>Escáner Android (Wi-Fi / Bluetooth)</h1>
+    <h1 id="headerTitle">Escáner Android (Wi-Fi / Bluetooth)</h1>
     <div id="devIdLabel" class="meta"></div>
   </div>
   <span id="connBadge" class="badge">Conectando...</span>
 </header>
 
 <main>
+  <div id="photoModeProductBanner" class="card" style="display:none;">
+    <div class="meta" style="margin-bottom:4px;">Producto seleccionado en PC</div>
+    <div id="photoModeProductName" style="font-size:15px; font-weight:700; color:#fff;"></div>
+    <div id="photoModeProductBarcode" class="meta" style="font-family:Consolas, monospace; color:#38bdf8; margin-top:2px;"></div>
+  </div>
+
   <div id="activeBarcodeCard" class="card">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
       <label style="margin:0;">Código de barras activo / registrado</label>
@@ -1206,7 +1261,7 @@ public class MobileWifiScannerService : IMobileWifiScannerService
     <div id="activeBarcodeBody" class="meta">Escanea un código con el celular o desde la PC para asociar su fotografía.</div>
   </div>
 
-  <div class="card">
+  <div id="deviceNameCard" class="card">
     <label>Nombre identificador de este teléfono</label>
     <div class="row">
       <input id="deviceName" type="text" placeholder="Ej. Android Caja 1" />
@@ -1214,12 +1269,12 @@ public class MobileWifiScannerService : IMobileWifiScannerService
     </div>
   </div>
 
-  <div class="cam-wrap">
+  <div id="scannerCamWrap" class="cam-wrap">
     <video id="video" playsinline muted autoplay></video>
-    <div class="reticle"><div class="laser"></div></div>
+    <div class="reticle"><div class="laser-track"><div class="laser"></div></div></div>
   </div>
 
-  <div class="row">
+  <div id="scannerCamControls" class="row">
     <button id="startCamBtn" type="button" class="ok">Activar Cámara Trasera</button>
     <button id="torchBtn" type="button" class="sec" style="display:none;">Linterna</button>
   </div>
@@ -1235,7 +1290,7 @@ public class MobileWifiScannerService : IMobileWifiScannerService
   </div>
 
   <div id="productPhotoCard" class="card">
-    <label>Foto de producto (el visor superior es solo para escanear códigos)</label>
+    <label id="productPhotoCardLabel">Foto de producto (el visor superior es solo para escanear códigos)</label>
     <div class="row">
       <button id="cameraProductPhotoBtn" type="button">Cámara</button>
       <button id="galleryProductPhotoBtn" type="button" class="sec">Galería</button>
@@ -1253,7 +1308,7 @@ public class MobileWifiScannerService : IMobileWifiScannerService
 
   <div id="feedback" class="flash"></div>
 
-  <div class="card">
+  <div id="manualCard" class="card">
     <label>Envío manual / comprobación directa (conserva ceros iniciales)</label>
     <form id="manualForm" class="row">
       <input id="manualCode" type="text" inputmode="text" placeholder="Ej. 007501055300075" />
@@ -1261,7 +1316,7 @@ public class MobileWifiScannerService : IMobileWifiScannerService
     </form>
   </div>
 
-  <div class="card meta">
+  <div id="scannerFooterCard" class="card meta">
     Formatos soportados: EAN-13, EAN-8, UPC-A, UPC-E, Code 128, Code 39 y QR.<br />
     Funciona por Wi-Fi local o Red Bluetooth (Anclaje Bluetooth). Cada lectura o fotografía se envía automáticamente a StockPro Windows.
   </div>
@@ -1299,10 +1354,43 @@ public class MobileWifiScannerService : IMobileWifiScannerService
   </div>
 </div>
 
+<div id="stockAlertModal" class="modal-backdrop" role="dialog" aria-modal="true" style="z-index:10020;">
+  <div class="modal-card">
+    <div id="stockAlertTag" style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:#fcd34d;">Aviso de inventario</div>
+    <h2 id="stockAlertTitle">Aviso de stock</h2>
+    <div style="background:#0f172a; border:1px solid #334155; border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:6px;">
+      <div id="stockAlertProduct" style="font-size:14px; font-weight:700; color:#fff;"></div>
+      <div id="stockAlertBarcode" class="meta" style="font-family:Consolas, monospace;"></div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:4px; font-size:12px;">
+        <div style="background:#1e293b; border:1px solid #334155; border-radius:8px; padding:6px 8px;">
+          <div class="meta" style="font-size:10px;">En inventario</div>
+          <div id="stockAlertActual" style="font-weight:700; color:#fff;">0 uds.</div>
+        </div>
+        <div style="background:#1e293b; border:1px solid #334155; border-radius:8px; padding:6px 8px;">
+          <div class="meta" style="font-size:10px;">En esta venta</div>
+          <div id="stockAlertCart" style="font-weight:700; color:#38bdf8;">0 uds.</div>
+        </div>
+        <div style="background:#1e293b; border:1px solid #334155; border-radius:8px; padding:6px 8px;">
+          <div class="meta" style="font-size:10px;">Restantes en stock</div>
+          <div id="stockAlertRemaining" style="font-weight:700; color:#fcd34d;">0 uds.</div>
+        </div>
+        <div style="background:#1e293b; border:1px solid #334155; border-radius:8px; padding:6px 8px;">
+          <div class="meta" style="font-size:10px;">Límite mínimo</div>
+          <div id="stockAlertMin" style="font-weight:700; color:#e2e8f0;">0 uds.</div>
+        </div>
+      </div>
+    </div>
+    <p id="stockAlertMessage"></p>
+    <button id="stockAlertAcceptBtn" type="button">Aceptar</button>
+  </div>
+</div>
+
 <script src="/zxing.min.js"></script>
 <script>
 (function() {
-  const posScanOnly = new URLSearchParams(location.search).get('mode') === 'pos';
+  const urlModeParam = new URLSearchParams(location.search).get('mode');
+  const posScanOnly = urlModeParam === 'pos';
+  const photoOnlyUrlMode = urlModeParam === 'photo';
   const storageKeyId = 'stockpro_android_device_id';
   const storageKeyName = 'stockpro_android_device_name';
   let deviceId = localStorage.getItem(storageKeyId);
@@ -1314,12 +1402,118 @@ public class MobileWifiScannerService : IMobileWifiScannerService
   devNameInput.value = localStorage.getItem(storageKeyName) || ('Teléfono ' + deviceId.slice(-4));
   document.getElementById('devIdLabel').textContent = 'ID: ' + deviceId;
 
-  if (posScanOnly) {
-    const photoCard = document.getElementById('productPhotoCard');
-    if (photoCard) photoCard.style.display = 'none';
-    const photoFallbackWrap = document.getElementById('photoCaptureFallbackWrap');
-    if (photoFallbackWrap) photoFallbackWrap.style.display = 'none';
+  let desktopPhotoCtxInitialized = false;
+  let pendingUnregisteredPhoto = false;
+  let desktopPhotoCtx = { canAcceptPhoto: false, targetType: 'none', targetLabel: '', barcode: '', productName: '', hasPhoto: false };
+  let currentProductCode = '';
+  let currentProductName = '';
+  let currentProductFound = false;
+  let currentProductHasPhoto = false;
+
+  function isPhotoOnlyModeNow() {
+    if (photoOnlyUrlMode) return true;
+    return Boolean(desktopPhotoCtxInitialized && desktopPhotoCtx && desktopPhotoCtx.targetType === 'inventario-modal');
   }
+
+  function canShowPhotoControlsNow() {
+    if (isPhotoOnlyModeNow()) return true;
+    const pcAllows = desktopPhotoCtxInitialized
+      ? Boolean(desktopPhotoCtx && desktopPhotoCtx.canAcceptPhoto && desktopPhotoCtx.targetType !== 'venta-rapida')
+      : !posScanOnly;
+    return pcAllows || pendingUnregisteredPhoto;
+  }
+
+  function stopBarcodeScanner() {
+    scanningLoopActive = false;
+    try {
+      if (zxingReader && zxingReader.reset) zxingReader.reset();
+    } catch {}
+    if (activeStream) {
+      try { activeStream.getTracks().forEach(t => t.stop()); } catch {}
+      activeStream = null;
+    }
+    if (videoEl) {
+      videoEl.srcObject = null;
+    }
+    if (startCamBtn) startCamBtn.textContent = 'Activar Cámara Trasera';
+    if (torchBtn) torchBtn.style.display = 'none';
+    torchOn = false;
+  }
+
+  function updatePhotoCardVisibility() {
+    const photoOnly = isPhotoOnlyModeNow();
+    const showPhoto = canShowPhotoControlsNow();
+    const photoCard = document.getElementById('productPhotoCard');
+    const photoCardLabel = document.getElementById('productPhotoCardLabel');
+    const photoFallbackWrap = document.getElementById('photoCaptureFallbackWrap');
+    const headerTitle = document.getElementById('headerTitle');
+    const devIdLabel = document.getElementById('devIdLabel');
+    const photoModeProductBanner = document.getElementById('photoModeProductBanner');
+    const photoModeProductName = document.getElementById('photoModeProductName');
+    const photoModeProductBarcode = document.getElementById('photoModeProductBarcode');
+    const scannerOnlyIds = [
+      'activeBarcodeCard',
+      'deviceNameCard',
+      'scannerCamWrap',
+      'scannerCamControls',
+      'manualCard',
+      'scannerFooterCard'
+    ];
+
+    if (photoOnly) {
+      stopBarcodeScanner();
+      scannerOnlyIds.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = 'none';
+      });
+      if (httpCameraNotice) httpCameraNotice.style.display = 'none';
+      if (devIdLabel) devIdLabel.style.display = 'none';
+      if (headerTitle) headerTitle.textContent = 'Cámara y Galería — StockPro';
+      if (photoCard) photoCard.style.display = '';
+      if (photoCardLabel) photoCardLabel.textContent = 'Modo solo cámara (escáner deshabilitado): usa Cámara o Galería para enviar la foto a la PC';
+      const targetName = (desktopPhotoCtx && desktopPhotoCtx.productName) || currentProductName || '';
+      const targetCode = (desktopPhotoCtx && desktopPhotoCtx.barcode) || currentProductCode || '';
+      if (photoModeProductBanner) {
+        if (targetName || targetCode) {
+          photoModeProductBanner.style.display = '';
+          if (photoModeProductName) photoModeProductName.textContent = targetName || 'Producto seleccionado';
+          if (photoModeProductBarcode) photoModeProductBarcode.textContent = targetCode ? ('Código: ' + targetCode) : '';
+        } else {
+          photoModeProductBanner.style.display = 'none';
+        }
+      }
+      return;
+    }
+
+    scannerOnlyIds.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = '';
+    });
+    if (devIdLabel) devIdLabel.style.display = '';
+    if (headerTitle) headerTitle.textContent = 'Escáner Android (Wi-Fi / Bluetooth)';
+    if (photoModeProductBanner) photoModeProductBanner.style.display = 'none';
+    if (photoCard) photoCard.style.display = showPhoto ? '' : 'none';
+    if (photoCardLabel) photoCardLabel.textContent = 'Foto de producto (el visor superior es solo para escanear códigos)';
+    if (photoFallbackWrap) photoFallbackWrap.style.display = showPhoto ? '' : 'none';
+  }
+
+  fetch('/api/photo-context?t=' + Date.now(), { cache: 'no-store' })
+    .then(r => (r.ok ? r.json() : null))
+    .then(data => {
+      const ctx = data && data.context ? data.context : data;
+      if (!ctx || typeof ctx.canAcceptPhoto === 'undefined') return;
+      desktopPhotoCtx = {
+        canAcceptPhoto: Boolean(ctx.canAcceptPhoto),
+        targetType: ctx.targetType || 'none',
+        targetLabel: ctx.targetLabel || '',
+        barcode: ctx.barcode || '',
+        productName: ctx.productName || '',
+        hasPhoto: Boolean(ctx.hasPhoto)
+      };
+      desktopPhotoCtxInitialized = true;
+      updateActiveBarcodeUI(currentProductCode, currentProductName, currentProductFound, currentProductHasPhoto);
+    })
+    .catch(() => {});
 
   const connBadge = document.getElementById('connBadge');
   const feedbackEl = document.getElementById('feedback');
@@ -1339,6 +1533,8 @@ public class MobileWifiScannerService : IMobileWifiScannerService
   let torchOn = false;
   let scanningLoopActive = false;
   let zxingReader = null;
+
+  updatePhotoCardVisibility();
 
   let audioCtx = null;
   function getAudioCtx() {
@@ -1467,6 +1663,8 @@ public class MobileWifiScannerService : IMobileWifiScannerService
           } else if (msg.type === 'active_barcode') {
             applyActiveBarcodeFromPc(msg);
           } else if (msg.type === 'photo_context') {
+            const prevTarget = desktopPhotoCtx && desktopPhotoCtx.targetType;
+            const prevCode = (desktopPhotoCtx && desktopPhotoCtx.barcode) || '';
             desktopPhotoCtx = {
               canAcceptPhoto: Boolean(msg.canAcceptPhoto),
               targetType: msg.targetType || 'none',
@@ -1475,10 +1673,46 @@ public class MobileWifiScannerService : IMobileWifiScannerService
               productName: msg.productName || '',
               hasPhoto: Boolean(msg.hasPhoto)
             };
+            desktopPhotoCtxInitialized = true;
+            pendingUnregisteredPhoto = false;
+            if (desktopPhotoCtx.targetType === 'inventario-modal') {
+              const ctxCode = String(desktopPhotoCtx.barcode || '').trim();
+              const ctxName = String(desktopPhotoCtx.productName || '').trim();
+              if (ctxCode && currentProductCode !== ctxCode) {
+                hasPreviewPhoto = false;
+                pendingPhotoDataUrl = '';
+                photoConfirmModal.classList.remove('show');
+                productPhotoPreviewWrap.style.display = 'none';
+                productPhotoPreview.src = '';
+                currentProductCode = ctxCode;
+                currentProductName = ctxName;
+                currentProductFound = true;
+                currentProductHasPhoto = Boolean(desktopPhotoCtx.hasPhoto);
+                persistActiveProductState();
+              }
+              updateActiveBarcodeUI(currentProductCode, currentProductName, currentProductFound, currentProductHasPhoto);
+              if (prevTarget !== 'inventario-modal' || prevCode !== ctxCode) {
+                const autoMsg = ctxName
+                  ? ('Modo solo cámara activo para "' + ctxName + '"' + (ctxCode ? (' (' + ctxCode + ')') : '') + '. Usa Cámara o Galería.')
+                  : 'Modo solo cámara activo desde la PC. Usa Cámara o Galería para enviar la foto.';
+                showFeedback('found', autoMsg);
+                try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch {}
+                try {
+                  if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+                    const n = new Notification('StockPro — Tomar foto de producto', { body: autoMsg, tag: 'stockpro-photo-request' });
+                    n.onclick = () => { window.focus(); n.close(); };
+                  }
+                } catch {}
+              }
+            } else {
+              updateActiveBarcodeUI(currentProductCode, currentProductName, currentProductFound, currentProductHasPhoto);
+            }
           } else if (msg.type === 'photo_ack' && pendingWsPhotoResolve) {
             const resolveFn = pendingWsPhotoResolve;
             pendingWsPhotoResolve = null;
             resolveFn(msg);
+          } else if (msg.type === 'stock_alert') {
+            showStockAlertModal(msg);
           }
         } catch {}
       };
@@ -1494,14 +1728,53 @@ public class MobileWifiScannerService : IMobileWifiScannerService
   const activeBarcodeBody = document.getElementById('activeBarcodeBody');
   const sessionScannedCodes = new Set();
   const activeProductStorageKey = 'stockpro_active_product_v1';
-  let desktopPhotoCtx = { canAcceptPhoto: false, targetType: 'none', targetLabel: '', barcode: '', productName: '', hasPhoto: false };
-  let currentProductCode = '';
-  let currentProductName = '';
-  let currentProductFound = false;
-  let currentProductHasPhoto = false;
   let hasPreviewPhoto = false;
   let pendingPhotoDataUrl = '';
   let pendingWsPhotoResolve = null;
+  let stockAlertModalOpen = false;
+  const stockAlertModal = document.getElementById('stockAlertModal');
+  const stockAlertTag = document.getElementById('stockAlertTag');
+  const stockAlertTitle = document.getElementById('stockAlertTitle');
+  const stockAlertProduct = document.getElementById('stockAlertProduct');
+  const stockAlertBarcode = document.getElementById('stockAlertBarcode');
+  const stockAlertActual = document.getElementById('stockAlertActual');
+  const stockAlertCart = document.getElementById('stockAlertCart');
+  const stockAlertRemaining = document.getElementById('stockAlertRemaining');
+  const stockAlertMin = document.getElementById('stockAlertMin');
+  const stockAlertMessage = document.getElementById('stockAlertMessage');
+  const stockAlertAcceptBtn = document.getElementById('stockAlertAcceptBtn');
+
+  function showStockAlertModal(alertData) {
+    if (!alertData || !alertData.message) return;
+    stockAlertModalOpen = true;
+    const isDanger = alertData.severity === 'danger';
+    stockAlertTag.style.color = isDanger ? '#fca5a5' : '#fcd34d';
+    stockAlertTag.textContent = alertData.kind === 'out_of_stock'
+      ? 'Inventario agotado'
+      : (alertData.kind === 'low_stock'
+        ? 'Stock por debajo del límite mínimo'
+        : (alertData.kind === 'min_reached'
+          ? 'Límite de cantidad mínima'
+          : 'Límite disponible alcanzado'));
+    stockAlertTitle.textContent = alertData.title || 'Aviso de stock';
+    stockAlertProduct.textContent = alertData.productName || 'Producto';
+    stockAlertBarcode.textContent = alertData.barcode ? ('Código: ' + alertData.barcode) : '';
+    stockAlertActual.textContent = (Number(alertData.stockActual) || 0) + ' uds.';
+    stockAlertCart.textContent = (Number(alertData.enCarrito) || 0) + ' uds.';
+    const rem = Number(alertData.stockRestante) || 0;
+    stockAlertRemaining.textContent = rem + ' uds.';
+    stockAlertRemaining.style.color = rem <= 0 ? '#fca5a5' : '#fcd34d';
+    stockAlertMin.textContent = (Number(alertData.stockMinimo) || 0) + ' uds.';
+    stockAlertMessage.textContent = alertData.message;
+    stockAlertModal.classList.add('show');
+    showFeedback('err', (alertData.title ? (alertData.title + ': ') : '') + alertData.message);
+    try { beep(640, 180); } catch {}
+  }
+
+  stockAlertAcceptBtn.addEventListener('click', () => {
+    stockAlertModalOpen = false;
+    stockAlertModal.classList.remove('show');
+  });
 
   function persistActiveProductState() {
     try {
@@ -1529,18 +1802,21 @@ public class MobileWifiScannerService : IMobileWifiScannerService
   } catch {}
 
   function updateActiveBarcodeUI(code, nombre, found, hasPhoto) {
+    const showPhoto = canShowPhotoControlsNow();
+    updatePhotoCardVisibility();
     if (!code) {
       activeBarcodeStatus.textContent = 'Sin código';
       activeBarcodeStatus.className = 'badge';
-      activeBarcodeBody.textContent = posScanOnly
-        ? 'Modo Escáner de Ventas activo: escanea códigos de barras para cobrarlos en tu PC.'
-        : 'Escanea un código con el celular o desde la PC para asociar su fotografía.';
+      const secLabel = (desktopPhotoCtx && desktopPhotoCtx.targetLabel) || 'Ventas';
+      activeBarcodeBody.textContent = showPhoto
+        ? 'Productos e Inventario activo en PC: escanea un código o usa Cámara / Galería para enviar su fotografía.'
+        : 'PC en ' + secLabel + ': modo escáner activo. Si el producto no existe o cambias a Productos e Inventario, aparecerán Cámara y Galería.';
       return;
     }
     activeBarcodeStatus.textContent = found ? 'Registrado' : 'Nuevo';
     activeBarcodeStatus.className = 'badge ' + (found ? 'ok' : '');
     const nameHtml = nombre ? '<div style="color:#38bdf8;font-size:12px;margin-top:2px;">' + String(nombre).replace(/</g, '&lt;') + '</div>' : '';
-    const photoBadge = posScanOnly
+    const photoBadge = !showPhoto
       ? ''
       : '<span style="font-size:11px;color:#94a3b8;white-space:nowrap;">' + ((hasPhoto || hasPreviewPhoto) ? 'Con foto' : 'Sin foto') + '</span>';
     activeBarcodeBody.innerHTML =
@@ -1566,7 +1842,8 @@ public class MobileWifiScannerService : IMobileWifiScannerService
       }
     }
     if (!code) {
-      if (msg.requestPhoto && !posScanOnly) {
+      const canShowPhoto = canShowPhotoControlsNow();
+      if (msg.requestPhoto && canShowPhoto) {
         showFeedback('new', 'Solicitud desde PC: toca "Cámara" o "Galería" para enviar la foto del producto.');
         const camBtn = document.getElementById('cameraProductPhotoBtn');
         if (camBtn) camBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1604,7 +1881,8 @@ public class MobileWifiScannerService : IMobileWifiScannerService
       : (Boolean(msg.hasPhoto) || (isSameProduct && (currentProductHasPhoto || hasPreviewPhoto)));
     persistActiveProductState();
     updateActiveBarcodeUI(currentProductCode, currentProductName, currentProductFound, currentProductHasPhoto);
-    if (msg.requestPhoto && !posScanOnly) {
+    const canShowPhotoNow = canShowPhotoControlsNow();
+    if (msg.requestPhoto && canShowPhotoNow) {
       showFeedback('found', 'Solicitud desde PC: toca "Cámara" o "Galería" para tomar la foto de ' + (currentProductName || code) + '.');
       const camBtn = document.getElementById('cameraProductPhotoBtn');
       if (camBtn) camBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1626,6 +1904,7 @@ public class MobileWifiScannerService : IMobileWifiScannerService
     currentProductName = ack.nombre || '';
     currentProductFound = Boolean(ack.found);
     currentProductHasPhoto = Boolean(ack.hasPhoto);
+    pendingUnregisteredPhoto = !currentProductFound;
     persistActiveProductState();
     updateActiveBarcodeUI(currentProductCode, currentProductName, currentProductFound, currentProductHasPhoto);
     if (ack.found) {
@@ -1640,6 +1919,7 @@ public class MobileWifiScannerService : IMobileWifiScannerService
   }
 
   async function sendScan(code, format) {
+    if (stockAlertModalOpen || isPhotoOnlyModeNow()) return;
     const clean = String(code || '').trim();
     if (!clean) return;
     const now = Date.now();
@@ -1705,6 +1985,7 @@ public class MobileWifiScannerService : IMobileWifiScannerService
   }
 
   async function startCamera() {
+    if (isPhotoOnlyModeNow()) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       httpCameraNotice.style.display = 'block';
       showFeedback('err', 'El navegador requiere HTTPS o captura de foto para usar la cámara.');
@@ -1787,9 +2068,9 @@ public class MobileWifiScannerService : IMobileWifiScannerService
               if (codes && codes.length > 0 && codes[0].rawValue) {
                 const fmt = codes[0].format || 'BARCODE';
                 const confirmed = confirmCameraFrame(codes[0].rawValue, fmt);
-                if (confirmed) {
+                if (confirmed && !stockAlertModalOpen) {
                   beep(1950, 120);
-                  await sendScan(confirmed, fmt);
+                  sendScan(confirmed, fmt);
                 }
               }
             }
@@ -1800,7 +2081,7 @@ public class MobileWifiScannerService : IMobileWifiScannerService
       } else if (window.ZXing) {
         zxingReader = new ZXing.BrowserMultiFormatReader(createZxingHints());
         zxingReader.decodeFromVideoElementContinuously(videoEl, (result) => {
-          if (result && result.getText) {
+          if (result && result.getText && !stockAlertModalOpen) {
             const fmt = String(result.getBarcodeFormat ? result.getBarcodeFormat() : 'ZXING');
             const confirmed = confirmCameraFrame(result.getText(), fmt);
             if (confirmed) {
@@ -1818,7 +2099,8 @@ public class MobileWifiScannerService : IMobileWifiScannerService
 
   openHttpsBtn.addEventListener('click', () => {
     const httpsPort = Number(location.port || 5842) + 1;
-    location.href = 'https://' + location.hostname + ':' + httpsPort + '/scanner' + (posScanOnly ? '?mode=pos' : '');
+    const modeQuery = photoOnlyUrlMode ? '?mode=photo' : (posScanOnly ? '?mode=pos' : '');
+    location.href = 'https://' + location.hostname + ':' + httpsPort + '/scanner' + modeQuery;
   });
 
   const cameraProductPhotoBtn = document.getElementById('cameraProductPhotoBtn');
@@ -2048,9 +2330,11 @@ public class MobileWifiScannerService : IMobileWifiScannerService
     }
     inAppPhotoVideo.srcObject = null;
     inAppPhotoCamModal.classList.remove('show');
-    if (resumeBarcodeCamAfterPhoto) {
+    if (resumeBarcodeCamAfterPhoto && !isPhotoOnlyModeNow()) {
       resumeBarcodeCamAfterPhoto = false;
       startCamera();
+    } else {
+      resumeBarcodeCamAfterPhoto = false;
     }
   }
 
@@ -2182,13 +2466,13 @@ public class MobileWifiScannerService : IMobileWifiScannerService
     }
   });
 
-  if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+  if (!isPhotoOnlyModeNow() && location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
     httpCameraNotice.style.display = 'block';
   }
 
   if (currentProductCode) {
     updateActiveBarcodeUI(currentProductCode, currentProductName, currentProductFound, currentProductHasPhoto);
-  } else if (posScanOnly) {
+  } else {
     updateActiveBarcodeUI('', '', false, false);
   }
   startCamBtn.addEventListener('click', startCamera);

@@ -367,6 +367,7 @@ public partial class PosViewModel : ObservableObject
     public ObservableCollection<VentaRegistradaItem> VentasRegistradas { get; } = [];
 
     public event Action? VentaCompletada;
+    public event Action<string>? ProductoNoRegistradoDetectado;
 
     public PosViewModel(
         AppDbContext db,
@@ -389,6 +390,9 @@ public partial class PosViewModel : ObservableObject
         _ = CargarCajaAsync();
     }
 
+    private string _ultimoUrlQrPos = string.Empty;
+    private int _escaneoSilenciosoEnCurso;
+
     public void ActualizarQrMovil()
     {
         try
@@ -398,6 +402,7 @@ public partial class PosViewModel : ObservableObject
                 : _wifiService.UrlEmparejamientoHttp;
             if (string.IsNullOrWhiteSpace(baseUrl))
             {
+                _ultimoUrlQrPos = string.Empty;
                 UrlMovilQr = string.Empty;
                 QrMovilImagen = null;
                 return;
@@ -406,7 +411,12 @@ public partial class PosViewModel : ObservableObject
             string urlPos = baseUrl.Contains("mode=pos", StringComparison.OrdinalIgnoreCase)
                 ? baseUrl
                 : $"{baseUrl}{(baseUrl.Contains('?') ? "&" : "?")}mode=pos";
+
+            if (string.Equals(_ultimoUrlQrPos, urlPos, StringComparison.Ordinal) && QrMovilImagen is not null)
+                return;
+
             UrlMovilQr = urlPos;
+            _ultimoUrlQrPos = urlPos;
 
             byte[] png = _wifiService.GenerarQrEmparejamientoPng(urlPos);
             using var ms = new MemoryStream(png);
@@ -871,12 +881,32 @@ public partial class PosViewModel : ObservableObject
 
     public void DetectarEscaneresSilencioso()
     {
-        var lista = _scannerService.DetectarEscaneresWindows();
-        ActualizarListaEscaneres(lista);
-        var resumen = _scannerService.ObtenerResumenEscaneresConectados();
-        EstadoEscaner = resumen.TotalActivos > 0
-            ? FormatearResumenEscaneres(resumen)
-            : "Sin escáneres activos reportados aún. Conecta USB/Bluetooth/COM o abre el QR en tu celular.";
+        if (Interlocked.Exchange(ref _escaneoSilenciosoEnCurso, 1) == 1)
+            return;
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                var lista = _scannerService.DetectarEscaneresWindows();
+                var resumen = _scannerService.ObtenerResumenEscaneresConectados();
+                EjecutarEnUi(() =>
+                {
+                    ActualizarListaEscaneres(lista);
+                    EstadoEscaner = resumen.TotalActivos > 0
+                        ? FormatearResumenEscaneres(resumen)
+                        : "Sin escáneres activos reportados aún. Conecta USB/Bluetooth/COM o abre el QR en tu celular.";
+                });
+            }
+            catch
+            {
+                // Ignorar errores silenciosos de hardware en segundo plano
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _escaneoSilenciosoEnCurso, 0);
+            }
+        });
     }
 
     [RelayCommand]
@@ -990,10 +1020,17 @@ public partial class PosViewModel : ObservableObject
 
         if (producto is null)
         {
+            _scannerService.SincronizarCodigoActivoConMovil(code, string.Empty, false, false);
             MensajeAlerta = origenTexto is null
-                ? $"El producto con código '{code}' no existe en la base de datos."
-                : $"[{origenTexto}] El producto con código '{code}' no existe en la base de datos.";
+                ? $"El producto con código '{code}' no está registrado. Se abrió Productos e Inventario para darlo de alta."
+                : $"[{origenTexto}] El producto con código '{code}' no está registrado. Se abrió Productos e Inventario para darlo de alta.";
             EsAlertaError = true;
+
+            if (ProductoNoRegistradoDetectado is not null)
+            {
+                ProductoNoRegistradoDetectado.Invoke(code);
+                return;
+            }
 
             if (!PuedeMostrarModal(out var owner))
                 return;
@@ -1045,6 +1082,12 @@ public partial class PosViewModel : ObservableObject
             MensajeAlerta = $"Reabastecido: +1 '{producto.Nombre}' (Stock actual: {producto.StockActual}).";
             EsAlertaError = false;
             VentaCompletada?.Invoke();
+            return;
+        }
+
+        if (producto.StockActual <= 0)
+        {
+            AgregarCantidadACarrito(producto, 1);
             return;
         }
 
@@ -1144,33 +1187,123 @@ public partial class PosViewModel : ObservableObject
         AgregarCantidadACarrito(producto, 1);
     }
 
+    private void EvaluarYNotificarAlertaStock(Producto producto, int enCarritoAntes, int cantidadSolicitada, bool agregado)
+    {
+        int stockActual = Math.Max(0, producto.StockActual);
+        int stockMinimo = Math.Max(0, producto.StockMinimo);
+        int antes = Math.Max(0, enCarritoAntes);
+        int solicitada = Math.Max(1, cantidadSolicitada);
+        string nombre = string.IsNullOrWhiteSpace(producto.Nombre) ? "Producto" : producto.Nombre.Trim();
+        string codigo = (producto.CodigoBarras ?? string.Empty).Trim();
+
+        string? kind = null;
+        string severity = "warning";
+        string title = string.Empty;
+        string message = string.Empty;
+        int enCarrito = antes;
+        int stockRestante = Math.Max(0, stockActual - antes);
+
+        if (stockActual <= 0)
+        {
+            kind = "out_of_stock";
+            severity = "danger";
+            title = "Sin producto en stock";
+            enCarrito = antes;
+            stockRestante = 0;
+            message = $"El producto \"{nombre}\" (Código: {codigo}) ya no tiene existencias disponibles en inventario (Stock actual: 0 · Límite mínimo: {stockMinimo}). No es posible agregarlo a la venta hasta reabastecerlo.";
+        }
+        else if (!agregado || antes + solicitada > stockActual)
+        {
+            kind = "limit_exceeded";
+            severity = "danger";
+            title = "Ya son todos los disponibles";
+            enCarrito = antes;
+            stockRestante = Math.Max(0, stockActual - antes);
+            message = $"Ya agregaste todas las unidades disponibles de \"{nombre}\" (Código: {codigo}). Tienes {antes} de {stockActual} unidad(es) en esta venta y ya no quedan más piezas en stock para agregar.";
+        }
+        else
+        {
+            int enCarritoDespues = Math.Min(stockActual, antes + solicitada);
+            int restanteDespues = Math.Max(0, stockActual - enCarritoDespues);
+            enCarrito = enCarritoDespues;
+            stockRestante = restanteDespues;
+
+            if (enCarritoDespues >= stockActual)
+            {
+                kind = "max_reached";
+                severity = "warning";
+                title = "Ya son todos los disponibles";
+                message = $"Con esta lectura completaste todas las unidades disponibles de \"{nombre}\" (Código: {codigo}): {enCarritoDespues} de {stockActual} unidad(es) en esta venta. Ya no quedan más piezas en stock (límite mínimo: {stockMinimo}).";
+            }
+            else if (stockMinimo > 0 && restanteDespues < stockMinimo)
+            {
+                kind = "low_stock";
+                severity = "warning";
+                title = "Stock por debajo del límite mínimo";
+                message = $"Aviso para \"{nombre}\" (Código: {codigo}): ya queda muy poco producto en stock, por debajo del límite mínimo de {stockMinimo} unidad(es). Inventario actual: {stockActual} · En esta venta: {enCarritoDespues} · Restantes en stock: {restanteDespues}. Recuerda reabastecer este producto.";
+            }
+        }
+
+        if (kind is null)
+            return;
+
+        MensajeAlerta = message;
+        EsAlertaError = severity == "danger";
+
+        _wifiService.EnviarAlertaStockMovil(
+            kind,
+            severity,
+            title,
+            message,
+            nombre,
+            codigo,
+            stockActual,
+            stockMinimo,
+            enCarrito,
+            stockRestante);
+
+        if (PuedeMostrarModal(out _))
+        {
+            global::System.Windows.MessageBox.Show(
+                message,
+                title,
+                global::System.Windows.MessageBoxButton.OK,
+                severity == "danger"
+                    ? global::System.Windows.MessageBoxImage.Warning
+                    : global::System.Windows.MessageBoxImage.Information);
+        }
+    }
+
     private void AgregarCantidadACarrito(Producto producto, int cantidad)
     {
         var itemExistente = Carrito.FirstOrDefault(c => c.Producto.Id == producto.Id);
+        int enCarritoAntes = itemExistente?.Cantidad ?? 0;
+
+        if (producto.StockActual <= 0)
+        {
+            EvaluarYNotificarAlertaStock(producto, enCarritoAntes, cantidad, agregado: false);
+            return;
+        }
+
+        if (enCarritoAntes + cantidad > producto.StockActual)
+        {
+            EvaluarYNotificarAlertaStock(producto, enCarritoAntes, cantidad, agregado: false);
+            return;
+        }
+
         if (itemExistente is not null)
         {
-            if (itemExistente.Cantidad + cantidad > producto.StockActual)
-            {
-                MensajeAlerta = $"Stock insuficiente para '{producto.Nombre}'. Disponible: {producto.StockActual}.";
-                EsAlertaError = true;
-                return;
-            }
             itemExistente.Cantidad += cantidad;
         }
         else
         {
-            if (producto.StockActual <= 0 || cantidad > producto.StockActual)
-            {
-                MensajeAlerta = $"'{producto.Nombre}' sin stock suficiente (Disponible: {producto.StockActual}).";
-                EsAlertaError = true;
-                return;
-            }
             Carrito.Add(new CartItemViewModel(producto, cantidad));
         }
 
         MensajeAlerta = $"Agregado al carrito: {cantidad}x {producto.Nombre}";
         EsAlertaError = false;
         RecalcularTotales();
+        EvaluarYNotificarAlertaStock(producto, enCarritoAntes, cantidad, agregado: true);
     }
 
     [RelayCommand]
@@ -1178,16 +1311,17 @@ public partial class PosViewModel : ObservableObject
     {
         if (item is null) return;
 
-        if (item.Cantidad + 1 > item.Producto.StockActual)
+        int enCarritoAntes = item.Cantidad;
+        if (enCarritoAntes + 1 > item.Producto.StockActual)
         {
-            MensajeAlerta = $"No puedes vender más de {item.Producto.StockActual} unidades de '{item.Producto.Nombre}'.";
-            EsAlertaError = true;
+            EvaluarYNotificarAlertaStock(item.Producto, enCarritoAntes, 1, agregado: false);
             return;
         }
 
         item.Cantidad += 1;
         EsAlertaError = false;
         RecalcularTotales();
+        EvaluarYNotificarAlertaStock(item.Producto, enCarritoAntes, 1, agregado: true);
     }
 
     [RelayCommand]
@@ -1197,14 +1331,42 @@ public partial class PosViewModel : ObservableObject
 
         if (item.Cantidad <= 1)
         {
-            _productosRepetidosConfirmados.Remove(item.Producto.Id);
-            Carrito.Remove(item);
-        }
-        else
-        {
-            item.Cantidad -= 1;
+            item.Cantidad = 1;
+            int maxStock = Math.Max(0, item.Producto.StockActual);
+            int minStock = Math.Max(0, item.Producto.StockMinimo);
+            string nombre = string.IsNullOrWhiteSpace(item.Producto.Nombre) ? "Producto" : item.Producto.Nombre.Trim();
+            string codigo = (item.Producto.CodigoBarras ?? string.Empty).Trim();
+
+            string msg = $"La cantidad mínima permitida para \"{nombre}\" es de 1 unidad y la máxima es de {maxStock} unidad(es) según el stock disponible en inventario. Para eliminar el producto de esta venta, usa el botón 'Borrar'.";
+            MensajeAlerta = msg;
+            EsAlertaError = false;
+
+            _wifiService.EnviarAlertaStockMovil(
+                "min_reached",
+                "warning",
+                "Cantidad mínima alcanzada (1 unidad)",
+                msg,
+                nombre,
+                codigo,
+                maxStock,
+                minStock,
+                1,
+                Math.Max(0, maxStock - 1));
+
+            if (PuedeMostrarModal(out _))
+            {
+                global::System.Windows.MessageBox.Show(
+                    msg,
+                    "Cantidad mínima alcanzada",
+                    global::System.Windows.MessageBoxButton.OK,
+                    global::System.Windows.MessageBoxImage.Information);
+            }
+            return;
         }
 
+        item.Cantidad -= 1;
+        MensajeAlerta = $"Cantidad actualizada: {item.Cantidad}x {item.Producto.Nombre}.";
+        EsAlertaError = false;
         RecalcularTotales();
     }
 
@@ -1215,6 +1377,8 @@ public partial class PosViewModel : ObservableObject
         _productosRepetidosConfirmados.Remove(item.Producto.Id);
         Carrito.Remove(item);
         RecalcularTotales();
+        MensajeAlerta = $"Producto '{item.Producto.Nombre}' eliminado del carrito.";
+        EsAlertaError = false;
     }
 
     [RelayCommand]

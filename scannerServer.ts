@@ -697,5 +697,38 @@ export function createScannerRouter(): Router {
     res.json({ ok: true });
   });
 
+  router.post('/stock-alert', (req, res) => {
+    const validKinds = new Set(['out_of_stock', 'limit_exceeded', 'max_reached', 'low_stock']);
+    const rawKind = String(req.body?.kind || 'low_stock');
+    const kind = validKinds.has(rawKind) ? rawKind : 'low_stock';
+    const severity = req.body?.severity === 'danger' ? 'danger' : 'warning';
+    const title = String(req.body?.title || 'Aviso de stock').trim();
+    const message = String(req.body?.message || '').trim();
+    const productName = String(req.body?.productName || '').trim();
+    const barcode = normalizeBarcodeString(req.body?.barcode || '');
+
+    if (!message) {
+      res.status(400).json({ ok: false, message: 'Mensaje de alerta vacío.' });
+      return;
+    }
+
+    const payload = {
+      kind,
+      severity,
+      title,
+      message,
+      productName,
+      barcode,
+      stockActual: Math.max(0, Number(req.body?.stockActual) || 0),
+      stockMinimo: Math.max(0, Number(req.body?.stockMinimo) || 0),
+      enCarrito: Math.max(0, Number(req.body?.enCarrito) || 0),
+      stockRestante: Math.max(0, Number(req.body?.stockRestante) || 0),
+      timestamp: typeof req.body?.timestamp === 'string' ? req.body.timestamp : new Date().toISOString(),
+    };
+
+    broadcastSse('stock-alert', payload);
+    res.json({ ok: true, alert: payload });
+  });
+
   return router;
 }

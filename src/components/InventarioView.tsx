@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   Camera,
   CheckCircle2,
   Copy,
@@ -65,31 +66,22 @@ export function InventarioView({
   const [highlightMode, setHighlightMode] = useState<'duplicate' | 'locate' | null>(null);
   const [codigoBarras, setCodigoBarras] = useState('');
   const [nombre, setNombre] = useState('');
-  const [categoria, setCategoria] = useState(TODAS_LAS_CATEGORIAS[0]);
+  const [categoria, setCategoria] = useState('');
   const [categoriaPersonalizada, setCategoriaPersonalizada] = useState('');
   const [usarCategoriaPersonalizada, setUsarCategoriaPersonalizada] = useState(false);
-  const [especificacion, setEspecificacion] = useState('');
-  const [precioCosto, setPrecioCosto] = useState('0');
-  const [precioVenta, setPrecioVenta] = useState('0');
-  const [stockActual, setStockActual] = useState('10');
-  const [stockMinimo, setStockMinimo] = useState('5');
-  const [stockMaximo, setStockMaximo] = useState('50');
+  const [precioCosto, setPrecioCosto] = useState('');
+  const [precioVenta, setPrecioVenta] = useState('');
+  const [stockActual, setStockActual] = useState('');
+  const [stockMinimo, setStockMinimo] = useState('');
+  const [stockMaximo, setStockMaximo] = useState('');
   const [rutaFoto, setRutaFoto] = useState<string | null>(null);
+  const [erroresFormulario, setErroresFormulario] = useState<Record<string, string>>({});
 
-  const getEspecInfo = (cat: string) => {
-    const lower = (cat || '').toLowerCase();
-    if (lower.includes('bolsa') || lower.includes('desechable') || lower.includes('envase') || lower.includes('plástico')) {
-      return { label: 'Tamaño / Medidas', placeholder: 'Ej. Chica, Mediana, 9x12 cm' };
-    }
-    if (lower.includes('aluminio') || lower.includes('papel') || lower.includes('rollo') || lower.includes('película')) {
-      return { label: 'Metros del rollo', placeholder: 'Ej. 50 metros, 100m' };
-    }
-    if (lower.includes('abarrotes') || lower.includes('alimento') || lower.includes('bebida') || lower.includes('lácteo') || lower.includes('limpieza') || lower.includes('dulce')) {
-      return { label: 'Contenido (Gramos / Litros)', placeholder: 'Ej. 500g, 1L, 250ml, 1kg' };
-    }
-    return { label: 'Especificación / Presentación', placeholder: 'Ej. Pieza, Caja con 100' };
-  };
-  const especInfo = getEspecInfo(usarCategoriaPersonalizada ? categoriaPersonalizada : categoria);
+  const codigoContainerRef = useRef<HTMLDivElement | null>(null);
+  const nombreContainerRef = useRef<HTMLDivElement | null>(null);
+  const categoriaContainerRef = useRef<HTMLDivElement | null>(null);
+  const preciosContainerRef = useRef<HTMLDivElement | null>(null);
+  const existenciasContainerRef = useRef<HTMLDivElement | null>(null);
 
   const [busqueda, setBusqueda] = useState('');
   const [filtroEstado, setFiltroEstado] = useState<'todos' | 'existencia' | 'bajo' | 'agotados'>('todos');
@@ -105,15 +97,29 @@ export function InventarioView({
     nombre: string;
     currentPhoto: string | null;
     receivedPhoto: string | null;
+    receivedSource?: 'mobile' | 'pc' | null;
   } | null>(null);
   const [mobileScannerUrl, setMobileScannerUrl] = useState<string>(
     `${window.location.origin}/mobile-scanner`
   );
+  const mobilePhotoUrl = useMemo(() => {
+    if (!mobileScannerUrl) return '';
+    if (/[?&]mode=photo(&|$)/.test(mobileScannerUrl)) return mobileScannerUrl;
+    return `${mobileScannerUrl}${mobileScannerUrl.includes('?') ? '&' : '?'}mode=photo`;
+  }, [mobileScannerUrl]);
   const [copiedMobileUrl, setCopiedMobileUrl] = useState(false);
 
   const rowRefs = useRef<Map<number, HTMLTableRowElement>>(new Map());
   const formCardRef = useRef<HTMLDivElement | null>(null);
+  const codigoInputRef = useRef<HTMLInputElement | null>(null);
   const nombreInputRef = useRef<HTMLInputElement | null>(null);
+  const categoriaSelectRef = useRef<HTMLSelectElement | null>(null);
+  const categoriaInputRef = useRef<HTMLInputElement | null>(null);
+  const precioCostoInputRef = useRef<HTMLInputElement | null>(null);
+  const precioVentaInputRef = useRef<HTMLInputElement | null>(null);
+  const stockActualInputRef = useRef<HTMLInputElement | null>(null);
+  const stockMinimoInputRef = useRef<HTMLInputElement | null>(null);
+  const stockMaximoInputRef = useRef<HTMLInputElement | null>(null);
   const mobileQrHostRef = useRef<HTMLDivElement | null>(null);
   const mobilePhotoModalRef = useRef(mobilePhotoModal);
   mobilePhotoModalRef.current = mobilePhotoModal;
@@ -127,16 +133,16 @@ export function InventarioView({
     setHighlightMode(null);
     setCodigoBarras('');
     setNombre('');
-    setCategoria(TODAS_LAS_CATEGORIAS[0]);
+    setCategoria('');
     setCategoriaPersonalizada('');
     setUsarCategoriaPersonalizada(false);
-    setEspecificacion('');
-    setPrecioCosto('0');
-    setPrecioVenta('0');
-    setStockActual('10');
-    setStockMinimo('5');
-    setStockMaximo('50');
+    setPrecioCosto('');
+    setPrecioVenta('');
+    setStockActual('');
+    setStockMinimo('');
+    setStockMaximo('');
     setRutaFoto(null);
+    setErroresFormulario({});
     if (clearStatus) {
       setEstadoMsg(null);
       setEsError(false);
@@ -150,6 +156,7 @@ export function InventarioView({
       setHighlightMode('locate');
       setCodigoBarras(prod.codigoBarras);
       setNombre(prod.nombre);
+      setErroresFormulario({});
       if (TODAS_LAS_CATEGORIAS.includes(prod.categoria)) {
         setCategoria(prod.categoria);
         setUsarCategoriaPersonalizada(false);
@@ -158,7 +165,6 @@ export function InventarioView({
         setUsarCategoriaPersonalizada(true);
         setCategoriaPersonalizada(prod.categoria);
       }
-      setEspecificacion(prod.modelo || '');
       setPrecioCosto(String(prod.precioCosto));
       setPrecioVenta(String(prod.precioVenta));
       setStockActual(String(prod.stockActual));
@@ -363,16 +369,16 @@ export function InventarioView({
 
   useEffect(() => {
     const container = mobileQrHostRef.current;
-    if (!mobilePhotoModal || !container || !mobileScannerUrl) return;
+    if (!mobilePhotoModal || !container || !mobilePhotoUrl) return;
     container.innerHTML = '';
     try {
       const writer = new BrowserQRCodeSvgWriter();
-      const svg = writer.write(mobileScannerUrl, 152, 152);
+      const svg = writer.write(mobilePhotoUrl, 152, 152);
       container.appendChild(svg);
     } catch {
       // Ignorar si falla renderizado SVG
     }
-  }, [mobilePhotoModal, mobileScannerUrl]);
+  }, [mobilePhotoModal, mobilePhotoUrl]);
 
   useEffect(() => {
     if (!mobilePhotoEvent?.dataUrl) return;
@@ -392,6 +398,7 @@ export function InventarioView({
               ...prev,
               currentPhoto: mobilePhotoEvent.dataUrl,
               receivedPhoto: mobilePhotoEvent.dataUrl,
+              receivedSource: 'mobile',
             }
           : prev
       );
@@ -486,6 +493,7 @@ export function InventarioView({
       nombre: prodName || existingProd?.nombre || 'Producto en registro',
       currentPhoto,
       receivedPhoto: null,
+      receivedSource: null,
     });
 
     onSyncBarcodeToMobile?.({
@@ -495,6 +503,79 @@ export function InventarioView({
       hasPhoto: Boolean(currentPhoto),
       source: 'Sacar foto desde Inventario',
       requestPhoto: true,
+    });
+  };
+
+  const handleModalPcPhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const activeModal = mobilePhotoModalRef.current;
+    if (!file || !activeModal) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') return;
+      const dataUrl = reader.result;
+      if (activeModal.productId !== undefined) {
+        onUpdateFoto?.(activeModal.productId, dataUrl);
+        if (editingIdRef.current === activeModal.productId) {
+          setRutaFoto(dataUrl);
+        }
+      } else {
+        setRutaFoto(dataUrl);
+      }
+      setMobilePhotoModal((prev) =>
+        prev
+          ? {
+              ...prev,
+              currentPhoto: dataUrl,
+              receivedPhoto: dataUrl,
+              receivedSource: 'pc',
+            }
+          : prev
+      );
+      setEstadoMsg(`Imagen cargada desde la PC para '${activeModal.nombre}'.`);
+      setEsError(false);
+      onSyncBarcodeToMobile?.({
+        barcode: activeModal.codigoBarras,
+        nombre: activeModal.nombre,
+        found: activeModal.productId !== undefined,
+        hasPhoto: true,
+        source: 'PC (archivo local)',
+      });
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleModalRemovePhoto = () => {
+    const activeModal = mobilePhotoModalRef.current;
+    if (!activeModal) return;
+    if (activeModal.productId !== undefined) {
+      onUpdateFoto?.(activeModal.productId, null);
+      if (editingIdRef.current === activeModal.productId) {
+        setRutaFoto(null);
+      }
+    } else {
+      setRutaFoto(null);
+    }
+    setMobilePhotoModal((prev) =>
+      prev
+        ? {
+            ...prev,
+            currentPhoto: null,
+            receivedPhoto: null,
+            receivedSource: null,
+          }
+        : prev
+    );
+    setEstadoMsg(`Imagen quitada de '${activeModal.nombre}'.`);
+    setEsError(false);
+    onSyncBarcodeToMobile?.({
+      barcode: activeModal.codigoBarras,
+      nombre: activeModal.nombre,
+      found: activeModal.productId !== undefined,
+      hasPhoto: false,
+      photoRemoved: true,
+      source: 'PC (foto eliminada)',
     });
   };
 
@@ -512,40 +593,121 @@ export function InventarioView({
     setEsError(false);
   };
 
+  const limpiarErrorCampo = useCallback((campo: string) => {
+    setErroresFormulario((prev) => {
+      if (!prev[campo]) return prev;
+      const { [campo]: _, ...rest } = prev;
+      return rest;
+    });
+  }, []);
+
+  const desplazarYEnfocar = (
+    container: HTMLElement | null,
+    input: HTMLElement | null
+  ) => {
+    setTimeout(() => {
+      if (container) {
+        container.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (input) {
+        input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      input?.focus({ preventScroll: true });
+    }, 40);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!codigoBarras.trim() || !nombre.trim()) {
-      setEstadoMsg('El código de barras y el nombre son obligatorios.');
-      setEsError(true);
+    setEstadoMsg(null);
+    setEsError(false);
+
+    if (!codigoBarras.trim()) {
+      setErroresFormulario({
+        codigoBarras: 'El código de barras es obligatorio. Escanéalo o genera uno interno.',
+      });
+      desplazarYEnfocar(codigoContainerRef.current, codigoInputRef.current);
       return;
     }
 
-    const costoNum = Number(precioCosto);
-    const ventaNum = Number(precioVenta);
-    const stockNum = Number(stockActual);
-    const minNum = Number(stockMinimo);
-    const maxNum = Number(stockMaximo);
-
-    if (
-      !Number.isFinite(costoNum) ||
-      costoNum < 0 ||
-      !Number.isFinite(ventaNum) ||
-      ventaNum < 0 ||
-      !Number.isFinite(stockNum) ||
-      stockNum < 0 ||
-      !Number.isFinite(minNum) ||
-      minNum < 0 ||
-      !Number.isFinite(maxNum) ||
-      maxNum < 0
-    ) {
-      setEstadoMsg('Los precios y existencias deben ser números válidos mayores o iguales a 0.');
-      setEsError(true);
+    if (!nombre.trim()) {
+      setErroresFormulario({
+        nombre: 'El nombre del producto es obligatorio. Ingresa el nombre comercial o descripción.',
+      });
+      desplazarYEnfocar(nombreContainerRef.current, nombreInputRef.current);
       return;
     }
 
-    const finalCat = usarCategoriaPersonalizada
-      ? categoriaPersonalizada.trim() || 'Abarrotes y General'
-      : categoria;
+    const catFinal = usarCategoriaPersonalizada
+      ? categoriaPersonalizada.trim()
+      : categoria.trim();
+    if (!catFinal) {
+      setErroresFormulario({
+        categoria: 'Debes seleccionar o escribir una categoría para clasificar el producto.',
+      });
+      desplazarYEnfocar(
+        categoriaContainerRef.current,
+        usarCategoriaPersonalizada ? categoriaInputRef.current : categoriaSelectRef.current
+      );
+      return;
+    }
+
+    const costoTrim = precioCosto.trim();
+    const costoNum = Number(costoTrim);
+    if (!costoTrim || !Number.isFinite(costoNum) || costoNum <= 0) {
+      setErroresFormulario({
+        precioCosto: 'El costo de compra no puede estar en ceros ni vacío (debe ser mayor a $0.00 MXN).',
+      });
+      desplazarYEnfocar(preciosContainerRef.current, precioCostoInputRef.current);
+      return;
+    }
+
+    const ventaTrim = precioVenta.trim();
+    const ventaNum = Number(ventaTrim);
+    if (!ventaTrim || !Number.isFinite(ventaNum) || ventaNum <= 0) {
+      setErroresFormulario({
+        precioVenta: 'El precio de venta no puede estar en ceros ni vacío (debe ser mayor a $0.00 MXN).',
+      });
+      desplazarYEnfocar(preciosContainerRef.current, precioVentaInputRef.current);
+      return;
+    }
+
+    const stockTrim = stockActual.trim();
+    const stockNum = Number(stockTrim);
+    if (!stockTrim || !Number.isFinite(stockNum) || stockNum <= 0) {
+      setErroresFormulario({
+        stockActual: 'El stock inicial no puede estar en ceros ni vacío (debe ser mayor a 0 unidades).',
+      });
+      desplazarYEnfocar(existenciasContainerRef.current, stockActualInputRef.current);
+      return;
+    }
+
+    const minTrim = stockMinimo.trim();
+    const minNum = Number(minTrim);
+    if (!minTrim || !Number.isFinite(minNum) || minNum <= 0) {
+      setErroresFormulario({
+        stockMinimo: 'El stock mínimo no puede estar en ceros ni vacío (debe ser mayor a 0 unidades).',
+      });
+      desplazarYEnfocar(existenciasContainerRef.current, stockMinimoInputRef.current);
+      return;
+    }
+
+    const maxTrim = stockMaximo.trim();
+    const maxNum = Number(maxTrim);
+    if (!maxTrim || !Number.isFinite(maxNum) || maxNum <= 0) {
+      setErroresFormulario({
+        stockMaximo: 'El stock máximo no puede estar en ceros ni vacío (debe ser mayor a 0 unidades).',
+      });
+      desplazarYEnfocar(existenciasContainerRef.current, stockMaximoInputRef.current);
+      return;
+    }
+    if (maxNum < minNum) {
+      setErroresFormulario({
+        stockMaximo: `El stock máximo (${maxNum}) no puede ser menor al stock mínimo (${minNum}).`,
+      });
+      desplazarYEnfocar(existenciasContainerRef.current, stockMaximoInputRef.current);
+      return;
+    }
+
+    setErroresFormulario({});
 
     const minVal = Math.floor(minNum);
     const maxVal = Math.max(minVal, Math.floor(maxNum));
@@ -554,8 +716,7 @@ export function InventarioView({
       {
         codigoBarras: codigoBarras.trim(),
         nombre: nombre.trim(),
-        categoria: finalCat,
-        modelo: especificacion.trim() || undefined,
+        categoria: catFinal,
         precioCosto: costoNum,
         precioVenta: ventaNum,
         stockActual: Math.floor(stockNum),
@@ -566,11 +727,20 @@ export function InventarioView({
       editingId
     );
 
-    setEstadoMsg(res.message);
-    setEsError(!res.ok);
-    if (res.ok) {
-      limpiarFormulario(false);
+    if (!res.ok) {
+      setErroresFormulario({ codigoBarras: res.message });
+      desplazarYEnfocar(codigoContainerRef.current, codigoInputRef.current);
+      return;
     }
+
+    onSyncBarcodeToMobile?.({
+      barcode: codigoBarras.trim(),
+      nombre: nombre.trim(),
+      found: true,
+      hasPhoto: Boolean(rutaFoto),
+      source: 'Inventario PC',
+    });
+    limpiarFormulario(false);
   };
 
   const productosFiltradosYOrdenados = useMemo(() => {
@@ -628,19 +798,20 @@ export function InventarioView({
           )}
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4 text-xs">
           {/* Grupo 1: Información del producto */}
           <div className="space-y-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
             <div className="font-bold text-slate-800 text-xs uppercase tracking-wider mb-2">
               1. Información del Producto
             </div>
 
-            <div>
+            <div ref={codigoContainerRef}>
               <label className="block font-medium text-slate-700 mb-1">
                 Código de barras <span className="text-red-500">*</span>
               </label>
               <div className="flex gap-1.5">
                 <input
+                  ref={codigoInputRef}
                   type="text"
                   value={codigoBarras}
                   onChange={(e) => {
@@ -650,15 +821,22 @@ export function InventarioView({
                       setHighlightedProductId(null);
                       setHighlightMode(null);
                     }
+                    limpiarErrorCampo('codigoBarras');
                   }}
+                  onInput={() => limpiarErrorCampo('codigoBarras')}
                   onKeyDown={(e) => {
+                    limpiarErrorCampo('codigoBarras');
                     if (e.key === 'Enter' || e.key === 'Tab') {
                       e.preventDefault();
                       verificarCodigoLocal();
                     }
                   }}
                   placeholder="Escanea o escribe el código..."
-                  className="flex-1 px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
+                  className={`flex-1 px-3 py-2 text-xs font-mono rounded-md focus:outline-none focus:ring-2 ${
+                    erroresFormulario.codigoBarras
+                      ? 'border border-red-400 bg-red-50/50 focus:ring-red-400'
+                      : 'border border-slate-300 bg-white focus:ring-[#0F6CBD]'
+                  }`}
                 />
                 <button
                   type="button"
@@ -669,9 +847,18 @@ export function InventarioView({
                   <Sparkles className="w-3.5 h-3.5 text-[#0F6CBD]" />
                 </button>
               </div>
+              {erroresFormulario.codigoBarras && (
+                <div
+                  role="alert"
+                  className="animate-slide-down-msg mt-1.5 p-2 rounded-md bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-start gap-1.5 shadow-xs"
+                >
+                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                  <span className="leading-snug">{erroresFormulario.codigoBarras}</span>
+                </div>
+              )}
             </div>
 
-            <div>
+            <div ref={nombreContainerRef}>
               <label className="block font-medium text-slate-700 mb-1">
                 Nombre del producto <span className="text-red-500">*</span>
               </label>
@@ -679,18 +866,41 @@ export function InventarioView({
                 ref={nombreInputRef}
                 type="text"
                 value={nombre}
-                onChange={(e) => setNombre(e.target.value)}
+                onChange={(e) => {
+                  setNombre(e.target.value);
+                  limpiarErrorCampo('nombre');
+                }}
+                onInput={() => limpiarErrorCampo('nombre')}
+                onKeyDown={() => limpiarErrorCampo('nombre')}
                 placeholder="Ej. Refresco Cola 600ml"
-                className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
+                className={`w-full px-3 py-2 text-xs rounded-md focus:outline-none focus:ring-2 ${
+                  erroresFormulario.nombre
+                    ? 'border border-red-400 bg-red-50/50 focus:ring-red-400'
+                    : 'border border-slate-300 bg-white focus:ring-[#0F6CBD]'
+                }`}
               />
+              {erroresFormulario.nombre && (
+                <div
+                  role="alert"
+                  className="animate-slide-down-msg mt-1.5 p-2 rounded-md bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-start gap-1.5 shadow-xs"
+                >
+                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                  <span className="leading-snug">{erroresFormulario.nombre}</span>
+                </div>
+              )}
             </div>
 
-            <div>
+            <div ref={categoriaContainerRef}>
               <div className="flex items-center justify-between mb-1">
-                <label className="block font-medium text-slate-700">Categoría</label>
+                <label className="block font-medium text-slate-700">
+                  Categoría <span className="text-red-500">*</span>
+                </label>
                 <button
                   type="button"
-                  onClick={() => setUsarCategoriaPersonalizada((prev) => !prev)}
+                  onClick={() => {
+                    setUsarCategoriaPersonalizada((prev) => !prev);
+                    limpiarErrorCampo('categoria');
+                  }}
                   className="text-[11px] font-semibold text-[#0F6CBD] hover:underline"
                 >
                   {usarCategoriaPersonalizada ? 'Elegir de lista' : 'Otra categoría'}
@@ -698,18 +908,39 @@ export function InventarioView({
               </div>
               {usarCategoriaPersonalizada ? (
                 <input
+                  ref={categoriaInputRef}
                   type="text"
                   value={categoriaPersonalizada}
-                  onChange={(e) => setCategoriaPersonalizada(e.target.value)}
-                  placeholder="Nombre de la categoría..."
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
+                  onChange={(e) => {
+                    setCategoriaPersonalizada(e.target.value);
+                    limpiarErrorCampo('categoria');
+                  }}
+                  onInput={() => limpiarErrorCampo('categoria')}
+                  onKeyDown={() => limpiarErrorCampo('categoria')}
+                  placeholder="Escribe el nombre de la categoría..."
+                  className={`w-full px-3 py-2 text-xs rounded-md focus:outline-none focus:ring-2 ${
+                    erroresFormulario.categoria
+                      ? 'border border-red-400 bg-red-50/50 focus:ring-red-400'
+                      : 'border border-slate-300 bg-white focus:ring-[#0F6CBD]'
+                  }`}
                 />
               ) : (
                 <select
+                  ref={categoriaSelectRef}
                   value={categoria}
-                  onChange={(e) => setCategoria(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
+                  onChange={(e) => {
+                    setCategoria(e.target.value);
+                    limpiarErrorCampo('categoria');
+                  }}
+                  className={`w-full px-3 py-2 text-xs rounded-md focus:outline-none focus:ring-2 ${
+                    erroresFormulario.categoria
+                      ? 'border border-red-400 bg-red-50/50 focus:ring-red-400 text-slate-900'
+                      : 'border border-slate-300 bg-white focus:ring-[#0F6CBD] text-slate-700'
+                  }`}
                 >
+                  <option value="" disabled className="text-slate-400">
+                    -- Selecciona una categoría obligatoria --
+                  </option>
                   {GRUPOS_CATEGORIAS.map((grp) => (
                     <optgroup key={grp.grupo} label={grp.grupo}>
                       {grp.items.map((item) => (
@@ -721,94 +952,197 @@ export function InventarioView({
                   ))}
                 </select>
               )}
-            </div>
-
-            <div>
-              <label className="block font-medium text-slate-700 mb-1">
-                {especInfo.label}
-              </label>
-              <input
-                type="text"
-                value={especificacion}
-                onChange={(e) => setEspecificacion(e.target.value)}
-                placeholder={especInfo.placeholder}
-                className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
-              />
-              <span className="text-[10px] text-slate-500 block mt-0.5">
-                Medida, tamaño, metros o contenido según la categoría.
-              </span>
+              {erroresFormulario.categoria && (
+                <div
+                  role="alert"
+                  className="animate-slide-down-msg mt-1.5 p-2 rounded-md bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-start gap-1.5 shadow-xs"
+                >
+                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                  <span className="leading-snug">{erroresFormulario.categoria}</span>
+                </div>
+              )}
             </div>
           </div>
 
           {/* Grupo 2: Precios */}
-          <div className="space-y-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+          <div ref={preciosContainerRef} className="space-y-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
             <div className="font-bold text-slate-800 text-xs uppercase tracking-wider mb-2">
               2. Precios (MXN)
             </div>
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Costo de compra</label>
+                <label className="block font-medium text-slate-700 mb-1">
+                  Costo de compra <span className="text-red-500">*</span>
+                </label>
                 <input
+                  ref={precioCostoInputRef}
                   type="number"
                   step="0.01"
                   min="0"
+                  placeholder="0.00"
                   value={precioCosto}
-                  onChange={(e) => setPrecioCosto(e.target.value)}
-                  className="w-full px-3 py-2 text-xs tabular-nums bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
+                  onChange={(e) => {
+                    setPrecioCosto(e.target.value);
+                    limpiarErrorCampo('precioCosto');
+                  }}
+                  onInput={() => limpiarErrorCampo('precioCosto')}
+                  onKeyDown={() => limpiarErrorCampo('precioCosto')}
+                  className={`w-full px-3 py-2 text-xs tabular-nums rounded-md focus:outline-none focus:ring-2 ${
+                    erroresFormulario.precioCosto
+                      ? 'border border-red-400 bg-red-50/50 focus:ring-red-400'
+                      : 'border border-slate-300 bg-white focus:ring-[#0F6CBD]'
+                  }`}
                 />
+                {erroresFormulario.precioCosto && (
+                  <div
+                    role="alert"
+                    className="animate-slide-down-msg mt-1.5 p-2 rounded-md bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-start gap-1.5 shadow-xs"
+                  >
+                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                    <span className="leading-snug">{erroresFormulario.precioCosto}</span>
+                  </div>
+                )}
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Precio de venta</label>
+                <label className="block font-medium text-slate-700 mb-1">
+                  Precio de venta <span className="text-red-500">*</span>
+                </label>
                 <input
+                  ref={precioVentaInputRef}
                   type="number"
                   step="0.01"
                   min="0"
+                  placeholder="0.00"
                   value={precioVenta}
-                  onChange={(e) => setPrecioVenta(e.target.value)}
-                  className="w-full px-3 py-2 text-xs tabular-nums bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
+                  onChange={(e) => {
+                    setPrecioVenta(e.target.value);
+                    limpiarErrorCampo('precioVenta');
+                  }}
+                  onInput={() => limpiarErrorCampo('precioVenta')}
+                  onKeyDown={() => limpiarErrorCampo('precioVenta')}
+                  className={`w-full px-3 py-2 text-xs tabular-nums rounded-md focus:outline-none focus:ring-2 ${
+                    erroresFormulario.precioVenta
+                      ? 'border border-red-400 bg-red-50/50 focus:ring-red-400'
+                      : 'border border-slate-300 bg-white focus:ring-[#0F6CBD]'
+                  }`}
                 />
+                {erroresFormulario.precioVenta && (
+                  <div
+                    role="alert"
+                    className="animate-slide-down-msg mt-1.5 p-2 rounded-md bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-start gap-1.5 shadow-xs"
+                  >
+                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                    <span className="leading-snug">{erroresFormulario.precioVenta}</span>
+                  </div>
+                )}
               </div>
             </div>
           </div>
 
           {/* Grupo 3: Existencias */}
-          <div className="space-y-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+          <div ref={existenciasContainerRef} className="space-y-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
             <div className="font-bold text-slate-800 text-xs uppercase tracking-wider mb-2">
               3. Control de Existencias
             </div>
             <div className="grid grid-cols-3 gap-2">
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Stock Inicial</label>
+                <label className="block font-medium text-slate-700 mb-1">
+                  Stock Inicial <span className="text-red-500">*</span>
+                </label>
                 <input
+                  ref={stockActualInputRef}
                   type="number"
                   min="0"
+                  placeholder="0"
                   value={stockActual}
-                  onChange={(e) => setStockActual(e.target.value)}
-                  className="w-full px-2.5 py-2 text-xs tabular-nums bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
+                  onChange={(e) => {
+                    setStockActual(e.target.value);
+                    limpiarErrorCampo('stockActual');
+                  }}
+                  onInput={() => limpiarErrorCampo('stockActual')}
+                  onKeyDown={() => limpiarErrorCampo('stockActual')}
+                  className={`w-full px-2.5 py-2 text-xs tabular-nums rounded-md focus:outline-none focus:ring-2 ${
+                    erroresFormulario.stockActual
+                      ? 'border border-red-400 bg-red-50/50 focus:ring-red-400'
+                      : 'border border-slate-300 bg-white focus:ring-[#0F6CBD]'
+                  }`}
                 />
                 <span className="text-[10px] text-slate-500 block mt-0.5">Disp. actual</span>
+                {erroresFormulario.stockActual && (
+                  <div
+                    role="alert"
+                    className="animate-slide-down-msg mt-1.5 p-2 rounded-md bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-start gap-1.5 shadow-xs"
+                  >
+                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                    <span className="leading-snug">{erroresFormulario.stockActual}</span>
+                  </div>
+                )}
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Stock Mín.</label>
+                <label className="block font-medium text-slate-700 mb-1">
+                  Stock Mín. <span className="text-red-500">*</span>
+                </label>
                 <input
+                  ref={stockMinimoInputRef}
                   type="number"
                   min="0"
+                  placeholder="0"
                   value={stockMinimo}
-                  onChange={(e) => setStockMinimo(e.target.value)}
-                  className="w-full px-2.5 py-2 text-xs tabular-nums bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
+                  onChange={(e) => {
+                    setStockMinimo(e.target.value);
+                    limpiarErrorCampo('stockMinimo');
+                  }}
+                  onInput={() => limpiarErrorCampo('stockMinimo')}
+                  onKeyDown={() => limpiarErrorCampo('stockMinimo')}
+                  className={`w-full px-2.5 py-2 text-xs tabular-nums rounded-md focus:outline-none focus:ring-2 ${
+                    erroresFormulario.stockMinimo
+                      ? 'border border-red-400 bg-red-50/50 focus:ring-red-400'
+                      : 'border border-slate-300 bg-white focus:ring-[#0F6CBD]'
+                  }`}
                 />
                 <span className="text-[10px] text-slate-500 block mt-0.5">Alerta roja</span>
+                {erroresFormulario.stockMinimo && (
+                  <div
+                    role="alert"
+                    className="animate-slide-down-msg mt-1.5 p-2 rounded-md bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-start gap-1.5 shadow-xs"
+                  >
+                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                    <span className="leading-snug">{erroresFormulario.stockMinimo}</span>
+                  </div>
+                )}
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Stock Máx.</label>
+                <label className="block font-medium text-slate-700 mb-1">
+                  Stock Máx. <span className="text-red-500">*</span>
+                </label>
                 <input
+                  ref={stockMaximoInputRef}
                   type="number"
                   min="0"
+                  placeholder="0"
                   value={stockMaximo}
-                  onChange={(e) => setStockMaximo(e.target.value)}
-                  className="w-full px-2.5 py-2 text-xs tabular-nums bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
+                  onChange={(e) => {
+                    setStockMaximo(e.target.value);
+                    limpiarErrorCampo('stockMaximo');
+                  }}
+                  onInput={() => limpiarErrorCampo('stockMaximo')}
+                  onKeyDown={() => limpiarErrorCampo('stockMaximo')}
+                  className={`w-full px-2.5 py-2 text-xs tabular-nums rounded-md focus:outline-none focus:ring-2 ${
+                    erroresFormulario.stockMaximo
+                      ? 'border border-red-400 bg-red-50/50 focus:ring-red-400'
+                      : 'border border-slate-300 bg-white focus:ring-[#0F6CBD]'
+                  }`}
                 />
                 <span className="text-[10px] text-slate-500 block mt-0.5">Tope reabast.</span>
+                {erroresFormulario.stockMaximo && (
+                  <div
+                    role="alert"
+                    className="animate-slide-down-msg mt-1.5 p-2 rounded-md bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-start gap-1.5 shadow-xs"
+                  >
+                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                    <span className="leading-snug">{erroresFormulario.stockMaximo}</span>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -816,7 +1150,7 @@ export function InventarioView({
           {/* Grupo 4: Fotografía */}
           <div className="space-y-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
             <div className="font-bold text-slate-800 text-xs uppercase tracking-wider mb-2">
-              4. Fotografía del Producto
+              4. Fotografía del Producto (Opcional)
             </div>
             <div className="flex items-center gap-3">
               {rutaFoto ? (
@@ -854,7 +1188,7 @@ export function InventarioView({
                       type="button"
                       onClick={() => {
                         setRutaFoto(null);
-                        setEstadoMsg('Foto quitada. Puedes tomar una nueva desde tu celular o cargarla desde la PC.');
+                        setEstadoMsg(null);
                         setEsError(false);
                         onSyncBarcodeToMobile?.({
                           barcode: codigoBarras.trim(),
@@ -873,24 +1207,12 @@ export function InventarioView({
                   )}
                 </div>
                 <span className="block text-[10px] text-slate-500">
-                  Escanea el QR de abajo con tu teléfono o usa &quot;Sacar foto con celular&quot; para actualizar la imagen automáticamente.
+                  Opcional: la foto puede quedar vacía. Escanea el QR con tu teléfono o carga desde PC si deseas agregarla.
                 </span>
               </div>
             </div>
-            <InlineMobileQrCard url={mobileScannerUrl} compact />
+            <InlineMobileQrCard url={mobileScannerUrl} compact photoOnly />
           </div>
-
-          {estadoMsg && (
-            <div
-              className={`text-xs px-3 py-2.5 rounded-md border ${
-                esError
-                  ? 'bg-red-50 border-red-200 text-red-800'
-                  : 'bg-blue-50 border-blue-200 text-[#0F6CBD]'
-              }`}
-            >
-              <span>{estadoMsg}</span>
-            </div>
-          )}
 
           <div className="flex gap-2 pt-2">
             <button
@@ -1075,7 +1397,7 @@ export function InventarioView({
                             type="button"
                             onClick={() => openMobilePhotoModal(prod)}
                             className="p-1.5 text-slate-600 hover:text-[#0F6CBD] hover:bg-blue-50 rounded"
-                            title="Sacar foto con el celular para actualizar este producto"
+                            title="Cargar imagen desde PC o tomar foto con celular"
                           >
                             <Camera className="w-4 h-4" />
                           </button>
@@ -1196,54 +1518,49 @@ export function InventarioView({
           aria-modal="true"
           className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
         >
-          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-lg shadow-xl p-5 space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1">
-                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <Smartphone className="w-4 h-4 text-[#0F6CBD]" />
-                  <span>Sacar foto con celular</span>
-                </h3>
-                <p className="text-xs text-slate-600">
-                  Producto: <span className="font-bold text-slate-900">{mobilePhotoModal.nombre}</span>
-                  {mobilePhotoModal.codigoBarras ? (
-                    <>
-                      {' '}
-                      · Código:{' '}
-                      <span className="font-mono font-semibold text-slate-800">
-                        {mobilePhotoModal.codigoBarras}
-                      </span>
-                    </>
-                  ) : (
-                    ' (sin código ingresado aún: la foto se cargará en el formulario)'
-                  )}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMobilePhotoModal(null)}
-                className="text-xs font-semibold text-slate-500 hover:text-slate-800"
-              >
-                Cerrar
-              </button>
+          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-xl shadow-xl p-5 space-y-4">
+            <div className="space-y-1">
+              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <Camera className="w-4 h-4 text-[#0F6CBD]" />
+                <span>Fotografía del producto (PC o celular)</span>
+              </h3>
+              <p className="text-xs text-slate-600">
+                Producto: <span className="font-bold text-slate-900">{mobilePhotoModal.nombre}</span>
+                {mobilePhotoModal.codigoBarras ? (
+                  <>
+                    {' '}
+                    · Código:{' '}
+                    <span className="font-mono font-semibold text-slate-800">
+                      {mobilePhotoModal.codigoBarras}
+                    </span>
+                  </>
+                ) : (
+                  ' (sin código ingresado aún: la foto se cargará en el formulario)'
+                )}
+              </p>
             </div>
 
             {mobilePhotoModal.receivedPhoto ? (
               <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center gap-2 font-semibold">
                 <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
                 <span>
-                  {mobilePhotoModal.productId !== undefined
-                    ? '¡Foto recibida desde el celular y actualizada directamente en el producto!'
-                    : '¡Foto recibida desde el celular y agregada al formulario! Guarda el producto para conservarla.'}
+                  {mobilePhotoModal.receivedSource === 'pc'
+                    ? mobilePhotoModal.productId !== undefined
+                      ? '¡Imagen cargada desde la PC y actualizada directamente en el producto!'
+                      : '¡Imagen cargada desde la PC y agregada al formulario! Guarda el producto para conservarla.'
+                    : mobilePhotoModal.productId !== undefined
+                      ? '¡Foto recibida desde el celular y actualizada directamente en el producto!'
+                      : '¡Foto recibida desde el celular y agregada al formulario! Guarda el producto para conservarla.'}
                 </span>
               </div>
             ) : (
               <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-xs text-[#0F6CBD] font-medium">
-                Solicitud enviada al celular conectado. En tu teléfono presiona &quot;Tomar Foto Ahora&quot; o &quot;Cámara&quot; para actualizar la imagen aquí.
+                El aviso se envió automáticamente a tu celular: si la app ya está abierta se refrescará sola en modo Cámara y Galería; si aún no está abierta, escanea el QR para abrirla o carga una imagen desde tu PC.
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
-              <div className="border border-slate-200 rounded-lg p-3 bg-slate-50 flex flex-col items-center gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch">
+              <div className="border border-slate-200 rounded-lg p-3.5 bg-slate-50 flex flex-col items-center justify-between gap-3">
                 <span className="text-[11px] font-semibold text-slate-700">
                   {mobilePhotoModal.receivedPhoto ? 'Foto actualizada' : 'Vista previa actual'}
                 </span>
@@ -1262,12 +1579,41 @@ export function InventarioView({
                     <ImagePlus className="w-8 h-8 text-slate-300" />
                   </div>
                 )}
+                <div className="w-full space-y-1.5">
+                  <label className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-white bg-[#0F6CBD] hover:bg-[#0c5aa1] rounded-md cursor-pointer transition-colors">
+                    <Upload className="w-3.5 h-3.5" />
+                    {mobilePhotoModal.receivedPhoto || mobilePhotoModal.currentPhoto
+                      ? 'Cambiar imagen desde PC'
+                      : 'Cargar imagen desde PC'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleModalPcPhotoUpload}
+                      className="hidden"
+                    />
+                  </label>
+                  {(mobilePhotoModal.receivedPhoto || mobilePhotoModal.currentPhoto) && (
+                    <button
+                      type="button"
+                      onClick={handleModalRemovePhoto}
+                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-700 bg-white hover:bg-red-50 border border-red-200 rounded-md transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Quitar foto
+                    </button>
+                  )}
+                </div>
               </div>
 
-              <div className="border border-slate-200 rounded-lg p-3 bg-slate-50 flex flex-col items-center gap-2 text-center">
-                <span className="text-[11px] font-semibold text-slate-700">
-                  Si tu celular aún no está abierto, escanea este QR
-                </span>
+              <div className="border border-slate-200 rounded-lg p-3.5 bg-slate-50 flex flex-col items-center justify-between gap-2 text-center">
+                <div className="space-y-0.5">
+                  <span className="text-[11px] font-bold text-slate-800 block">
+                    Usar celular como cámara (QR)
+                  </span>
+                  <span className="text-[10px] text-slate-500 block">
+                    Escanea este QR para abrir solo Cámara y Galería en tu teléfono
+                  </span>
+                </div>
                 <div
                   ref={mobileQrHostRef}
                   className="bg-white p-2 rounded-md border border-slate-200 min-h-[168px] flex items-center justify-center"
@@ -1276,14 +1622,14 @@ export function InventarioView({
                   <input
                     type="text"
                     readOnly
-                    value={mobileScannerUrl}
+                    value={mobilePhotoUrl}
                     className="flex-1 px-2 py-1 text-[10px] font-mono bg-white border border-slate-300 rounded text-slate-700"
                   />
                   <button
                     type="button"
                     onClick={async () => {
                       try {
-                        await navigator.clipboard.writeText(mobileScannerUrl);
+                        await navigator.clipboard.writeText(mobilePhotoUrl);
                         setCopiedMobileUrl(true);
                       } catch {
                         setCopiedMobileUrl(false);
@@ -1298,24 +1644,13 @@ export function InventarioView({
               </div>
             </div>
 
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => openMobilePhotoModal(
-                  mobilePhotoModal.productId !== undefined
-                    ? productos.find((p) => p.id === mobilePhotoModal.productId)
-                    : undefined
-                )}
-                className="px-3.5 py-2 text-xs font-semibold text-[#0F6CBD] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md"
-              >
-                Reenviar aviso al celular
-              </button>
+            <div className="flex justify-end">
               <button
                 type="button"
                 onClick={() => setMobilePhotoModal(null)}
                 className="px-4 py-2 text-xs font-bold text-white bg-[#0F6CBD] hover:bg-[#0c5aa1] rounded-md"
               >
-                {mobilePhotoModal.receivedPhoto ? 'Listo' : 'Cerrar'}
+                Cerrar
               </button>
             </div>
           </div>

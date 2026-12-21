@@ -72,6 +72,12 @@ export function InventarioHubView({
   onPhotoContextChangeRef.current = onPhotoContextChange;
 
   useEffect(() => {
+    if (externalScanEvent?.code || editProductEvent || locatedProductEvent) {
+      setSubTab('catalogo');
+    }
+  }, [externalScanEvent, editProductEvent, locatedProductEvent]);
+
+  useEffect(() => {
     if (subTab !== 'catalogo') {
       onPhotoContextChangeRef.current?.({
         canAcceptPhoto: false,

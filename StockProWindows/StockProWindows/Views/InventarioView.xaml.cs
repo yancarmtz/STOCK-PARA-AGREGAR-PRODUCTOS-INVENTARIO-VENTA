@@ -14,6 +14,50 @@ public partial class InventarioView : UserControl
     {
         InitializeComponent();
         DataContextChanged += InventarioView_DataContextChanged;
+
+        CodigoBox.PreviewKeyDown += (s, e) => LimpiarErrorSiEscribe(nameof(InventarioViewModel.CodigoBarras));
+        NombreBox.PreviewKeyDown += (s, e) => LimpiarErrorSiEscribe(nameof(InventarioViewModel.Nombre));
+        CategoriaCombo.AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent, new TextChangedEventHandler((s, e) => LimpiarErrorSiEscribe(nameof(InventarioViewModel.Categoria))));
+        CategoriaCombo.SelectionChanged += (s, e) => LimpiarErrorSiEscribe(nameof(InventarioViewModel.Categoria));
+        PrecioCostoBox.PreviewKeyDown += (s, e) => LimpiarErrorSiEscribe(nameof(InventarioViewModel.PrecioCosto));
+        PrecioVentaBox.PreviewKeyDown += (s, e) => LimpiarErrorSiEscribe(nameof(InventarioViewModel.PrecioVenta));
+        StockActualBox.PreviewKeyDown += (s, e) => LimpiarErrorSiEscribe(nameof(InventarioViewModel.StockActual));
+        StockMinimoBox.PreviewKeyDown += (s, e) => LimpiarErrorSiEscribe(nameof(InventarioViewModel.StockMinimo));
+        StockMaximoBox.PreviewKeyDown += (s, e) => LimpiarErrorSiEscribe(nameof(InventarioViewModel.StockMaximo));
+    }
+
+    private void LimpiarErrorSiEscribe(string campo)
+    {
+        if (DataContext is not InventarioViewModel vm)
+            return;
+
+        switch (campo)
+        {
+            case nameof(InventarioViewModel.CodigoBarras):
+                vm.ErrorCodigoBarras = string.Empty;
+                break;
+            case nameof(InventarioViewModel.Nombre):
+                vm.ErrorNombre = string.Empty;
+                break;
+            case nameof(InventarioViewModel.Categoria):
+                vm.ErrorCategoria = string.Empty;
+                break;
+            case nameof(InventarioViewModel.PrecioCosto):
+                vm.ErrorPrecioCosto = string.Empty;
+                break;
+            case nameof(InventarioViewModel.PrecioVenta):
+                vm.ErrorPrecioVenta = string.Empty;
+                break;
+            case nameof(InventarioViewModel.StockActual):
+                vm.ErrorStockActual = string.Empty;
+                break;
+            case nameof(InventarioViewModel.StockMinimo):
+                vm.ErrorStockMinimo = string.Empty;
+                break;
+            case nameof(InventarioViewModel.StockMaximo):
+                vm.ErrorStockMaximo = string.Empty;
+                break;
+        }
     }
 
     private void InventarioView_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -22,6 +66,7 @@ public partial class InventarioView : UserControl
         {
             _vmSuscrito.ProductoResaltadoSolicitado -= OnProductoResaltadoSolicitado;
             _vmSuscrito.EdicionSolicitada -= OnEdicionSolicitada;
+            _vmSuscrito.CampoErrorSolicitado -= OnCampoErrorSolicitado;
         }
 
         if (e.NewValue is InventarioViewModel vm)
@@ -29,6 +74,7 @@ public partial class InventarioView : UserControl
             _vmSuscrito = vm;
             vm.ProductoResaltadoSolicitado += OnProductoResaltadoSolicitado;
             vm.EdicionSolicitada += OnEdicionSolicitada;
+            vm.CampoErrorSolicitado += OnCampoErrorSolicitado;
 
             if (vm.ProductoResaltadoId != 0)
             {
@@ -41,6 +87,30 @@ public partial class InventarioView : UserControl
         {
             _vmSuscrito = null;
         }
+    }
+
+    private void OnCampoErrorSolicitado(string campo)
+    {
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
+        {
+            FrameworkElement? target = campo switch
+            {
+                nameof(InventarioViewModel.CodigoBarras) => CodigoBox,
+                nameof(InventarioViewModel.Nombre) => NombreBox,
+                nameof(InventarioViewModel.Categoria) => CategoriaCombo,
+                nameof(InventarioViewModel.PrecioCosto) => PrecioCostoBox,
+                nameof(InventarioViewModel.PrecioVenta) => PrecioVentaBox,
+                nameof(InventarioViewModel.StockActual) => StockActualBox,
+                nameof(InventarioViewModel.StockMinimo) => StockMinimoBox,
+                nameof(InventarioViewModel.StockMaximo) => StockMaximoBox,
+                _ => null
+            };
+            if (target is not null)
+            {
+                target.BringIntoView();
+                target.Focus();
+            }
+        });
     }
 
     private void OnEdicionSolicitada()

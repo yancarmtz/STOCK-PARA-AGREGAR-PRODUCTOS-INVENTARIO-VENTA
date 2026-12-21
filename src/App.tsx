@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Building2,
   CheckCircle2,
   Clock,
@@ -68,6 +69,7 @@ import {
   importInventoryFromExcel,
 } from './utils/excelExport';
 import { playScannerBeep } from './utils/barcode';
+import { evaluateStockAlert, evaluateMinQuantityAlert, StockAlertPayload } from './utils/stockAlerts';
 
 type SectionKey =
   | 'inicio'
@@ -159,6 +161,7 @@ function DesktopApp() {
     currentQty: number;
     sourceLabel: string;
   } | null>(null);
+  const [stockAlertModal, setStockAlertModal] = useState<StockAlertPayload | null>(null);
   const confirmedRepeatProductIdsRef = useRef<Set<number>>(new Set());
   const carritoRef = useRef<CartItem[]>(carrito);
   carritoRef.current = carrito;
@@ -428,6 +431,21 @@ function DesktopApp() {
   const showBanner = useCallback((text: string, isError = false) => {
     setGlobalBanner({ text, isError });
   }, []);
+
+  const notifyStockAlert = useCallback(
+    (alert: StockAlertPayload) => {
+      setStockAlertModal(alert);
+      showBanner(alert.message, alert.severity === 'danger');
+      if (scannerConfig.wifiServerEnabled) {
+        fetch('/api/scanner/stock-alert', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(alert),
+        }).catch(() => {});
+      }
+    },
+    [showBanner, scannerConfig.wifiServerEnabled]
+  );
 
   const handleSaveProveedor = (data: Omit<Proveedor, 'id'>, editingId?: number) => {
     if (editingId !== undefined) {
@@ -772,59 +790,104 @@ function DesktopApp() {
 
   const handleAddToCart = useCallback(
     (prod: Producto, cantidad = 1) => {
+      const existing = carritoRef.current.find((c) => c.producto.id === prod.id);
+      const enCarritoAntes = existing?.cantidad ?? 0;
+
       if (prod.stockActual <= 0) {
-        showBanner(`'${prod.nombre}' sin existencias disponibles (Stock: 0).`, true);
+        const alert = evaluateStockAlert({
+          producto: prod,
+          enCarritoAntes,
+          cantidadSolicitada: cantidad,
+          agregado: false,
+        });
+        if (alert) notifyStockAlert(alert);
         return;
       }
 
+      if (enCarritoAntes + cantidad > prod.stockActual) {
+        const alert = evaluateStockAlert({
+          producto: prod,
+          enCarritoAntes,
+          cantidadSolicitada: cantidad,
+          agregado: false,
+        });
+        if (alert) notifyStockAlert(alert);
+        return;
+      }
+
+      const targetQty = enCarritoAntes + cantidad;
       setCarrito((prev) => {
-        const existing = prev.find((c) => c.producto.id === prod.id);
-        if (existing) {
-          const targetQty = existing.cantidad + cantidad;
-          if (targetQty > prod.stockActual) {
-            showBanner(
-              `Stock insuficiente para '${prod.nombre}'. Disponible: ${prod.stockActual}.`,
-              true
-            );
-            return prev;
-          }
-          showBanner(`Agregado al carrito: ${cantidad} × ${prod.nombre}.`);
+        const current = prev.find((c) => c.producto.id === prod.id);
+        if (current) {
           return prev.map((c) =>
             c.producto.id === prod.id ? { ...c, producto: prod, cantidad: targetQty } : c
           );
         }
-
-        const safeQty = Math.min(cantidad, prod.stockActual);
-        showBanner(`Agregado al carrito: ${safeQty} × ${prod.nombre}.`);
-        return [...prev, { producto: prod, cantidad: safeQty }];
+        return [...prev, { producto: prod, cantidad: targetQty }];
       });
+
+      showBanner(`Agregado al carrito: ${cantidad} × ${prod.nombre}.`);
+
+      const alert = evaluateStockAlert({
+        producto: prod,
+        enCarritoAntes,
+        cantidadSolicitada: cantidad,
+        agregado: true,
+      });
+      if (alert) {
+        notifyStockAlert(alert);
+      }
     },
-    [showBanner]
+    [showBanner, notifyStockAlert]
   );
 
   const handleUpdateCartQuantity = (productId: number, delta: number): string | null => {
     const prodActual = productos.find((p) => p.id === productId);
-    let errorMsg: string | null = null;
+    const currentItem = carritoRef.current.find((c) => c.producto.id === productId);
+    if (!currentItem) return null;
+
+    const productoEvaluado = prodActual ?? currentItem.producto;
+    const maxStock = Math.max(0, productoEvaluado.stockActual);
+    const nextQty = currentItem.cantidad + delta;
+
+    if (delta < 0 && nextQty < 1) {
+      const alert = evaluateMinQuantityAlert({
+        producto: productoEvaluado,
+        stockActual: maxStock,
+      });
+      notifyStockAlert(alert);
+      return `La cantidad mínima permitida para '${productoEvaluado.nombre}' es de 1 unidad y la máxima es de ${maxStock} unidad(es) según el stock disponible en inventario. Para eliminar el producto de esta venta, usa el botón Borrar.`;
+    }
+
+    if (delta > 0 && nextQty > maxStock) {
+      const alert = evaluateStockAlert({
+        producto: productoEvaluado,
+        enCarritoAntes: currentItem.cantidad,
+        cantidadSolicitada: delta,
+        agregado: false,
+      });
+      if (alert) notifyStockAlert(alert);
+      return `No puedes vender más de ${maxStock} unidades de '${productoEvaluado.nombre}'. La cantidad mínima es de 1 unidad y la máxima es de ${maxStock} unidades según el stock disponible.`;
+    }
 
     setCarrito((prev) =>
-      prev
-        .map((item) => {
-          if (item.producto.id !== productId) return item;
-          const maxStock = prodActual?.stockActual ?? item.producto.stockActual;
-          const nextQty = item.cantidad + delta;
-          if (nextQty > maxStock) {
-            errorMsg = `No puedes vender más de ${maxStock} unidades de '${item.producto.nombre}'.`;
-            return item;
-          }
-          if (nextQty <= 0) {
-            confirmedRepeatProductIdsRef.current.delete(productId);
-          }
-          return { ...item, producto: prodActual ?? item.producto, cantidad: nextQty };
-        })
-        .filter((item) => item.cantidad > 0)
+      prev.map((item) => {
+        if (item.producto.id !== productId) return item;
+        return { ...item, producto: productoEvaluado, cantidad: nextQty };
+      })
     );
 
-    return errorMsg;
+    if (delta > 0) {
+      const alert = evaluateStockAlert({
+        producto: productoEvaluado,
+        enCarritoAntes: currentItem.cantidad,
+        cantidadSolicitada: delta,
+        agregado: true,
+      });
+      if (alert) notifyStockAlert(alert);
+    }
+
+    return null;
   };
 
   const handleCompletarVenta = useCallback(
@@ -1095,6 +1158,12 @@ function DesktopApp() {
         }
 
         const existingInCart = carritoRef.current.find((c) => c.producto.id === encontrado.id);
+
+        if (encontrado.stockActual <= 0 && (section === 'ventas' || Boolean(existingInCart))) {
+          handleAddToCart(encontrado, 1);
+          return;
+        }
+
         if (existingInCart) {
           if (!confirmedRepeatProductIdsRef.current.has(encontrado.id)) {
             if (existingInCart.cantidad >= encontrado.stockActual && !abrirPantallaAlEscanear) {
@@ -1134,11 +1203,16 @@ function DesktopApp() {
           source: sourceLabel,
         });
         showBanner(
-          `El producto con código "${code}" no existe. Registra el producto para agregarlo a la venta.`,
+          `El producto con código "${code}" no está registrado. Se abrió Productos e Inventario para darlo de alta.`,
           true
         );
         setUnsavedModalScanNotice(null);
-        setCodigoModalDesconocido(code);
+        setCodigoModalDesconocido(null);
+        setSection('inventario');
+        setInventoryScanEvent({
+          code,
+          seq: nextEventSeq(),
+        });
       }
     },
     [
@@ -1194,12 +1268,22 @@ function DesktopApp() {
     if (!scannerConfig.wifiServerEnabled) return;
     const evt = new EventSource('/api/scanner/events');
 
+    const syncPhotoContextToServer = () => {
+      fetch('/api/scanner/photo-context', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(desktopPhotoContextRef.current),
+      }).catch(() => {});
+    };
+
     evt.onopen = () => {
       syncCatalogToServer(productosRef.current);
+      syncPhotoContextToServer();
     };
 
     evt.addEventListener('server-version', () => {
       syncCatalogToServer(productosRef.current);
+      syncPhotoContextToServer();
     });
 
     evt.addEventListener('devices', (e) => {
@@ -2188,6 +2272,98 @@ function DesktopApp() {
             return { ok: true };
           }}
         />
+      )}
+
+      {/* Aviso informativo de stock disponible / límite mínimo */}
+      {stockAlertModal && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={stockAlertModal.title}
+        >
+          <div className="bg-white rounded-xl border border-slate-200 shadow-2xl max-w-md w-full p-5 space-y-4">
+            <div className="flex items-start gap-3">
+              <div
+                className={`p-2.5 rounded-lg shrink-0 ${
+                  stockAlertModal.severity === 'danger'
+                    ? 'bg-red-100 text-red-700'
+                    : 'bg-amber-100 text-amber-700'
+                }`}
+              >
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <div
+                  className={`text-[11px] font-bold uppercase tracking-wider ${
+                    stockAlertModal.severity === 'danger' ? 'text-red-700' : 'text-amber-700'
+                  }`}
+                >
+                  {stockAlertModal.kind === 'out_of_stock'
+                    ? 'Inventario agotado'
+                    : stockAlertModal.kind === 'low_stock'
+                      ? 'Alerta de límite mínimo'
+                      : stockAlertModal.kind === 'min_reached'
+                        ? 'Límite de cantidad mínima'
+                        : 'Límite de unidades disponibles'}
+                </div>
+                <h3 className="text-base font-bold text-slate-900">{stockAlertModal.title}</h3>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
+              <div>
+                <div className="text-sm font-bold text-slate-900">
+                  {stockAlertModal.productName}
+                </div>
+                {stockAlertModal.barcode && (
+                  <div className="text-xs text-slate-600">
+                    Código:{' '}
+                    <span className="font-mono font-bold text-slate-900">
+                      {stockAlertModal.barcode}
+                    </span>
+                  </div>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
+                <div className="bg-white border border-slate-200 rounded-md px-2.5 py-1.5">
+                  <div className="text-[10px] text-slate-500">En inventario</div>
+                  <div className="font-bold text-slate-900">{stockAlertModal.stockActual} uds.</div>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-md px-2.5 py-1.5">
+                  <div className="text-[10px] text-slate-500">En esta venta</div>
+                  <div className="font-bold text-[#0F6CBD]">{stockAlertModal.enCarrito} uds.</div>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-md px-2.5 py-1.5">
+                  <div className="text-[10px] text-slate-500">Restantes en stock</div>
+                  <div
+                    className={`font-bold ${
+                      stockAlertModal.stockRestante <= 0 ? 'text-red-600' : 'text-amber-700'
+                    }`}
+                  >
+                    {stockAlertModal.stockRestante} uds.
+                  </div>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-md px-2.5 py-1.5">
+                  <div className="text-[10px] text-slate-500">Límite mínimo</div>
+                  <div className="font-bold text-slate-800">{stockAlertModal.stockMinimo} uds.</div>
+                </div>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-700 leading-relaxed">{stockAlertModal.message}</p>
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => setStockAlertModal(null)}
+                className="px-5 py-2 rounded-lg bg-[#0F6CBD] text-white text-xs font-bold hover:bg-[#0D5CA3]"
+              >
+                Aceptar
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

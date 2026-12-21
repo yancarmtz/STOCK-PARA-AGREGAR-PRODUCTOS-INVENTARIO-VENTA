@@ -1964,10 +1964,23 @@ public class BarcodeScannerService : IBarcodeScannerService
         try { _serialQuietTimer.Stop(); } catch { }
         try { _serialQuietTimer.Dispose(); } catch { }
         try { DesconectarPuertoCom(); } catch { }
-        try { _plugInWatcher?.Stop(); } catch { }
-        try { _plugInWatcher?.Dispose(); } catch { }
-        try { _unplugWatcher?.Stop(); } catch { }
-        try { _unplugWatcher?.Dispose(); } catch { }
+
+        var plugInWatcher = _plugInWatcher;
+        var unplugWatcher = _unplugWatcher;
+        _plugInWatcher = null;
+        _unplugWatcher = null;
+
+        if (plugInWatcher is not null || unplugWatcher is not null)
+        {
+            _ = Task.Run(() =>
+            {
+                try { plugInWatcher?.Stop(); } catch { }
+                try { plugInWatcher?.Dispose(); } catch { }
+                try { unplugWatcher?.Stop(); } catch { }
+                try { unplugWatcher?.Dispose(); } catch { }
+            });
+        }
+
         try { _disposeCts.Dispose(); } catch { }
     }
 

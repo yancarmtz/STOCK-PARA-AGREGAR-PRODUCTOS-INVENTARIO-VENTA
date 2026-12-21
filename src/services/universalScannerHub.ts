@@ -7,6 +7,10 @@ import {
   ScannerTerminator,
   ScanReading,
 } from '../types/scanner';
+import {
+  isValidBarcodeFormat,
+  validateBarcodeFormat,
+} from '../utils/barcodeMatch';
 
 export type ScanHandler = (reading: ScanReading) => Promise<void> | void;
 
@@ -272,12 +276,13 @@ export class UniversalScannerHub {
       return { accepted: false, reason };
     }
 
-    const code = normalizeBarcodePreserveZeros(rawCode);
-    if (!code) {
-      const reason = 'Se recibió un código de barras vacío o inválido.';
+    const validation = validateBarcodeFormat(rawCode, format);
+    if (!validation.valid) {
+      const reason = `Lectura descartada: '${rawCode}' no es un código de barras válido (${validation.reason}).`;
       this.addLog(deviceName, connectionMethod, reason, 'Advertencia');
       return { accepted: false, reason };
     }
+    const code = validation.normalizedCode;
 
     const debounceMs = this.config.duplicateWaitMs;
     if (!bypassDuplicateWait && debounceMs > 0) {
@@ -336,7 +341,7 @@ export class UniversalScannerHub {
 
     if (isTerminator) {
       this.hidBuffers.set(deviceId, '');
-      if (current.length >= 3 && deltaMs <= 300) {
+      if (current.length >= 6 && deltaMs <= 300 && isValidBarcodeFormat(current)) {
         return this.receiveExternalCode({
           rawCode: current,
           deviceId,
@@ -373,7 +378,7 @@ export class UniversalScannerHub {
   }): { accepted: boolean; reading?: ScanReading; reason?: string } {
     const current = this.hidBuffers.get(params.deviceId) ?? '';
     this.hidBuffers.set(params.deviceId, '');
-    if (current.length < 4) return { accepted: false };
+    if (current.length < 6 || !isValidBarcodeFormat(current)) return { accepted: false };
     return this.receiveExternalCode({
       rawCode: current,
       deviceId: params.deviceId,
@@ -401,7 +406,7 @@ export class UniversalScannerHub {
     for (let i = 0; i < params.chunk.length; i += 1) {
       const ch = params.chunk[i];
       if (ch === '\r' || ch === '\n' || ch === '\t') {
-        if (state.buffer.length > 0) {
+        if (state.buffer.length >= 6 && isValidBarcodeFormat(state.buffer)) {
           const res = this.receiveExternalCode({
             rawCode: state.buffer,
             deviceId: params.deviceId,
@@ -412,8 +417,8 @@ export class UniversalScannerHub {
               : `USB-COM (${params.deviceId})`,
           });
           if (res.accepted && res.reading) emitted.push(res.reading);
-          state.buffer = '';
         }
+        state.buffer = '';
       } else if (ch.charCodeAt(0) >= 32) {
         state.buffer += ch;
       }
@@ -425,7 +430,7 @@ export class UniversalScannerHub {
 
   public flushSerialBuffer(deviceId: string): ScanReading | null {
     const state = this.serialBuffers.get(deviceId);
-    if (!state || state.buffer.length < 3) return null;
+    if (!state || state.buffer.length < 6 || !isValidBarcodeFormat(state.buffer)) return null;
     const raw = state.buffer;
     state.buffer = '';
     const res = this.receiveExternalCode({

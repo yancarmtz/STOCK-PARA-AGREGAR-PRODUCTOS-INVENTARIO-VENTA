@@ -6,18 +6,31 @@ interface InlineMobileQrCardProps {
   url?: string;
   compact?: boolean;
   scanOnly?: boolean;
+  photoOnly?: boolean;
 }
 
-export function InlineMobileQrCard({ url, compact = false, scanOnly = false }: InlineMobileQrCardProps) {
+export function InlineMobileQrCard({
+  url,
+  compact = false,
+  scanOnly = false,
+  photoOnly = false,
+}: InlineMobileQrCardProps) {
   const [resolvedUrl, setResolvedUrl] = useState<string>(url || '');
   const [copied, setCopied] = useState(false);
   const qrHostRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const withMode = (base: string) => {
-      if (!scanOnly || !base) return base;
-      if (/[?&]mode=pos(&|$)/.test(base)) return base;
-      return `${base}${base.includes('?') ? '&' : '?'}mode=pos`;
+      if (!base) return base;
+      if (scanOnly) {
+        if (/[?&]mode=pos(&|$)/.test(base)) return base;
+        return `${base}${base.includes('?') ? '&' : '?'}mode=pos`;
+      }
+      if (photoOnly) {
+        if (/[?&]mode=photo(&|$)/.test(base)) return base;
+        return `${base}${base.includes('?') ? '&' : '?'}mode=photo`;
+      }
+      return base;
     };
     if (url) {
       setResolvedUrl(withMode(url));
@@ -44,7 +57,7 @@ export function InlineMobileQrCard({ url, compact = false, scanOnly = false }: I
     return () => {
       active = false;
     };
-  }, [url, scanOnly]);
+  }, [url, scanOnly, photoOnly]);
 
   const qrSize = compact ? 92 : 108;
 
@@ -77,7 +90,9 @@ export function InlineMobileQrCard({ url, compact = false, scanOnly = false }: I
         <p className="text-[10px] text-slate-600 leading-snug">
           {scanOnly
             ? "Escanea este código con tu teléfono para usarlo como escáner en la venta de productos sin tomar fotos."
-            : "Escanea este código con tu teléfono para abrir el escáner y subir o actualizar la foto directamente sin salir de esta pantalla."}
+            : photoOnly
+              ? "Escanea este código con tu teléfono para abrir solo Cámara y Galería (sin escáner) y enviar la foto directamente."
+              : "Escanea este código con tu teléfono para abrir el escáner y subir o actualizar la foto directamente sin salir de esta pantalla."}
         </p>
         {resolvedUrl && (
           <div className="flex items-center gap-1.5">

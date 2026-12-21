@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Windows.Data;
@@ -8,6 +9,10 @@ namespace StockProWindows.Converters;
 
 public class PathToImageConverter : IValueConverter
 {
+    private const int MaxCacheEntries = 150;
+    private static readonly ConcurrentDictionary<string, (long LastWriteTicks, BitmapImage Bitmap)> Cache =
+        new(StringComparer.OrdinalIgnoreCase);
+
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
         if (value is not string path || string.IsNullOrWhiteSpace(path))
@@ -19,6 +24,10 @@ public class PathToImageConverter : IValueConverter
 
             if (string.IsNullOrWhiteSpace(resolved) || !File.Exists(resolved))
                 return null;
+
+            long ticks = File.GetLastWriteTimeUtc(resolved).Ticks;
+            if (Cache.TryGetValue(resolved, out var cached) && cached.LastWriteTicks == ticks)
+                return cached.Bitmap;
 
             byte[] imageBytes = File.ReadAllBytes(resolved);
             if (imageBytes.Length == 0)
@@ -33,6 +42,11 @@ public class PathToImageConverter : IValueConverter
             bitmap.StreamSource = ms;
             bitmap.EndInit();
             bitmap.Freeze();
+
+            if (Cache.Count >= MaxCacheEntries)
+                Cache.Clear();
+            Cache[resolved] = (ticks, bitmap);
+
             return bitmap;
         }
         catch

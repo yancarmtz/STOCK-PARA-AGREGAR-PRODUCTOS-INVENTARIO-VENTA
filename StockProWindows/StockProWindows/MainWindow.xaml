@@ -9,6 +9,8 @@
                  Height="840"
                  MinWidth="960"
                  MinHeight="620"
+                 ResizeMode="CanResize"
+                 ShowInTaskbar="True"
                  WindowState="Maximized"
                  WindowStartupLocation="CenterScreen"
                  ExtendsContentIntoTitleBar="True"
@@ -44,18 +46,23 @@
         </DataTemplate>
     </Window.Resources>
 
-    <Grid Background="#F4F6F9">
+    <Grid x:Name="RootLayoutGrid" Background="#F4F6F9">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <ui:TitleBar Grid.Row="0"
+        <ui:TitleBar x:Name="MainTitleBar"
+                     Grid.Row="0"
                      Title="StockPro Windows — Inventario y Punto de Venta"
                      Background="#FFFFFF"
+                     Foreground="#0F172A"
+                     ButtonsForeground="#0F172A"
                      ShowMinimize="True"
                      ShowMaximize="True"
                      ShowClose="True"
+                     CanMaximize="True"
+                     CloseWindowByDoubleClickOnIcon="False"
                      Height="40" />
 
         <Grid Grid.Row="1">
@@ -194,8 +201,27 @@
                     </StackPanel>
                 </Border>
 
-                <ContentControl Grid.Row="1"
-                                Content="{Binding VistaActual}" />
+                <!-- Vistas cacheadas en memoria: cambiar de opción solo alterna Visibility (instantáneo, sin retraso ni reconstrucción XAML) -->
+                <Grid Grid.Row="1">
+                    <views:DashboardView DataContext="{Binding DashboardVM}"
+                                         Visibility="{Binding DataContext.EsSeccionInicio, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    <views:PosView DataContext="{Binding PosVM}"
+                                   Visibility="{Binding DataContext.EsSeccionVentas, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    <views:InventarioView DataContext="{Binding InventarioVM}"
+                                          Visibility="{Binding DataContext.EsSeccionInventario, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    <views:ComprasView DataContext="{Binding ComprasVM}"
+                                       Visibility="{Binding DataContext.EsSeccionCompras, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    <views:ReportesView DataContext="{Binding ReportesVM}"
+                                        Visibility="{Binding DataContext.EsSeccionReportes, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    <views:RespaldosView DataContext="{Binding RespaldosVM}"
+                                         Visibility="{Binding DataContext.EsSubTabRespaldos, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    <views:DispositivosView DataContext="{Binding DispositivosVM}"
+                                            Visibility="{Binding DataContext.EsSubTabDispositivos, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    <views:ConfiguracionView DataContext="{Binding ConfiguracionVM}"
+                                             Visibility="{Binding DataContext.EsSubTabConfiguracion, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    <views:AyudaView DataContext="{Binding AyudaVM}"
+                                     Visibility="{Binding DataContext.EsSubTabAyuda, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibilityConverter}}" />
+                </Grid>
             </Grid>
         </Grid>
     </Grid>
