@@ -85,14 +85,58 @@ public partial class VentaRapidaModalViewModel : ObservableObject
     }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EfectivoRequeridoMixto))]
+    [NotifyPropertyChangedFor(nameof(MixtoOtroExcedeTotal))]
+    [NotifyPropertyChangedFor(nameof(Cambio))]
+    [NotifyPropertyChangedFor(nameof(FaltaPorCubrir))]
+    [NotifyPropertyChangedFor(nameof(EfectivoInsuficiente))]
+    [NotifyPropertyChangedFor(nameof(MontoCambioMostrar))]
+    [NotifyPropertyChangedFor(nameof(EtiquetaCambio))]
+    [NotifyPropertyChangedFor(nameof(DetalleCambioTexto))]
+    [NotifyPropertyChangedFor(nameof(DetalleRestanteMixto))]
+    private decimal mixtoOtroMonto;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EfectivoRequeridoMixto))]
+    [NotifyPropertyChangedFor(nameof(MixtoOtroExcedeTotal))]
+    [NotifyPropertyChangedFor(nameof(Cambio))]
+    [NotifyPropertyChangedFor(nameof(FaltaPorCubrir))]
+    [NotifyPropertyChangedFor(nameof(EfectivoInsuficiente))]
+    [NotifyPropertyChangedFor(nameof(MontoCambioMostrar))]
+    [NotifyPropertyChangedFor(nameof(EtiquetaCambio))]
+    [NotifyPropertyChangedFor(nameof(DetalleCambioTexto))]
+    [NotifyPropertyChangedFor(nameof(DetalleRestanteMixto))]
+    private string mixtoOtroTexto = string.Empty;
+
+    partial void OnMixtoOtroTextoChanged(string value)
+    {
+        string limpio = value.Replace("$", "").Replace(",", "").Trim();
+        if (string.IsNullOrWhiteSpace(limpio))
+        {
+            MixtoOtroMonto = 0m;
+            return;
+        }
+        if (decimal.TryParse(limpio, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal parsed) && parsed >= 0m)
+        {
+            MixtoOtroMonto = parsed;
+        }
+    }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EsPagoEfectivo))]
     [NotifyPropertyChangedFor(nameof(EsPagoTarjeta))]
+    [NotifyPropertyChangedFor(nameof(EsPagoMixto))]
+    [NotifyPropertyChangedFor(nameof(EsPagoConEfectivo))]
     [NotifyPropertyChangedFor(nameof(EsPagoNoEfectivo))]
     [NotifyPropertyChangedFor(nameof(BotonEfectivoAppearance))]
     [NotifyPropertyChangedFor(nameof(BotonTarjetaAppearance))]
     [NotifyPropertyChangedFor(nameof(BotonTransferenciaAppearance))]
     [NotifyPropertyChangedFor(nameof(BotonMixtoAppearance))]
     [NotifyPropertyChangedFor(nameof(TextoBotonCobrar))]
+    [NotifyPropertyChangedFor(nameof(EtiquetaMontoEfectivo))]
+    [NotifyPropertyChangedFor(nameof(EfectivoRequeridoMixto))]
+    [NotifyPropertyChangedFor(nameof(MixtoOtroExcedeTotal))]
+    [NotifyPropertyChangedFor(nameof(DetalleRestanteMixto))]
     [NotifyPropertyChangedFor(nameof(Cambio))]
     [NotifyPropertyChangedFor(nameof(FaltaPorCubrir))]
     [NotifyPropertyChangedFor(nameof(EfectivoInsuficiente))]
@@ -103,7 +147,21 @@ public partial class VentaRapidaModalViewModel : ObservableObject
 
     public bool EsPagoEfectivo => MetodoPago == "Efectivo";
     public bool EsPagoTarjeta => MetodoPago == "Tarjeta";
-    public bool EsPagoNoEfectivo => !EsPagoEfectivo;
+    public bool EsPagoMixto => MetodoPago == "Pago Mixto";
+    public bool EsPagoConEfectivo => EsPagoEfectivo || EsPagoMixto;
+    public bool EsPagoNoEfectivo => !EsPagoConEfectivo;
+
+    public decimal EfectivoRequeridoMixto => Math.Max(0m, Subtotal - MixtoOtroMonto);
+    public bool MixtoOtroExcedeTotal =>
+        EsPagoMixto && !string.IsNullOrWhiteSpace(MixtoOtroTexto) && MixtoOtroMonto > Subtotal + 0.001m;
+
+    public string EtiquetaMontoEfectivo =>
+        EsPagoMixto ? "Efectivo recibido (MXN)" : "¿Con cuánto paga? (MXN)";
+
+    public string DetalleRestanteMixto =>
+        MixtoOtroExcedeTotal
+            ? $"Excede el total ({Subtotal:C2})"
+            : $"Restante en efectivo: {EfectivoRequeridoMixto:C2}";
 
     public ControlAppearance BotonEfectivoAppearance => MetodoPago == "Efectivo" ? ControlAppearance.Primary : ControlAppearance.Secondary;
     public ControlAppearance BotonTarjetaAppearance => MetodoPago == "Tarjeta" ? ControlAppearance.Primary : ControlAppearance.Secondary;
@@ -118,19 +176,44 @@ public partial class VentaRapidaModalViewModel : ObservableObject
     public decimal GananciaEstimada => Cantidad * (Producto.PrecioVenta - Producto.PrecioCosto);
     public int StockRestante => Math.Max(0, Producto.StockActual - Cantidad);
     public bool StockRestanteBajo => StockRestante <= Producto.StockMinimo;
-    public decimal Cambio => EsPagoNoEfectivo ? 0m : (PagoRecibido > Subtotal ? PagoRecibido - Subtotal : 0m);
-    public decimal FaltaPorCubrir =>
-        EsPagoEfectivo && !string.IsNullOrWhiteSpace(PagoRecibidoTexto) && PagoRecibido < Subtotal
+    public decimal Cambio => EsPagoNoEfectivo
+        ? 0m
+        : EsPagoMixto
+            ? (MixtoOtroExcedeTotal
+                ? 0m
+                : (!string.IsNullOrWhiteSpace(PagoRecibidoTexto) && PagoRecibido > EfectivoRequeridoMixto
+                    ? PagoRecibido - EfectivoRequeridoMixto
+                    : 0m))
+            : (PagoRecibido > Subtotal ? PagoRecibido - Subtotal : 0m);
+    public decimal FaltaPorCubrir => EsPagoEfectivo
+        ? (!string.IsNullOrWhiteSpace(PagoRecibidoTexto) && PagoRecibido < Subtotal
             ? Subtotal - PagoRecibido
-            : 0m;
-    public bool EfectivoInsuficiente => FaltaPorCubrir > 0.001m;
-    public decimal MontoCambioMostrar => EfectivoInsuficiente ? FaltaPorCubrir : Cambio;
-    public string EtiquetaCambio => EfectivoInsuficiente ? "Falta por cubrir (MXN)" : "Cambio a devolver (MXN)";
+            : 0m)
+        : (EsPagoMixto && !MixtoOtroExcedeTotal && !string.IsNullOrWhiteSpace(PagoRecibidoTexto) && PagoRecibido < EfectivoRequeridoMixto
+            ? EfectivoRequeridoMixto - PagoRecibido
+            : 0m);
+    public bool EfectivoInsuficiente => MixtoOtroExcedeTotal || FaltaPorCubrir > 0.001m;
+    public decimal MontoCambioMostrar => MixtoOtroExcedeTotal ? 0m : (FaltaPorCubrir > 0.001m ? FaltaPorCubrir : Cambio);
+    public string EtiquetaCambio => MixtoOtroExcedeTotal
+        ? "Monto inválido"
+        : (FaltaPorCubrir > 0.001m ? "Falta por cubrir (MXN)" : "Cambio a devolver (MXN)");
     public string DetalleCambioTexto
     {
         get
         {
             if (EsPagoNoEfectivo) return $"Importe exacto ({MetodoPago})";
+            if (EsPagoMixto)
+            {
+                if (MixtoOtroExcedeTotal)
+                    return $"Máximo {Subtotal:C2}";
+                if (string.IsNullOrWhiteSpace(PagoRecibidoTexto) && string.IsNullOrWhiteSpace(MixtoOtroTexto))
+                    return "Ingresa parte Tarj./Transf. y efectivo";
+                if (string.IsNullOrWhiteSpace(PagoRecibidoTexto))
+                    return $"Restante en efectivo: {EfectivoRequeridoMixto:C2}";
+                if (FaltaPorCubrir > 0.001m)
+                    return $"Efec: {PagoRecibido:C2} · Restante: {EfectivoRequeridoMixto:C2}";
+                return $"{PagoRecibido:C2} − {EfectivoRequeridoMixto:C2} = {Cambio:C2}";
+            }
             if (string.IsNullOrWhiteSpace(PagoRecibidoTexto))
                 return "Ingresa con cuánto paga el cliente";
             if (EfectivoInsuficiente)
@@ -202,6 +285,8 @@ public partial class VentaRapidaModalViewModel : ObservableObject
         MetodoPago = "Efectivo";
         PagoRecibido = 0m;
         PagoRecibidoTexto = string.Empty;
+        MixtoOtroMonto = 0m;
+        MixtoOtroTexto = string.Empty;
         MensajeError = prod.StockActual <= 0
             ? "Sin existencias en inventario. Puedes reabastecer stock desde esta ventana."
             : string.Empty;
@@ -240,10 +325,13 @@ public partial class VentaRapidaModalViewModel : ObservableObject
     [RelayCommand]
     public void FijarEfectivo(string montoTexto)
     {
-        MetodoPago = "Efectivo";
+        if (!EsPagoMixto)
+            MetodoPago = "Efectivo";
+
+        decimal objetivoExacto = EsPagoMixto ? EfectivoRequeridoMixto : Subtotal;
         if (string.Equals(montoTexto, "Exacto", StringComparison.OrdinalIgnoreCase))
         {
-            PagoRecibidoTexto = Subtotal.ToString("0.00", CultureInfo.InvariantCulture);
+            PagoRecibidoTexto = objetivoExacto.ToString("0.00", CultureInfo.InvariantCulture);
             MensajeError = string.Empty;
             return;
         }
@@ -333,6 +421,20 @@ public partial class VentaRapidaModalViewModel : ObservableObject
             return;
         }
 
+        if (EsPagoMixto)
+        {
+            if (MixtoOtroExcedeTotal)
+            {
+                MensajeError = $"La parte con Tarjeta/Transferencia ({MixtoOtroMonto:C2}) excede el total ({Subtotal:C2}).";
+                return;
+            }
+            if (!string.IsNullOrWhiteSpace(PagoRecibidoTexto) && PagoRecibido + 0.001m < EfectivoRequeridoMixto)
+            {
+                MensajeError = $"El efectivo recibido ({PagoRecibido:C2}) no cubre el restante en efectivo ({EfectivoRequeridoMixto:C2}).";
+                return;
+            }
+        }
+
         var prodDb = await _db.Productos.FindAsync(Producto.Id);
         if (prodDb is null || Cantidad > prodDb.StockActual)
         {
@@ -340,11 +442,30 @@ public partial class VentaRapidaModalViewModel : ObservableObject
             return;
         }
 
-        int maxId = await _db.MovimientosVenta.Select(m => (int?)m.Id).MaxAsync() ?? 0;
-        string folio = $"V-{maxId + 1:D5}";
+        string folio = await PosViewModel.GenerarSiguienteFolioAsync(_db);
         bool hayEfectivoCapturado = !string.IsNullOrWhiteSpace(PagoRecibidoTexto);
-        decimal recibido = EsPagoNoEfectivo ? Subtotal : (hayEfectivoCapturado ? PagoRecibido : Subtotal);
-        decimal cambio = EsPagoNoEfectivo ? 0m : Math.Max(0m, recibido - Subtotal);
+        bool hayOtroCapturado = !string.IsNullOrWhiteSpace(MixtoOtroTexto);
+        decimal recibido;
+        decimal cambio;
+
+        if (EsPagoMixto && (hayEfectivoCapturado || hayOtroCapturado))
+        {
+            decimal parteOtro = Math.Max(0m, MixtoOtroMonto);
+            decimal efecReq = Math.Max(0m, Subtotal - parteOtro);
+            decimal efecRec = hayEfectivoCapturado ? Math.Max(0m, PagoRecibido) : efecReq;
+            recibido = parteOtro + efecRec;
+            cambio = Math.Max(0m, efecRec - efecReq);
+        }
+        else if (EsPagoNoEfectivo)
+        {
+            recibido = Subtotal;
+            cambio = 0m;
+        }
+        else
+        {
+            recibido = hayEfectivoCapturado ? PagoRecibido : Subtotal;
+            cambio = Math.Max(0m, recibido - Subtotal);
+        }
         PagoRecibido = recibido;
 
         prodDb.StockActual -= Cantidad;

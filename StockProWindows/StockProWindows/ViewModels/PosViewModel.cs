@@ -25,13 +25,33 @@ public class VentaRegistradaItem
     public decimal MontoRecibido { get; init; }
     public decimal CambioEntregado { get; init; }
     public decimal Ganancia { get; init; }
+    public List<int> MovimientoIds { get; init; } = [];
     public string DetalleRecibidoCambio => MetodoPago switch
     {
         "Tarjeta" => "Tarjeta · Pago exacto",
         "Transferencia" => "Transferencia · Pago exacto",
-        "Pago Mixto" => "Pago Mixto · Total cubierto",
+        "Pago Mixto" => CambioEntregado > 0m || MontoRecibido > Total
+            ? $"Pago Mixto · Pagó con: {MontoRecibido:C2} · Cambio regresado: {CambioEntregado:C2}"
+            : "Pago Mixto · Total cubierto",
         _ => $"Pagó con: {MontoRecibido:C2} · Cambio regresado: {CambioEntregado:C2}"
     };
+}
+
+public class HistorialCajaItem
+{
+    public int Id { get; init; }
+    public DateTime FechaApertura { get; init; }
+    public DateTime? FechaCierre { get; init; }
+    public decimal FondoInicial { get; init; }
+    public decimal VentasEfectivo { get; init; }
+    public decimal VentasTarjeta { get; init; }
+    public decimal VentasTransferencia { get; init; }
+    public decimal VentasMixto { get; init; }
+    public decimal GastosTotal { get; init; }
+    public decimal EfectivoEsperado { get; init; }
+    public string Observaciones { get; init; } = string.Empty;
+    public string FechaCierreTexto => FechaCierre.HasValue ? FechaCierre.Value.ToString("dd/MM/yy HH:mm") : "—";
+    public string TurnoTexto => $"#{Id}";
 }
 
 public partial class CartItemViewModel : ObservableObject
@@ -169,10 +189,22 @@ public partial class PosViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CajaEfectivoEsperado))]
+    [NotifyPropertyChangedFor(nameof(DiferenciaArqueo))]
+    [NotifyPropertyChangedFor(nameof(EtiquetaDiferenciaArqueo))]
+    [NotifyPropertyChangedFor(nameof(MontoDiferenciaTexto))]
+    [NotifyPropertyChangedFor(nameof(HayCuadreExactoCaja))]
+    [NotifyPropertyChangedFor(nameof(HaySobranteCaja))]
+    [NotifyPropertyChangedFor(nameof(HayFaltanteCaja))]
     private decimal cajaFondoInicial;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CajaEfectivoEsperado))]
+    [NotifyPropertyChangedFor(nameof(DiferenciaArqueo))]
+    [NotifyPropertyChangedFor(nameof(EtiquetaDiferenciaArqueo))]
+    [NotifyPropertyChangedFor(nameof(MontoDiferenciaTexto))]
+    [NotifyPropertyChangedFor(nameof(HayCuadreExactoCaja))]
+    [NotifyPropertyChangedFor(nameof(HaySobranteCaja))]
+    [NotifyPropertyChangedFor(nameof(HayFaltanteCaja))]
     private decimal cajaVentasEfectivo;
 
     [ObservableProperty]
@@ -186,9 +218,88 @@ public partial class PosViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CajaEfectivoEsperado))]
+    [NotifyPropertyChangedFor(nameof(DiferenciaArqueo))]
+    [NotifyPropertyChangedFor(nameof(EtiquetaDiferenciaArqueo))]
+    [NotifyPropertyChangedFor(nameof(MontoDiferenciaTexto))]
+    [NotifyPropertyChangedFor(nameof(HayCuadreExactoCaja))]
+    [NotifyPropertyChangedFor(nameof(HaySobranteCaja))]
+    [NotifyPropertyChangedFor(nameof(HayFaltanteCaja))]
     private decimal cajaGastosTotal;
 
+    [ObservableProperty]
+    private string cajaFechaAperturaTexto = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HayUltimoCierreCaja))]
+    private string cajaUltimoCierreTexto = string.Empty;
+
+    public bool HayUltimoCierreCaja => !string.IsNullOrWhiteSpace(CajaUltimoCierreTexto);
+
     public decimal CajaEfectivoEsperado => Math.Max(0m, CajaFondoInicial + CajaVentasEfectivo - CajaGastosTotal);
+
+    [ObservableProperty]
+    private string efectivoContadoTexto = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DiferenciaArqueo))]
+    [NotifyPropertyChangedFor(nameof(EtiquetaDiferenciaArqueo))]
+    [NotifyPropertyChangedFor(nameof(MontoDiferenciaTexto))]
+    [NotifyPropertyChangedFor(nameof(HayCuadreExactoCaja))]
+    [NotifyPropertyChangedFor(nameof(HaySobranteCaja))]
+    [NotifyPropertyChangedFor(nameof(HayFaltanteCaja))]
+    private decimal efectivoContadoMonto;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DiferenciaArqueo))]
+    [NotifyPropertyChangedFor(nameof(EtiquetaDiferenciaArqueo))]
+    [NotifyPropertyChangedFor(nameof(MontoDiferenciaTexto))]
+    [NotifyPropertyChangedFor(nameof(HayCuadreExactoCaja))]
+    [NotifyPropertyChangedFor(nameof(HaySobranteCaja))]
+    [NotifyPropertyChangedFor(nameof(HayFaltanteCaja))]
+    private bool hayEfectivoContado;
+
+    partial void OnEfectivoContadoTextoChanged(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            HayEfectivoContado = false;
+            EfectivoContadoMonto = 0m;
+            return;
+        }
+
+        string clean = value.Replace("$", "").Replace(",", "").Trim();
+        if (decimal.TryParse(clean, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal parsed) && parsed >= 0m)
+        {
+            EfectivoContadoMonto = Math.Round(parsed, 2);
+            HayEfectivoContado = true;
+        }
+        else
+        {
+            HayEfectivoContado = false;
+            EfectivoContadoMonto = 0m;
+        }
+    }
+
+    public decimal DiferenciaArqueo => Math.Round(EfectivoContadoMonto - CajaEfectivoEsperado, 2);
+    public bool HayCuadreExactoCaja => HayEfectivoContado && DiferenciaArqueo == 0m;
+    public bool HaySobranteCaja => HayEfectivoContado && DiferenciaArqueo > 0m;
+    public bool HayFaltanteCaja => HayEfectivoContado && DiferenciaArqueo < 0m;
+
+    public string EtiquetaDiferenciaArqueo => !HayEfectivoContado
+        ? string.Empty
+        : DiferenciaArqueo == 0m
+            ? "Cuadre exacto"
+            : DiferenciaArqueo > 0m
+                ? "Sobrante en caja"
+                : "Faltante en caja";
+
+    public string MontoDiferenciaTexto => !HayEfectivoContado
+        ? string.Empty
+        : DiferenciaArqueo == 0m
+            ? "$0.00 MXN"
+            : DiferenciaArqueo > 0m
+                ? $"+{DiferenciaArqueo:C2} MXN"
+                : $"-{Math.Abs(DiferenciaArqueo):C2} MXN";
 
     [ObservableProperty]
     private string gastoDescripcion = string.Empty;
@@ -205,7 +316,20 @@ public partial class PosViewModel : ObservableObject
     [ObservableProperty]
     private bool esErrorCaja;
 
+    [ObservableProperty]
+    private string mensajeHistorial = string.Empty;
+
+    [ObservableProperty]
+    private bool esErrorHistorial;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SinHistorialCierresCaja))]
+    private bool hayHistorialCierresCaja;
+
+    public bool SinHistorialCierresCaja => !HayHistorialCierresCaja;
+
     public ObservableCollection<GastoCaja> GastosCajaLista { get; } = [];
+    public ObservableCollection<HistorialCajaItem> HistorialCierresCaja { get; } = [];
     public ObservableCollection<VentaRegistradaItem> HistorialVentasFiltradas { get; } = [];
 
     [ObservableProperty]
@@ -233,9 +357,13 @@ public partial class PosViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CambioCarrito))]
     [NotifyPropertyChangedFor(nameof(FaltaPorCubrir))]
     [NotifyPropertyChangedFor(nameof(EfectivoInsuficiente))]
+    [NotifyPropertyChangedFor(nameof(EfectivoRequeridoMixto))]
+    [NotifyPropertyChangedFor(nameof(MixtoOtroExcedeTotal))]
     [NotifyPropertyChangedFor(nameof(MontoCambioMostrar))]
     [NotifyPropertyChangedFor(nameof(EtiquetaCambio))]
     [NotifyPropertyChangedFor(nameof(DetalleCambioTexto))]
+    [NotifyPropertyChangedFor(nameof(DetalleRestanteMixto))]
+    [NotifyPropertyChangedFor(nameof(EtiquetaMontoEfectivo))]
     [NotifyPropertyChangedFor(nameof(PagoRecibidoMostrarCarrito))]
     private decimal totalCarrito;
 
@@ -274,10 +402,49 @@ public partial class PosViewModel : ObservableObject
     }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EfectivoRequeridoMixto))]
+    [NotifyPropertyChangedFor(nameof(MixtoOtroExcedeTotal))]
+    [NotifyPropertyChangedFor(nameof(CambioCarrito))]
+    [NotifyPropertyChangedFor(nameof(FaltaPorCubrir))]
+    [NotifyPropertyChangedFor(nameof(EfectivoInsuficiente))]
+    [NotifyPropertyChangedFor(nameof(MontoCambioMostrar))]
+    [NotifyPropertyChangedFor(nameof(EtiquetaCambio))]
+    [NotifyPropertyChangedFor(nameof(DetalleCambioTexto))]
+    [NotifyPropertyChangedFor(nameof(DetalleRestanteMixto))]
+    private decimal mixtoOtroMonto;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EfectivoRequeridoMixto))]
+    [NotifyPropertyChangedFor(nameof(MixtoOtroExcedeTotal))]
+    [NotifyPropertyChangedFor(nameof(CambioCarrito))]
+    [NotifyPropertyChangedFor(nameof(FaltaPorCubrir))]
+    [NotifyPropertyChangedFor(nameof(EfectivoInsuficiente))]
+    [NotifyPropertyChangedFor(nameof(MontoCambioMostrar))]
+    [NotifyPropertyChangedFor(nameof(EtiquetaCambio))]
+    [NotifyPropertyChangedFor(nameof(DetalleCambioTexto))]
+    [NotifyPropertyChangedFor(nameof(DetalleRestanteMixto))]
+    private string mixtoOtroTexto = string.Empty;
+
+    partial void OnMixtoOtroTextoChanged(string value)
+    {
+        string limpio = value.Replace("$", "").Replace(",", "").Trim();
+        if (string.IsNullOrWhiteSpace(limpio))
+        {
+            MixtoOtroMonto = 0m;
+            return;
+        }
+        if (decimal.TryParse(limpio, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal parsed) && parsed >= 0m)
+        {
+            MixtoOtroMonto = parsed;
+        }
+    }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EsPagoEfectivo))]
     [NotifyPropertyChangedFor(nameof(EsPagoTarjeta))]
     [NotifyPropertyChangedFor(nameof(EsPagoTransferencia))]
     [NotifyPropertyChangedFor(nameof(EsPagoMixto))]
+    [NotifyPropertyChangedFor(nameof(EsPagoConEfectivo))]
     [NotifyPropertyChangedFor(nameof(EsPagoNoEfectivo))]
     [NotifyPropertyChangedFor(nameof(BotonEfectivoAppearance))]
     [NotifyPropertyChangedFor(nameof(BotonTarjetaAppearance))]
@@ -285,6 +452,10 @@ public partial class PosViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(BotonMixtoAppearance))]
     [NotifyPropertyChangedFor(nameof(TextoBotonCobrar))]
     [NotifyPropertyChangedFor(nameof(MensajeMetodoNoEfectivo))]
+    [NotifyPropertyChangedFor(nameof(EtiquetaMontoEfectivo))]
+    [NotifyPropertyChangedFor(nameof(EfectivoRequeridoMixto))]
+    [NotifyPropertyChangedFor(nameof(MixtoOtroExcedeTotal))]
+    [NotifyPropertyChangedFor(nameof(DetalleRestanteMixto))]
     [NotifyPropertyChangedFor(nameof(CambioCarrito))]
     [NotifyPropertyChangedFor(nameof(FaltaPorCubrir))]
     [NotifyPropertyChangedFor(nameof(EfectivoInsuficiente))]
@@ -297,13 +468,26 @@ public partial class PosViewModel : ObservableObject
     public decimal PagoRecibidoMostrarCarrito =>
         EsPagoNoEfectivo || string.IsNullOrWhiteSpace(PagoRecibidoTexto)
             ? TotalCarrito
-            : PagoRecibidoCarrito;
+            : (EsPagoMixto ? MixtoOtroMonto + PagoRecibidoCarrito : PagoRecibidoCarrito);
 
     public bool EsPagoEfectivo => MetodoPago == "Efectivo";
     public bool EsPagoTarjeta => MetodoPago == "Tarjeta";
     public bool EsPagoTransferencia => MetodoPago == "Transferencia";
     public bool EsPagoMixto => MetodoPago == "Pago Mixto";
-    public bool EsPagoNoEfectivo => !EsPagoEfectivo;
+    public bool EsPagoConEfectivo => EsPagoEfectivo || EsPagoMixto;
+    public bool EsPagoNoEfectivo => !EsPagoConEfectivo;
+
+    public decimal EfectivoRequeridoMixto => Math.Max(0m, TotalCarrito - MixtoOtroMonto);
+    public bool MixtoOtroExcedeTotal =>
+        EsPagoMixto && !string.IsNullOrWhiteSpace(MixtoOtroTexto) && MixtoOtroMonto > TotalCarrito + 0.001m;
+
+    public string EtiquetaMontoEfectivo =>
+        EsPagoMixto ? "Efectivo recibido (MXN)" : "¿Con cuánto paga el cliente? (MXN)";
+
+    public string DetalleRestanteMixto =>
+        MixtoOtroExcedeTotal
+            ? $"Excede el total de {TotalCarrito:C2} MXN"
+            : $"Restante en efectivo: {EfectivoRequeridoMixto:C2} MXN";
 
     public ControlAppearance BotonEfectivoAppearance => EsPagoEfectivo ? ControlAppearance.Primary : ControlAppearance.Secondary;
     public ControlAppearance BotonTarjetaAppearance => EsPagoTarjeta ? ControlAppearance.Primary : ControlAppearance.Secondary;
@@ -315,24 +499,34 @@ public partial class PosViewModel : ObservableObject
     {
         "Tarjeta" => "Cobro con Tarjeta: se registrará el importe exacto del total sin cambio.",
         "Transferencia" => "Transferencia bancaria: se registrará el importe exacto del total recibido.",
-        "Pago Mixto" => "Pago Mixto (Efectivo + Tarjeta/Transferencia): se registrará el total cubierto sin saldo pendiente.",
         _ => string.Empty
     };
 
     public decimal CambioCarrito => EsPagoNoEfectivo
         ? 0m
-        : (PagoRecibidoCarrito > TotalCarrito ? PagoRecibidoCarrito - TotalCarrito : 0m);
+        : EsPagoMixto
+            ? (MixtoOtroExcedeTotal
+                ? 0m
+                : (!string.IsNullOrWhiteSpace(PagoRecibidoTexto) && PagoRecibidoCarrito > EfectivoRequeridoMixto
+                    ? PagoRecibidoCarrito - EfectivoRequeridoMixto
+                    : 0m))
+            : (PagoRecibidoCarrito > TotalCarrito ? PagoRecibidoCarrito - TotalCarrito : 0m);
 
-    public decimal FaltaPorCubrir =>
-        EsPagoEfectivo && !string.IsNullOrWhiteSpace(PagoRecibidoTexto) && PagoRecibidoCarrito < TotalCarrito
+    public decimal FaltaPorCubrir => EsPagoEfectivo
+        ? (!string.IsNullOrWhiteSpace(PagoRecibidoTexto) && PagoRecibidoCarrito < TotalCarrito
             ? TotalCarrito - PagoRecibidoCarrito
-            : 0m;
+            : 0m)
+        : (EsPagoMixto && !MixtoOtroExcedeTotal && !string.IsNullOrWhiteSpace(PagoRecibidoTexto) && PagoRecibidoCarrito < EfectivoRequeridoMixto
+            ? EfectivoRequeridoMixto - PagoRecibidoCarrito
+            : 0m);
 
-    public bool EfectivoInsuficiente => FaltaPorCubrir > 0.001m;
+    public bool EfectivoInsuficiente => MixtoOtroExcedeTotal || FaltaPorCubrir > 0.001m;
 
-    public decimal MontoCambioMostrar => EfectivoInsuficiente ? FaltaPorCubrir : CambioCarrito;
+    public decimal MontoCambioMostrar => MixtoOtroExcedeTotal ? 0m : (FaltaPorCubrir > 0.001m ? FaltaPorCubrir : CambioCarrito);
 
-    public string EtiquetaCambio => EfectivoInsuficiente ? "Falta por pagar:" : "Cambio a devolver:";
+    public string EtiquetaCambio => MixtoOtroExcedeTotal
+        ? "Monto inválido:"
+        : (FaltaPorCubrir > 0.001m ? "Falta por pagar:" : "Cambio a devolver:");
 
     public string DetalleCambioTexto
     {
@@ -340,6 +534,18 @@ public partial class PosViewModel : ObservableObject
         {
             if (EsPagoNoEfectivo)
                 return $"Cobro exacto en {MetodoPago} (sin cambio).";
+            if (EsPagoMixto)
+            {
+                if (MixtoOtroExcedeTotal)
+                    return $"Reduce la parte con Tarjeta/Transferencia a máximo {TotalCarrito:C2}.";
+                if (string.IsNullOrWhiteSpace(PagoRecibidoTexto) && string.IsNullOrWhiteSpace(MixtoOtroTexto))
+                    return "Ingresa la parte en Tarjeta/Transferencia y el efectivo recibido para calcular y registrar el cambio.";
+                if (string.IsNullOrWhiteSpace(PagoRecibidoTexto))
+                    return $"Restante en efectivo: {EfectivoRequeridoMixto:C2}. Ingresa con cuánto paga en efectivo.";
+                if (FaltaPorCubrir > 0.001m)
+                    return $"Efectivo recibido: {PagoRecibidoCarrito:C2} · Restante efectivo: {EfectivoRequeridoMixto:C2}";
+                return $"{PagoRecibidoCarrito:C2} efectivo − {EfectivoRequeridoMixto:C2} restante = {CambioCarrito:C2} de cambio";
+            }
             if (string.IsNullOrWhiteSpace(PagoRecibidoTexto))
                 return TotalCarrito > 0m
                     ? $"Ingresa o elige el billete del cliente (Costo: {TotalCarrito:C2})."
@@ -383,6 +589,7 @@ public partial class PosViewModel : ObservableObject
         _scannerService.DispositivosActualizados += ActualizarListaEscaneres;
         _scannerService.DispositivosUniversalesActualizados += SincronizarEstadoDesdeDispositivosUniversales;
         _scannerService.EstadoCambiado += msg => EjecutarEnUi(() => EstadoEscaner = msg);
+        _wifiService.RedActualizada += () => EjecutarEnUi(ActualizarQrMovil);
 
         ActualizarQrMovil();
         DetectarEscaneresSilencioso();
@@ -456,6 +663,39 @@ public partial class PosViewModel : ObservableObject
     {
         try
         {
+            var cerradas = await _db.CajaSesiones
+                .Where(c => c.Estado == "Cerrada")
+                .OrderByDescending(c => c.FechaCierre ?? c.FechaApertura)
+                .ThenByDescending(c => c.Id)
+                .Take(30)
+                .AsNoTracking()
+                .ToListAsync();
+
+            HistorialCierresCaja.Clear();
+            foreach (var c in cerradas)
+            {
+                HistorialCierresCaja.Add(new HistorialCajaItem
+                {
+                    Id = c.Id,
+                    FechaApertura = c.FechaApertura,
+                    FechaCierre = c.FechaCierre,
+                    FondoInicial = c.FondoInicial,
+                    VentasEfectivo = c.VentasEfectivoTotal,
+                    VentasTarjeta = c.VentasTarjetaTotal,
+                    VentasTransferencia = c.VentasTransferenciaTotal,
+                    VentasMixto = c.VentasMixtoTotal,
+                    GastosTotal = c.GastosTotal,
+                    EfectivoEsperado = Math.Max(0m, c.FondoInicial + c.VentasEfectivoTotal - c.GastosTotal),
+                    Observaciones = c.ObservacionesCierre
+                });
+            }
+            HayHistorialCierresCaja = HistorialCierresCaja.Count > 0;
+
+            var ultimoCierre = cerradas.FirstOrDefault()?.FechaCierre;
+            CajaUltimoCierreTexto = ultimoCierre.HasValue
+                ? $"Último cierre: {ultimoCierre.Value:dd/MM/yyyy HH:mm}"
+                : string.Empty;
+
             var sesionAbierta = await _db.CajaSesiones
                 .OrderByDescending(c => c.Id)
                 .FirstOrDefaultAsync(c => c.Estado == "Abierta");
@@ -464,6 +704,7 @@ public partial class PosViewModel : ObservableObject
             {
                 CajaAbierta = false;
                 CajaSesionActivaId = 0;
+                CajaFechaAperturaTexto = string.Empty;
                 CajaFondoInicial = 0m;
                 CajaVentasEfectivo = 0m;
                 CajaVentasTarjeta = 0m;
@@ -476,6 +717,7 @@ public partial class PosViewModel : ObservableObject
 
             CajaAbierta = true;
             CajaSesionActivaId = sesionAbierta.Id;
+            CajaFechaAperturaTexto = $"Turno #{sesionAbierta.Id} · Abierta el {sesionAbierta.FechaApertura:dd/MM/yyyy HH:mm}";
             CajaFondoInicial = sesionAbierta.FondoInicial;
             CajaVentasEfectivo = sesionAbierta.VentasEfectivoTotal;
             CajaVentasTarjeta = sesionAbierta.VentasTarjetaTotal;
@@ -500,7 +742,7 @@ public partial class PosViewModel : ObservableObject
         }
     }
 
-    private async Task AcumularVentaEnCajaAsync(string metodo, decimal monto)
+    private async Task AcumularVentaEnCajaAsync(string metodo, decimal monto, decimal efectivoMixtoNeto = 0m)
     {
         if (monto <= 0m) return;
         var sesion = await _db.CajaSesiones
@@ -517,7 +759,9 @@ public partial class PosViewModel : ObservableObject
                 sesion.VentasTransferenciaTotal += monto;
                 break;
             case "Pago Mixto":
-                sesion.VentasMixtoTotal += monto;
+                decimal parteEfectivo = Math.Clamp(efectivoMixtoNeto, 0m, monto);
+                sesion.VentasEfectivoTotal += parteEfectivo;
+                sesion.VentasMixtoTotal += monto - parteEfectivo;
                 break;
             default:
                 sesion.VentasEfectivoTotal += monto;
@@ -601,24 +845,55 @@ public partial class PosViewModel : ObservableObject
     }
 
     [RelayCommand]
+    public void IgualarEfectivoContado()
+    {
+        EfectivoContadoTexto = CajaEfectivoEsperado.ToString("0.00", CultureInfo.InvariantCulture);
+    }
+
+    [RelayCommand]
     public async Task CerrarCajaAsync()
     {
         if (!CajaAbierta || CajaSesionActivaId == 0)
             return;
 
+        if (!string.IsNullOrWhiteSpace(EfectivoContadoTexto) && !HayEfectivoContado)
+        {
+            MensajeCaja = "Ingresa un monto válido para el efectivo contado físicamente.";
+            EsErrorCaja = true;
+            return;
+        }
+
         var sesion = await _db.CajaSesiones.FirstOrDefaultAsync(c => c.Id == CajaSesionActivaId);
         if (sesion is null) return;
 
         decimal esperado = Math.Max(0m, sesion.FondoInicial + sesion.VentasEfectivoTotal - sesion.GastosTotal);
-        sesion.Estado = "Cerrada";
-        sesion.FechaCierre = DateTime.Now;
-        sesion.ObservacionesCierre = string.IsNullOrWhiteSpace(ObservacionesCierre)
+        string obsBase = string.IsNullOrWhiteSpace(ObservacionesCierre)
             ? "Cierre de caja estándar sin novedades."
             : ObservacionesCierre.Trim();
 
+        if (HayEfectivoContado)
+        {
+            decimal diff = Math.Round(EfectivoContadoMonto - esperado, 2);
+            string estadoDiff = diff == 0m
+                ? "Cuadre exacto"
+                : diff > 0m
+                    ? $"Sobrante +{diff:C2}"
+                    : $"Faltante -{Math.Abs(diff):C2}";
+            sesion.ObservacionesCierre = $"[Contado: {EfectivoContadoMonto:C2} | Esperado: {esperado:C2} | {estadoDiff}] {obsBase}";
+            MensajeCaja = $"Arqueo completado y caja cerrada ({estadoDiff}).";
+        }
+        else
+        {
+            sesion.ObservacionesCierre = obsBase;
+            MensajeCaja = $"Arqueo completado y caja cerrada. Efectivo esperado final: {esperado:C2} MXN.";
+        }
+
+        sesion.Estado = "Cerrada";
+        sesion.FechaCierre = DateTime.Now;
+
         await _db.SaveChangesAsync();
         ObservacionesCierre = string.Empty;
-        MensajeCaja = $"Arqueo completado y caja cerrada. Efectivo esperado final: {esperado:C2} MXN.";
+        EfectivoContadoTexto = string.Empty;
         EsErrorCaja = false;
         await CargarCajaAsync();
     }
@@ -678,10 +953,13 @@ public partial class PosViewModel : ObservableObject
     [RelayCommand]
     public void FijarEfectivo(string montoTexto)
     {
-        MetodoPago = "Efectivo";
+        if (!EsPagoMixto)
+            MetodoPago = "Efectivo";
+
+        decimal objetivoExacto = EsPagoMixto ? EfectivoRequeridoMixto : TotalCarrito;
         if (string.Equals(montoTexto, "Exacto", StringComparison.OrdinalIgnoreCase))
         {
-            PagoRecibidoTexto = TotalCarrito > 0m ? TotalCarrito.ToString("0.00", CultureInfo.InvariantCulture) : string.Empty;
+            PagoRecibidoTexto = objetivoExacto > 0m ? objetivoExacto.ToString("0.00", CultureInfo.InvariantCulture) : string.Empty;
             return;
         }
         if (decimal.TryParse(montoTexto, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal valor) && valor >= 0m)
@@ -706,7 +984,7 @@ public partial class PosViewModel : ObservableObject
             {
                 var first = g.First();
                 string folio = string.IsNullOrWhiteSpace(first.FolioVenta)
-                    ? $"V-{first.Id:D5}"
+                    ? $"V-{first.Id:D3}"
                     : first.FolioVenta;
                 decimal total = g.Sum(x => x.Subtotal);
                 string metodo = NormalizarMetodoPago(first.MetodoPago);
@@ -724,7 +1002,8 @@ public partial class PosViewModel : ObservableObject
                     Total = total,
                     MontoRecibido = recibido,
                     CambioEntregado = cambio,
-                    Ganancia = g.Sum(x => x.Ganancia)
+                    Ganancia = g.Sum(x => x.Ganancia),
+                    MovimientoIds = g.Select(x => x.Id).ToList()
                 };
             })
             .ToList();
@@ -1159,11 +1438,17 @@ public partial class PosViewModel : ObservableObject
             {
                 if (ventaVm.VentaDirectaRealizada)
                 {
-                    MensajeAlerta = ventaVm.EsPagoNoEfectivo
+                    string avisoAgotadoDirecto = producto.StockActual - ventaVm.Cantidad <= 0
+                        ? $" Ya no hay producto disponible en inventario (agotado): {producto.Nombre}."
+                        : string.Empty;
+                    MensajeAlerta = (ventaVm.EsPagoNoEfectivo
                         ? $"Venta directa ({ventaVm.MetodoPago}) registrada: {ventaVm.Cantidad}x '{producto.Nombre}' ({ventaVm.Subtotal:C2} MXN)."
-                        : $"Venta directa (Efectivo) registrada: {ventaVm.Cantidad}x '{producto.Nombre}' · Costo: {ventaVm.Subtotal:C2} · Pagó con: {ventaVm.PagoRecibido:C2} · Cambio regresado: {ventaVm.Cambio:C2} MXN.";
+                        : $"Venta directa (Efectivo) registrada: {ventaVm.Cantidad}x '{producto.Nombre}' · Costo: {ventaVm.Subtotal:C2} · Pagó con: {ventaVm.PagoRecibido:C2} · Cambio regresado: {ventaVm.Cambio:C2} MXN.") + avisoAgotadoDirecto;
                     EsAlertaError = false;
-                    await AcumularVentaEnCajaAsync(ventaVm.MetodoPago, ventaVm.Subtotal);
+                    decimal efectivoMixtoVentaRapida = ventaVm.EsPagoMixto && (!string.IsNullOrWhiteSpace(ventaVm.PagoRecibidoTexto) || !string.IsNullOrWhiteSpace(ventaVm.MixtoOtroTexto))
+                        ? Math.Max(0m, ventaVm.Subtotal - Math.Clamp(ventaVm.MixtoOtroMonto, 0m, ventaVm.Subtotal))
+                        : 0m;
+                    await AcumularVentaEnCajaAsync(ventaVm.MetodoPago, ventaVm.Subtotal, efectivoMixtoVentaRapida);
                     await CargarVentasRegistradasAsync();
                     VentaCompletada?.Invoke();
                     return;
@@ -1235,12 +1520,12 @@ public partial class PosViewModel : ObservableObject
                 title = "Ya son todos los disponibles";
                 message = $"Con esta lectura completaste todas las unidades disponibles de \"{nombre}\" (Código: {codigo}): {enCarritoDespues} de {stockActual} unidad(es) en esta venta. Ya no quedan más piezas en stock (límite mínimo: {stockMinimo}).";
             }
-            else if (stockMinimo > 0 && restanteDespues < stockMinimo)
+            else if (stockMinimo > 0 && restanteDespues <= stockMinimo)
             {
                 kind = "low_stock";
                 severity = "warning";
-                title = "Stock por debajo del límite mínimo";
-                message = $"Aviso para \"{nombre}\" (Código: {codigo}): ya queda muy poco producto en stock, por debajo del límite mínimo de {stockMinimo} unidad(es). Inventario actual: {stockActual} · En esta venta: {enCarritoDespues} · Restantes en stock: {restanteDespues}. Recuerda reabastecer este producto.";
+                title = "Ya se tiene poco producto en stock";
+                message = $"Aviso para \"{nombre}\" (Código: {codigo}): ya se tiene poco producto en stock (límite mínimo configurado: {stockMinimo} unidad(es)). Inventario actual: {stockActual} · En esta venta: {enCarritoDespues} · Restantes en stock: {restanteDespues}. Recuerda reabastecer este producto.";
             }
         }
 
@@ -1409,23 +1694,61 @@ public partial class PosViewModel : ObservableObject
             return;
         }
 
+        if (EsPagoMixto)
+        {
+            if (MixtoOtroExcedeTotal)
+            {
+                MensajeAlerta = $"La parte con Tarjeta/Transferencia ({MixtoOtroMonto:C2}) excede el total a cobrar ({TotalCarrito:C2}).";
+                EsAlertaError = true;
+                return;
+            }
+            if (!string.IsNullOrWhiteSpace(PagoRecibidoTexto) && PagoRecibidoCarrito + 0.001m < EfectivoRequeridoMixto)
+            {
+                MensajeAlerta = $"El efectivo recibido ({PagoRecibidoCarrito:C2}) no cubre el restante en efectivo ({EfectivoRequeridoMixto:C2}).";
+                EsAlertaError = true;
+                return;
+            }
+        }
+
         using var tx = await _db.Database.BeginTransactionAsync();
         try
         {
             var ahora = DateTime.Now;
             decimal totalVenta = Carrito.Sum(item => item.Subtotal);
-            int maxId = await _db.MovimientosVenta.Select(m => (int?)m.Id).MaxAsync() ?? 0;
-            string folio = $"V-{maxId + 1:D5}";
+            string folio = await GenerarSiguienteFolioAsync(_db);
             bool hayEfectivoCapturado = !string.IsNullOrWhiteSpace(PagoRecibidoTexto);
-            decimal recibido = EsPagoNoEfectivo ? totalVenta : (hayEfectivoCapturado ? PagoRecibidoCarrito : totalVenta);
-            decimal cambio = EsPagoNoEfectivo ? 0m : Math.Max(0m, recibido - totalVenta);
+            bool hayOtroCapturado = !string.IsNullOrWhiteSpace(MixtoOtroTexto);
+            decimal recibido;
+            decimal cambio;
             string metodoActual = NormalizarMetodoPago(MetodoPago);
 
+            if (EsPagoMixto && (hayEfectivoCapturado || hayOtroCapturado))
+            {
+                decimal parteOtro = Math.Max(0m, MixtoOtroMonto);
+                decimal efecReq = Math.Max(0m, totalVenta - parteOtro);
+                decimal efecRec = hayEfectivoCapturado ? Math.Max(0m, PagoRecibidoCarrito) : efecReq;
+                recibido = parteOtro + efecRec;
+                cambio = Math.Max(0m, efecRec - efecReq);
+            }
+            else if (EsPagoNoEfectivo)
+            {
+                recibido = totalVenta;
+                cambio = 0m;
+            }
+            else
+            {
+                recibido = hayEfectivoCapturado ? PagoRecibidoCarrito : totalVenta;
+                cambio = Math.Max(0m, recibido - totalVenta);
+            }
+
+            var productosAgotados = new List<string>();
             foreach (var item in Carrito)
             {
                 var prodDb = await _db.Productos.FirstAsync(p => p.Id == item.Producto.Id);
                 prodDb.StockActual -= item.Cantidad;
                 prodDb.VendidosTotales += item.Cantidad;
+                if (prodDb.StockActual <= 0)
+                    productosAgotados.Add(prodDb.Nombre);
 
                 decimal ganancia = (prodDb.PrecioVenta - prodDb.PrecioCosto) * item.Cantidad;
 
@@ -1446,17 +1769,27 @@ public partial class PosViewModel : ObservableObject
             await _db.SaveChangesAsync();
             await tx.CommitAsync();
 
-            await AcumularVentaEnCajaAsync(metodoActual, totalVenta);
+            decimal efectivoMixtoCarrito = EsPagoMixto && (hayEfectivoCapturado || hayOtroCapturado)
+                ? Math.Max(0m, totalVenta - Math.Clamp(MixtoOtroMonto, 0m, totalVenta))
+                : 0m;
+            await AcumularVentaEnCajaAsync(metodoActual, totalVenta, efectivoMixtoCarrito);
 
             Carrito.Clear();
             _productosRepetidosConfirmados.Clear();
             PagoRecibidoTexto = string.Empty;
             PagoRecibidoCarrito = 0;
+            MixtoOtroTexto = string.Empty;
+            MixtoOtroMonto = 0;
             RecalcularTotales();
             await CargarVentasRegistradasAsync();
-            MensajeAlerta = metodoActual != "Efectivo"
-                ? $"Venta {folio} cobrada con {metodoActual} por {totalVenta:C2} MXN. Inventario actualizado."
-                : $"Venta {folio} cobrada en Efectivo por {totalVenta:C2} MXN (Pagó con: {recibido:C2} · Cambio regresado: {cambio:C2} MXN).";
+            string avisoAgotado = productosAgotados.Count > 0
+                ? $" Ya no hay producto disponible en inventario (agotado): {string.Join(", ", productosAgotados)}."
+                : string.Empty;
+            MensajeAlerta = (metodoActual == "Efectivo"
+                ? $"Venta {folio} cobrada en Efectivo por {totalVenta:C2} MXN (Pagó con: {recibido:C2} · Cambio regresado: {cambio:C2} MXN)."
+                : metodoActual == "Pago Mixto" && (cambio > 0m || recibido > totalVenta)
+                    ? $"Venta {folio} cobrada en Pago Mixto por {totalVenta:C2} MXN (Recibido: {recibido:C2} · Cambio regresado: {cambio:C2} MXN)."
+                    : $"Venta {folio} cobrada con {metodoActual} por {totalVenta:C2} MXN. Inventario actualizado.") + avisoAgotado;
             EsAlertaError = false;
             VentaCompletada?.Invoke();
         }
@@ -1469,13 +1802,146 @@ public partial class PosViewModel : ObservableObject
     }
 
     [RelayCommand]
+    public void CancelarVentaActual()
+    {
+        Carrito.Clear();
+        _productosRepetidosConfirmados.Clear();
+        PagoRecibidoTexto = string.Empty;
+        PagoRecibidoCarrito = 0;
+        MixtoOtroTexto = string.Empty;
+        MixtoOtroMonto = 0;
+        RecalcularTotales();
+        MensajeAlerta = "Venta cancelada. No se generó ningún folio.";
+        EsAlertaError = false;
+    }
+
+    [RelayCommand]
     public void VaciarCarrito()
     {
         Carrito.Clear();
         _productosRepetidosConfirmados.Clear();
         PagoRecibidoTexto = string.Empty;
         PagoRecibidoCarrito = 0;
+        MixtoOtroTexto = string.Empty;
+        MixtoOtroMonto = 0;
         RecalcularTotales();
+    }
+
+    [RelayCommand]
+    public async Task CancelarVentaRegistradaAsync(VentaRegistradaItem? venta)
+    {
+        if (venta is null || venta.MovimientoIds.Count == 0)
+            return;
+
+        var confirmar = System.Windows.MessageBox.Show(
+            $"¿Cancelar la venta {venta.Folio} por {venta.Total:C2} MXN?\n\nSe restaurará el stock al inventario, se ajustará la caja del turno si aplica y el folio {venta.Folio} quedará disponible para la siguiente venta efectiva.",
+            "Confirmar cancelación de venta",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (confirmar != MessageBoxResult.Yes)
+            return;
+
+        using var tx = await _db.Database.BeginTransactionAsync();
+        try
+        {
+            var movs = await _db.MovimientosVenta
+                .Where(m => venta.MovimientoIds.Contains(m.Id))
+                .ToListAsync();
+
+            if (movs.Count == 0)
+            {
+                await tx.RollbackAsync();
+                MensajeHistorial = $"No se encontraron registros activos para la venta {venta.Folio}.";
+                EsErrorHistorial = true;
+                return;
+            }
+
+            foreach (var mov in movs)
+            {
+                var prodDb = await _db.Productos.FirstOrDefaultAsync(p => p.Id == mov.ProductoId);
+                if (prodDb is not null)
+                {
+                    prodDb.StockActual += mov.CantidadVendida;
+                    prodDb.VendidosTotales = Math.Max(0, prodDb.VendidosTotales - mov.CantidadVendida);
+                }
+            }
+
+            var sesionAbierta = await _db.CajaSesiones
+                .OrderByDescending(c => c.Id)
+                .FirstOrDefaultAsync(c => c.Estado == "Abierta");
+
+            if (sesionAbierta is not null && venta.FechaHora >= sesionAbierta.FechaApertura)
+            {
+                decimal totalVenta = movs.Sum(m => m.PrecioUnitario * m.CantidadVendida);
+                switch (NormalizarMetodoPago(venta.MetodoPago))
+                {
+                    case "Tarjeta":
+                        sesionAbierta.VentasTarjetaTotal = Math.Max(0m, sesionAbierta.VentasTarjetaTotal - totalVenta);
+                        break;
+                    case "Transferencia":
+                        sesionAbierta.VentasTransferenciaTotal = Math.Max(0m, sesionAbierta.VentasTransferenciaTotal - totalVenta);
+                        break;
+                    case "Pago Mixto":
+                        decimal descontarMixto = Math.Min(sesionAbierta.VentasMixtoTotal, totalVenta);
+                        sesionAbierta.VentasMixtoTotal = Math.Max(0m, sesionAbierta.VentasMixtoTotal - descontarMixto);
+                        decimal restanteEfectivo = totalVenta - descontarMixto;
+                        if (restanteEfectivo > 0m)
+                            sesionAbierta.VentasEfectivoTotal = Math.Max(0m, sesionAbierta.VentasEfectivoTotal - restanteEfectivo);
+                        break;
+                    default:
+                        sesionAbierta.VentasEfectivoTotal = Math.Max(0m, sesionAbierta.VentasEfectivoTotal - totalVenta);
+                        break;
+                }
+            }
+
+            _db.MovimientosVenta.RemoveRange(movs);
+            await _db.SaveChangesAsync();
+            await tx.CommitAsync();
+
+            MensajeHistorial = $"Venta {venta.Folio} cancelada. Stock restaurado y el folio {venta.Folio} quedó disponible para la siguiente venta efectiva.";
+            EsErrorHistorial = false;
+            MensajeAlerta = MensajeHistorial;
+            EsAlertaError = false;
+
+            await CargarCajaAsync();
+            await CargarVentasRegistradasAsync();
+            VentaCompletada?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            await tx.RollbackAsync();
+            MensajeHistorial = $"Error al cancelar la venta {venta.Folio}: {ex.Message}";
+            EsErrorHistorial = true;
+        }
+    }
+
+    public static async Task<string> GenerarSiguienteFolioAsync(AppDbContext db)
+    {
+        var folios = await db.MovimientosVenta
+            .AsNoTracking()
+            .Select(m => m.FolioVenta)
+            .Distinct()
+            .ToListAsync();
+
+        var usados = new HashSet<int>();
+        foreach (var f in folios)
+        {
+            if (string.IsNullOrWhiteSpace(f)) continue;
+            string limpio = f.Trim();
+            if (limpio.StartsWith("V-", StringComparison.OrdinalIgnoreCase) &&
+                int.TryParse(limpio[2..], NumberStyles.Integer, CultureInfo.InvariantCulture, out int num) &&
+                num > 0)
+            {
+                usados.Add(num);
+            }
+        }
+
+        int candidato = 1;
+        while (usados.Contains(candidato))
+            candidato++;
+
+        return $"V-{candidato:D3}";
     }
 
     public void ActualizarFotoProducto(string? codigoBarras, string rutaRelativa)

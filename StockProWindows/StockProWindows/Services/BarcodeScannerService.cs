@@ -115,6 +115,10 @@ public class BarcodeScannerService : IBarcodeScannerService
 
     private ManagementEventWatcher? _plugInWatcher;
     private ManagementEventWatcher? _unplugWatcher;
+    private readonly System.Timers.Timer _hotPlugDebounceTimer;
+    private int _deteccionAutoEnCurso;
+    private int _deteccionAutoPendiente;
+    private string? _mensajeHotPlugPendiente;
 
     private readonly object _hidLock = new();
     private readonly Dictionary<IntPtr, HidBufferState> _hidBuffers = new();
@@ -301,6 +305,9 @@ public class BarcodeScannerService : IBarcodeScannerService
         _serialQuietTimer = new System.Timers.Timer(120) { AutoReset = false };
         _serialQuietTimer.Elapsed += (_, _) => FlushSerialQuietBuffer();
 
+        _hotPlugDebounceTimer = new System.Timers.Timer(280) { AutoReset = false };
+        _hotPlugDebounceTimer.Elapsed += (_, _) => EjecutarDeteccionAutomaticaFondo();
+
         _ = Task.Run(() => ProcesarColaLecturasAsync(_disposeCts.Token));
 
         IniciarMonitorHotPlug();
@@ -456,9 +463,10 @@ public class BarcodeScannerService : IBarcodeScannerService
         }
 
         string codigoLimpio = LimpiarCodigoConservandoCeros(codigoRaw);
-        if (string.IsNullOrEmpty(codigoLimpio))
+        if (!EsCodigoBarrasValido(codigoLimpio, formato, out string motivoInvalido))
         {
-            RegistrarLog(nombreDispositivo, metodoConexion, "Se recibió un código vacío o inválido.", "Advertencia");
+            RegistrarLog(nombreDispositivo, metodoConexion,
+                $"Lectura descartada: '{codigoLimpio}' no es un código de barras válido ({motivoInvalido}).", "Advertencia");
             return false;
         }
 
@@ -574,6 +582,87 @@ public class BarcodeScannerService : IBarcodeScannerService
         }
         return sb.ToString().Trim();
     }
+
+    private static readonly Regex BarcodeCharsetRegex = new(@"^[A-Za-z0-9\-_./+$*#]+$", RegexOptions.Compiled);
+    private static readonly Regex DecimalPriceRegex = new(@"^-?\d+[,.]\d+$", RegexOptions.Compiled);
+
+    public static bool EsDigitoVerificadorGtinValido(string code)
+    {
+        if (string.IsNullOrEmpty(code) || !code.All(char.IsDigit))
+            return true;
+        if (code.Length is not (8 or 12 or 13 or 14))
+            return true;
+
+        int sum = 0;
+        for (int i = code.Length - 2, pos = 0; i >= 0; i--, pos++)
+        {
+            int digit = code[i] - '0';
+            sum += digit * (pos % 2 == 0 ? 3 : 1);
+        }
+        int expected = (10 - (sum % 10)) % 10;
+        return expected == (code[^1] - '0');
+    }
+
+    public static bool EsCodigoBarrasValido(string? raw, string? formato, out string motivo)
+    {
+        string clean = LimpiarCodigoConservandoCeros(raw);
+        if (string.IsNullOrEmpty(clean))
+        {
+            motivo = "El código está vacío o no contiene caracteres válidos.";
+            return false;
+        }
+
+        if (clean.Any(char.IsWhiteSpace))
+        {
+            motivo = "Un código de barras no puede contener espacios internos ni saltos de línea.";
+            return false;
+        }
+
+        if (clean.Length < 6)
+        {
+            motivo = $"Tiene solo {clean.Length} caracter(es). Los números cortos (1, 2, 10, 50, 100...) son cantidades o precios, no códigos de barras (mínimo 6 caracteres).";
+            return false;
+        }
+
+        if (clean.Length > 64)
+        {
+            motivo = "Excede la longitud máxima admitida para códigos de barras (máximo 64 caracteres).";
+            return false;
+        }
+
+        if (clean[0] is '$' or '€' or '£' or '¥' ||
+            DecimalPriceRegex.IsMatch(clean) ||
+            clean.Contains('%') ||
+            clean.Contains('='))
+        {
+            motivo = "Parece un precio, cantidad monetaria o valor decimal, no un código de barras.";
+            return false;
+        }
+
+        if (!BarcodeCharsetRegex.IsMatch(clean))
+        {
+            motivo = "Contiene caracteres no permitidos en códigos de barras (signos de puntuación, comas, acentos o caracteres especiales).";
+            return false;
+        }
+
+        string fmtUpper = (formato ?? string.Empty).ToUpperInvariant();
+        bool esGtinExplicito =
+            fmtUpper.Contains("EAN_13") || fmtUpper.Contains("EAN-13") || fmtUpper == "13" ||
+            fmtUpper.Contains("EAN_8") || fmtUpper.Contains("EAN-8") || fmtUpper == "8" ||
+            fmtUpper.Contains("UPC_A") || fmtUpper.Contains("UPC-A") || fmtUpper == "14";
+
+        if (esGtinExplicito && clean.All(char.IsDigit) && clean.Length is 8 or 12 or 13 or 14 && !EsDigitoVerificadorGtinValido(clean))
+        {
+            motivo = $"El dígito verificador GS1/EAN no coincide para el formato {formato}.";
+            return false;
+        }
+
+        motivo = string.Empty;
+        return true;
+    }
+
+    public static bool EsCodigoBarrasValido(string? raw, string? formato = null) =>
+        EsCodigoBarrasValido(raw, formato, out _);
 
     public static List<string> ObtenerCandidatosEquivalentesCodigo(string? raw)
     {
@@ -953,6 +1042,63 @@ public class BarcodeScannerService : IBarcodeScannerService
         }
     }
 
+    private void ProgramarDeteccionAutomatica(string? mensajeEstado = null, int delayMs = 280)
+    {
+        if (_disposed) return;
+
+        if (!string.IsNullOrWhiteSpace(mensajeEstado))
+            _mensajeHotPlugPendiente = mensajeEstado;
+
+        try
+        {
+            _hotPlugDebounceTimer.Stop();
+            _hotPlugDebounceTimer.Interval = Math.Clamp(delayMs, 80, 1500);
+            _hotPlugDebounceTimer.Start();
+        }
+        catch
+        {
+            // Ignorar si ya se está cerrando
+        }
+    }
+
+    private void EjecutarDeteccionAutomaticaFondo()
+    {
+        if (_disposed) return;
+        if (Interlocked.Exchange(ref _deteccionAutoEnCurso, 1) == 1)
+        {
+            Interlocked.Exchange(ref _deteccionAutoPendiente, 1);
+            return;
+        }
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                do
+                {
+                    Interlocked.Exchange(ref _deteccionAutoPendiente, 0);
+                    if (_disposed) break;
+
+                    string? msg = Interlocked.Exchange(ref _mensajeHotPlugPendiente, null);
+                    DetectarEscaneresWindows();
+                    if (!string.IsNullOrWhiteSpace(msg))
+                        SafeBeginInvoke(() => EstadoCambiado?.Invoke(msg));
+                }
+                while (!_disposed && Interlocked.Exchange(ref _deteccionAutoPendiente, 0) == 1);
+            }
+            catch
+            {
+                // Ignorar errores transitorios durante hot-plug
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _deteccionAutoEnCurso, 0);
+                if (!_disposed && Interlocked.CompareExchange(ref _deteccionAutoPendiente, 0, 1) == 1)
+                    EjecutarDeteccionAutomaticaFondo();
+            }
+        });
+    }
+
     private void IniciarMonitorHotPlug()
     {
         try
@@ -962,54 +1108,58 @@ public class BarcodeScannerService : IBarcodeScannerService
             _plugInWatcher = new ManagementEventWatcher(insertQuery);
             _plugInWatcher.EventArrived += (sender, e) =>
             {
-                SafeBeginInvoke(() =>
+                if (_disposed) return;
+                string infoDispositivo = "Dispositivo USB / Bluetooth";
+                try
                 {
-                    string infoDispositivo = "Dispositivo USB / Bluetooth";
-                    try
+                    if (e.NewEvent?["TargetInstance"] is ManagementBaseObject target)
                     {
-                        if (e.NewEvent?["TargetInstance"] is ManagementBaseObject target)
+                        string rawName = target["Name"]?.ToString() ?? "";
+                        string rawId = target["DeviceID"]?.ToString() ?? "";
+                        string pnpClass = target["PNPClass"]?.ToString() ?? "";
+                        string desc = target["Description"]?.ToString() ?? "";
+
+                        bool esBt = EsRutaBluetooth(rawId) || pnpClass.Equals("Bluetooth", StringComparison.OrdinalIgnoreCase);
+                        bool esCelular = rawName.Contains("phone", StringComparison.OrdinalIgnoreCase) ||
+                                         rawName.Contains("celular", StringComparison.OrdinalIgnoreCase) ||
+                                         rawName.Contains("smartphone", StringComparison.OrdinalIgnoreCase) ||
+                                         rawName.Contains("android", StringComparison.OrdinalIgnoreCase) ||
+                                         rawName.Contains("iphone", StringComparison.OrdinalIgnoreCase);
+
+                        bool esScanner = CoincidePalabraClaveEscaner(rawName) ||
+                                         CoincidePalabraClaveEscaner(desc) ||
+                                         pnpClass.Contains("Scanner", StringComparison.OrdinalIgnoreCase);
+
+                        bool esPuertoCom = pnpClass.Equals("Ports", StringComparison.OrdinalIgnoreCase) ||
+                                           rawName.Contains("(COM", StringComparison.OrdinalIgnoreCase);
+
+                        string label = !string.IsNullOrWhiteSpace(rawName) ? rawName : desc;
+                        if (esBt)
                         {
-                            string rawName = target["Name"]?.ToString() ?? "";
-                            string rawId = target["DeviceID"]?.ToString() ?? "";
-                            string pnpClass = target["PNPClass"]?.ToString() ?? "";
-                            string desc = target["Description"]?.ToString() ?? "";
-
-                            bool esBt = EsRutaBluetooth(rawId) || pnpClass.Equals("Bluetooth", StringComparison.OrdinalIgnoreCase);
-                            bool esCelular = rawName.Contains("phone", StringComparison.OrdinalIgnoreCase) ||
-                                             rawName.Contains("celular", StringComparison.OrdinalIgnoreCase) ||
-                                             rawName.Contains("smartphone", StringComparison.OrdinalIgnoreCase) ||
-                                             rawName.Contains("android", StringComparison.OrdinalIgnoreCase) ||
-                                             rawName.Contains("iphone", StringComparison.OrdinalIgnoreCase);
-
-                            bool esScanner = CoincidePalabraClaveEscaner(rawName) ||
-                                             CoincidePalabraClaveEscaner(desc) ||
-                                             pnpClass.Contains("Scanner", StringComparison.OrdinalIgnoreCase);
-
-                            string label = !string.IsNullOrWhiteSpace(rawName) ? rawName : desc;
-                            if (esBt)
-                            {
-                                infoDispositivo = esCelular
-                                    ? $"Celular / Móvil Bluetooth '{label}'"
-                                    : $"Escáner Bluetooth '{label}'";
-                            }
-                            else if (esScanner)
-                            {
-                                infoDispositivo = $"Escáner USB '{label}'";
-                            }
-                            else if (!string.IsNullOrWhiteSpace(label))
-                            {
-                                infoDispositivo = $"Dispositivo '{label}'";
-                            }
+                            infoDispositivo = esCelular
+                                ? $"Celular / Móvil Bluetooth '{label}'"
+                                : $"Escáner / Dispositivo Bluetooth '{label}'";
+                        }
+                        else if (esScanner)
+                        {
+                            infoDispositivo = $"Escáner USB '{label}'";
+                        }
+                        else if (esPuertoCom)
+                        {
+                            infoDispositivo = $"Puerto COM '{label}'";
+                        }
+                        else if (!string.IsNullOrWhiteSpace(label))
+                        {
+                            infoDispositivo = $"Dispositivo '{label}'";
                         }
                     }
-                    catch
-                    {
-                        // Fallback genérico
-                    }
+                }
+                catch
+                {
+                    // Fallback genérico
+                }
 
-                    DetectarEscaneresWindows();
-                    EstadoCambiado?.Invoke($"Hardware conectado en Windows: {infoDispositivo}. Listo para escanear.");
-                });
+                ProgramarDeteccionAutomatica($"Hardware conectado en Windows: {infoDispositivo}. Listo para escanear.");
             };
             _plugInWatcher.Start();
 
@@ -1018,23 +1168,20 @@ public class BarcodeScannerService : IBarcodeScannerService
             _unplugWatcher = new ManagementEventWatcher(removeQuery);
             _unplugWatcher.EventArrived += (sender, e) =>
             {
-                SafeBeginInvoke(() =>
+                if (_disposed) return;
+                string label = "Dispositivo";
+                try
                 {
-                    string label = "Dispositivo";
-                    try
+                    if (e.NewEvent?["TargetInstance"] is ManagementBaseObject target)
                     {
-                        if (e.NewEvent?["TargetInstance"] is ManagementBaseObject target)
-                        {
-                            string rawName = target["Name"]?.ToString() ?? "";
-                            if (!string.IsNullOrWhiteSpace(rawName))
-                                label = rawName;
-                        }
+                        string rawName = target["Name"]?.ToString() ?? "";
+                        if (!string.IsNullOrWhiteSpace(rawName))
+                            label = rawName;
                     }
-                    catch { }
+                }
+                catch { }
 
-                    DetectarEscaneresWindows();
-                    EstadoCambiado?.Invoke($"Dispositivo '{label}' desconectado de Windows. Lista actualizada.");
-                });
+                ProgramarDeteccionAutomatica($"Dispositivo '{label}' desconectado de Windows. Lista actualizada.");
             };
             _unplugWatcher.Start();
         }
@@ -1077,6 +1224,47 @@ public class BarcodeScannerService : IBarcodeScannerService
                 movil.DetalleDriver));
         }
 
+        // Si el puerto COM activo fue desconectado físicamente, liberarlo para permitir auto-reconexión
+        if (_serialPort is not null)
+        {
+            string puertoActual = _serialPort.PortName;
+            bool siguePresente = lista.Any(d =>
+                d.TipoConexion.Contains("COM", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(d.PuertoOId, puertoActual, StringComparison.OrdinalIgnoreCase));
+            if (!siguePresente || !_serialPort.IsOpen)
+            {
+                DesconectarPuertoCom();
+            }
+        }
+
+        // Auto-conectar escáneres USB-COM / Bluetooth SPP recién conectados y reflejar estado 'Conectado'
+        if (_serialPort is null || !_serialPort.IsOpen)
+        {
+            var comAuto = lista.FirstOrDefault(d =>
+                d.TipoConexion.Contains("COM", StringComparison.OrdinalIgnoreCase) &&
+                !EsDispositivoBloqueado(d.PuertoOId) &&
+                (PalabrasClaveEscaner.Any(k => d.Nombre.Contains(k, StringComparison.OrdinalIgnoreCase)) ||
+                 d.TipoConexion.Contains("Bluetooth SPP", StringComparison.OrdinalIgnoreCase) ||
+                 d.DetalleDriver.Contains("CH340", StringComparison.OrdinalIgnoreCase) ||
+                 d.DetalleDriver.Contains("CP210", StringComparison.OrdinalIgnoreCase) ||
+                 d.DetalleDriver.Contains("FTDI", StringComparison.OrdinalIgnoreCase) ||
+                 d.DetalleDriver.Contains("Prolific", StringComparison.OrdinalIgnoreCase) ||
+                 d.DetalleDriver.Contains("STMicro", StringComparison.OrdinalIgnoreCase)));
+
+            if (comAuto is not null && ConectarPuertoComInterno(comAuto.PuertoOId, 9600, refrescarLista: false))
+            {
+                int idx = lista.FindIndex(d => string.Equals(d.PuertoOId, comAuto.PuertoOId, StringComparison.OrdinalIgnoreCase));
+                if (idx >= 0)
+                {
+                    lista[idx] = lista[idx] with { Estado = "Conectado" };
+                }
+                if (_dispositivosMapa.TryGetValue(comAuto.PuertoOId, out var devCom))
+                {
+                    devCom.Estado = EstadoDispositivoEscaneo.Conectado;
+                }
+            }
+        }
+
         EscaneresDetectados = lista;
 
         var bluetoothEncontrados = lista.Where(d =>
@@ -1091,28 +1279,12 @@ public class BarcodeScannerService : IBarcodeScannerService
                              primerBt.Nombre.Contains("android", StringComparison.OrdinalIgnoreCase) ||
                              primerBt.Nombre.Contains("iphone", StringComparison.OrdinalIgnoreCase);
             string tipoBt = esCelular ? "Celular / Móvil Bluetooth" : "Escáner Bluetooth";
-            EstadoCambiado?.Invoke($"Dispositivo Bluetooth encontrado: {tipoBt} '{primerBt.Nombre}' ({primerBt.TipoConexion})");
+            SafeBeginInvoke(() =>
+                EstadoCambiado?.Invoke($"Dispositivo Bluetooth encontrado: {tipoBt} '{primerBt.Nombre}' ({primerBt.TipoConexion})"));
         }
 
         DispositivosActualizados?.Invoke(EscaneresDetectados);
         NotificarDispositivosUniversales();
-
-        if (_serialPort is null || !_serialPort.IsOpen)
-        {
-            var comAuto = lista.FirstOrDefault(d =>
-                d.TipoConexion.Contains("COM", StringComparison.OrdinalIgnoreCase) &&
-                !EsDispositivoBloqueado(d.PuertoOId) &&
-                (PalabrasClaveEscaner.Any(k => d.Nombre.Contains(k, StringComparison.OrdinalIgnoreCase)) ||
-                 d.TipoConexion.Contains("Bluetooth SPP", StringComparison.OrdinalIgnoreCase) ||
-                 d.DetalleDriver.Contains("CH340", StringComparison.OrdinalIgnoreCase) ||
-                 d.DetalleDriver.Contains("CP210", StringComparison.OrdinalIgnoreCase) ||
-                 d.DetalleDriver.Contains("FTDI", StringComparison.OrdinalIgnoreCase) ||
-                 d.DetalleDriver.Contains("Prolific", StringComparison.OrdinalIgnoreCase) ||
-                 d.DetalleDriver.Contains("STMicro", StringComparison.OrdinalIgnoreCase)));
-
-            if (comAuto is not null)
-                ConectarPuertoComInterno(comAuto.PuertoOId, 9600, refrescarLista: false);
-        }
 
         return lista;
     }
@@ -1672,14 +1844,14 @@ public class BarcodeScannerService : IBarcodeScannerService
             {
                 usUsagePage = 0x01,
                 usUsage = 0x06,
-                dwFlags = RIDEV_INPUTSINK,
+                dwFlags = RIDEV_INPUTSINK | RIDEV_DEVNOTIFY,
                 hwndTarget = hwnd
             },
             new()
             {
                 usUsagePage = 0x8C,
                 usUsage = 0x02,
-                dwFlags = RIDEV_INPUTSINK,
+                dwFlags = RIDEV_INPUTSINK | RIDEV_DEVNOTIFY,
                 hwndTarget = hwnd
             }
         };
@@ -1694,7 +1866,53 @@ public class BarcodeScannerService : IBarcodeScannerService
     public bool ProcesarMensajeVentana(int msg, IntPtr wParam, IntPtr lParam)
     {
         const int WM_INPUT = 0x00FF;
-        if (_disposed || msg != WM_INPUT)
+        const int WM_INPUT_DEVICE_CHANGE = 0x00FE;
+        const int WM_DEVICECHANGE = 0x0219;
+        const int GIDC_ARRIVAL = 1;
+        const int GIDC_REMOVAL = 2;
+        const int DBT_DEVNODES_CHANGED = 0x0007;
+        const int DBT_DEVICEARRIVAL = 0x8000;
+        const int DBT_DEVICEREMOVECOMPLETE = 0x8004;
+
+        if (_disposed)
+            return false;
+
+        if (msg == WM_INPUT_DEVICE_CHANGE)
+        {
+            int cambio = wParam.ToInt32();
+            if (cambio == GIDC_ARRIVAL)
+            {
+                string path = lParam != IntPtr.Zero ? ObtenerNombreDispositivoRaw(lParam) : string.Empty;
+                bool esBt = !string.IsNullOrEmpty(path) && EsRutaBluetooth(path);
+                string desc = esBt ? "Escáner / dispositivo Bluetooth HID" : "Escáner / dispositivo USB HID";
+                ProgramarDeteccionAutomatica($"Detectado en automático: {desc} conectado.", delayMs: 180);
+            }
+            else if (cambio == GIDC_REMOVAL)
+            {
+                ProgramarDeteccionAutomatica("Dispositivo HID desconectado. Lista actualizada automáticamente.", delayMs: 180);
+            }
+            return false;
+        }
+
+        if (msg == WM_DEVICECHANGE)
+        {
+            int evento = wParam.ToInt32();
+            if (evento == DBT_DEVICEARRIVAL)
+            {
+                ProgramarDeteccionAutomatica("Nuevo dispositivo USB / Bluetooth / COM conectado. Actualizando escáneres...", delayMs: 250);
+            }
+            else if (evento == DBT_DEVICEREMOVECOMPLETE)
+            {
+                ProgramarDeteccionAutomatica("Dispositivo USB / Bluetooth / COM desconectado. Actualizando escáneres...", delayMs: 250);
+            }
+            else if (evento == DBT_DEVNODES_CHANGED)
+            {
+                ProgramarDeteccionAutomatica(delayMs: 380);
+            }
+            return false;
+        }
+
+        if (msg != WM_INPUT)
             return false;
 
         uint dwSize = 0;
@@ -1825,10 +2043,12 @@ public class BarcodeScannerService : IBarcodeScannerService
             if (esTerminador)
             {
                 _hidQuietTimer.Stop();
-                if (state.Buffer.Length >= 3 && elapsed <= 300)
+                if (state.Buffer.Length >= 6 && elapsed <= 300)
                 {
                     string codigo = state.Buffer.ToString();
                     state.Buffer.Clear();
+                    if (!EsCodigoBarrasValido(codigo))
+                        return false;
                     RegistrarAprendizajeAutomaticoSiAplica();
 
                     string devId = string.IsNullOrWhiteSpace(state.DevicePath) ? "HID-UNIVERSAL" : state.DevicePath;
@@ -1889,6 +2109,8 @@ public class BarcodeScannerService : IBarcodeScannerService
 
         foreach (var item in listos)
         {
+            if (!EsCodigoBarrasValido(item.Codigo))
+                continue;
             RegistrarAprendizajeAutomaticoSiAplica();
             RecibirCodigoExterno(
                 item.Codigo,
@@ -1963,6 +2185,8 @@ public class BarcodeScannerService : IBarcodeScannerService
         try { _hidQuietTimer.Dispose(); } catch { }
         try { _serialQuietTimer.Stop(); } catch { }
         try { _serialQuietTimer.Dispose(); } catch { }
+        try { _hotPlugDebounceTimer.Stop(); } catch { }
+        try { _hotPlugDebounceTimer.Dispose(); } catch { }
         try { DesconectarPuertoCom(); } catch { }
 
         var plugInWatcher = _plugInWatcher;
@@ -1992,6 +2216,7 @@ public class BarcodeScannerService : IBarcodeScannerService
     private const uint RIDI_DEVICEINFO = 0x2000000b;
     private const uint RID_INPUT = 0x10000003;
     private const uint RIDEV_INPUTSINK = 0x00000100;
+    private const uint RIDEV_DEVNOTIFY = 0x00002000;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct RAWINPUTDEVICELIST

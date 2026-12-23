@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import JSZip from 'jszip';
+import { HelpTooltip } from './HelpTooltip';
 import {
   AlertTriangle,
   Archive,
@@ -509,9 +510,16 @@ export function RespaldosView({
       {/* Encabezado y acciones */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Respaldos y Restauración Segura
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+              Respaldos y Restauración Segura
+            </h1>
+            <HelpTooltip
+              title="Respaldos"
+              description="Crea una copia de seguridad completa en archivo .zip con verificación de integridad para que nunca pierdas tus productos, ventas ni configuraciones si cambias de computadora."
+              example="Cada viernes creas un respaldo .zip y lo guardas en una memoria USB; si la PC falla, restauras ese archivo y recuperas todo tal como estaba."
+            />
+          </div>
           <p className="text-sm text-slate-500 mt-0.5">
             Protege tu catálogo, existencias e historial de ventas en paquetes .zip verificados con SHA-256.
           </p>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CheckCircle2, ClipboardCheck, FileSpreadsheet, Plus, Search } from 'lucide-react';
 import { InventarioFisicoSesion, Producto } from '../types/inventory';
+import { HelpTooltip } from './HelpTooltip';
 
 interface InventarioFisicoViewProps {
   productos: Producto[];
@@ -63,9 +64,16 @@ export function InventarioFisicoView({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Inventarios Físicos y Conteos
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+              Inventarios Físicos y Conteos
+            </h1>
+            <HelpTooltip
+              title="Inventario Físico"
+              description="Sirve para comparar lo que dice el sistema contra lo que realmente cuentas en tu tienda o bodega, detectar sobrantes o faltantes y ajustar el stock en un solo paso."
+              example="El sistema marca 20 bolsas pero al contar encuentras 18: capturas 18 en la sesión, ves el faltante (-2) y al aplicarlo el inventario queda cuadrado."
+            />
+          </div>
           <p className="text-sm text-slate-500 mt-0.5">
             Crea sesiones de conteo físico, compara contra el stock del sistema, detecta sobrantes y faltantes y aplica ajustes autorizados.
           </p>

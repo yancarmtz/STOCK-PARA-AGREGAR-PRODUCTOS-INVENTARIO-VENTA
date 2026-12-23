@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { HelpTooltip } from './HelpTooltip';
 import {
   ArrowRight,
   Barcode,
@@ -296,9 +297,16 @@ export function AyudaView({ onNavigate }: AyudaViewProps) {
               <HelpCircle className="w-4 h-4 shrink-0" />
               <span>Centro de Ayuda · Guía paso a paso</span>
             </div>
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-              Cómo usar StockPro Windows (explicado con manzanitas)
-            </h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+                Cómo usar StockPro Windows (explicado con manzanitas)
+              </h1>
+              <HelpTooltip
+                title="Centro de Ayuda"
+                description="Reúne guías paso a paso y respuestas a preguntas frecuentes para aprender a usar cada herramienta del sistema sin complicaciones."
+                example="Si no recuerdas cómo conectar un lector Bluetooth o importar productos desde Excel, buscas la palabra clave aquí y sigues los pasos."
+              />
+            </div>
             <p className="text-sm text-slate-600 leading-relaxed">
               Aquí tienes explicado de forma sencilla, paso a paso y con ejemplos de tienda, para qué
               sirve cada botón y pantalla del sistema.

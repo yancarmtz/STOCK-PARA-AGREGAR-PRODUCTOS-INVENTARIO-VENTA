@@ -25,9 +25,28 @@
             </StackPanel>
 
             <StackPanel>
-                <TextBlock Text="Reportes y Sincronización en Excel (.xlsx)" FontSize="24" FontWeight="Bold" Foreground="#0F172A" />
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Reportes y Sincronización en Excel (.xlsx)" FontSize="24" FontWeight="Bold" Foreground="#020617" VerticalAlignment="Center" />
+                    <Border Style="{StaticResource HelpBadgeBorderStyle}">
+                        <Border.ToolTip>
+                            <ToolTip MaxWidth="340" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" Padding="12">
+                                <StackPanel>
+                                    <TextBlock Text="¿Para qué sirven los Reportes en Excel?" FontWeight="Bold" FontSize="12.5" Foreground="#020617" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                    <TextBlock Text="Resume tus unidades en existencia, artículos vendidos, ingresos y ganancia neta. También permite exportar tu inventario a Excel (.xlsx) o importarlo de regreso." FontSize="12" Foreground="#1E293B" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                    <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="8,6">
+                                        <TextBlock FontSize="11.5" Foreground="#0F172A" TextWrapping="Wrap">
+                                            <Run FontWeight="Bold" Text="Ejemplo: " />
+                                            <Run Text="Descarga el Excel, actualiza precios o stock mínimo de varios productos a la vez y vuelve a importarlo para aplicar todos los cambios." />
+                                        </TextBlock>
+                                    </Border>
+                                </StackPanel>
+                            </ToolTip>
+                        </Border.ToolTip>
+                        <TextBlock Style="{StaticResource HelpBadgeTextStyle}" />
+                    </Border>
+                </StackPanel>
                 <TextBlock Text="Resumen de utilidades, historial por producto y respaldo editable en Excel conectado a SQLite."
-                           FontSize="13" Foreground="#64748B" Margin="0,2,0,0" />
+                           FontSize="14" Foreground="#1E293B" Margin="0,2,0,0" />
             </StackPanel>
         </DockPanel>
 
@@ -44,25 +63,25 @@
             </Grid.ColumnDefinitions>
             <Border Grid.Column="0" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14">
                 <StackPanel>
-                    <TextBlock Text="Stock Total" FontSize="11.5" Foreground="#64748B" />
-                    <TextBlock Text="{Binding TotalStock}" FontSize="20" FontWeight="Bold" Foreground="#0F172A" Margin="0,3,0,0" />
+                    <TextBlock Text="Stock Total" FontSize="12.5" Foreground="#1E293B" />
+                    <TextBlock Text="{Binding TotalStock}" FontSize="20" FontWeight="Bold" Foreground="#020617" Margin="0,3,0,0" />
                 </StackPanel>
             </Border>
             <Border Grid.Column="2" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14">
                 <StackPanel>
-                    <TextBlock Text="Unidades Vendidas" FontSize="11.5" Foreground="#64748B" />
+                    <TextBlock Text="Unidades Vendidas" FontSize="12.5" Foreground="#1E293B" />
                     <TextBlock Text="{Binding TotalVendidos}" FontSize="20" FontWeight="Bold" Foreground="#0F6CBD" Margin="0,3,0,0" />
                 </StackPanel>
             </Border>
             <Border Grid.Column="4" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14">
                 <StackPanel>
-                    <TextBlock Text="Ingresos Totales (MXN)" FontSize="11.5" Foreground="#64748B" />
-                    <TextBlock Text="{Binding IngresosTotales, StringFormat='{}{0:C2}'}" FontSize="20" FontWeight="Bold" Foreground="#0F172A" Margin="0,3,0,0" />
+                    <TextBlock Text="Ingresos Totales (MXN)" FontSize="12.5" Foreground="#1E293B" />
+                    <TextBlock Text="{Binding IngresosTotales, StringFormat='{}{0:C2}'}" FontSize="20" FontWeight="Bold" Foreground="#020617" Margin="0,3,0,0" />
                 </StackPanel>
             </Border>
             <Border Grid.Column="6" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14">
                 <StackPanel>
-                    <TextBlock Text="Ganancia Neta (MXN)" FontSize="11.5" Foreground="#15803D" FontWeight="SemiBold" />
+                    <TextBlock Text="Ganancia Neta (MXN)" FontSize="12.5" Foreground="#15803D" FontWeight="SemiBold" />
                     <TextBlock Text="{Binding GananciaTotalNeta, StringFormat='{}{0:C2}'}" FontSize="20" FontWeight="Bold" Foreground="#16A34A" Margin="0,3,0,0" />
                 </StackPanel>
             </Border>
@@ -70,7 +89,7 @@
 
         <TextBlock Grid.Row="2"
                    Text="{Binding MensajeEstado}"
-                   FontSize="13"
+                   FontSize="14"
                    FontWeight="SemiBold"
                    Foreground="#0F6CBD"
                    Margin="0,0,0,10" />
@@ -81,7 +100,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <TextBlock Grid.Row="0" Text="Resumen General de Inventario (haz clic en un producto para ver su historial)" FontSize="13" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,8" />
+                <TextBlock Grid.Row="0" Text="Resumen General de Inventario (haz clic en un producto para ver su historial)" FontSize="14" FontWeight="Bold" Foreground="#020617" Margin="0,0,0,8" />
                 <DataGrid Grid.Row="1"
                           ItemsSource="{Binding ResumenProductos}"
                           SelectedItem="{Binding ProductoReporteSeleccionado}"
@@ -116,7 +135,7 @@
                 </Grid.RowDefinitions>
                 <DockPanel Grid.Row="0" Margin="0,0,0,6">
                     <TextBlock Text="{Binding ProductoReporteSeleccionado.Nombre, StringFormat='Historial del producto: {0}', TargetNullValue='Selecciona un producto de la tabla superior para ver su historial'}"
-                               FontSize="13" FontWeight="Bold" Foreground="#0F6CBD" />
+                               FontSize="14" FontWeight="Bold" Foreground="#0F6CBD" />
                 </DockPanel>
                 <DataGrid Grid.Row="1"
                           ItemsSource="{Binding HistorialProductoSeleccionado}"

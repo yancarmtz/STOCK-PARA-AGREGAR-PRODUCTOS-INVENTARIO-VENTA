@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Building2, CheckCircle2, Shield, Users } from 'lucide-react';
 import { ConfiguracionNegocio, Usuario } from '../types/inventory';
+import { HelpTooltip } from './HelpTooltip';
 
 interface ConfiguracionViewProps {
   config: ConfiguracionNegocio;
@@ -81,9 +82,16 @@ export function ConfiguracionView({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-          Configuración del Negocio y Usuarios
-        </h1>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+            Configuración del Negocio y Usuarios
+          </h1>
+          <HelpTooltip
+            title="Configuración"
+            description="Personaliza el nombre de tu negocio, RFC, dirección, teléfono, mensaje del ticket e IVA, además de administrar los usuarios y roles que usan el sistema."
+            example="Cambias el nombre comercial a 'Desechables San José' y el pie de ticket a '¡Gracias por su preferencia!' para que aparezca en tus comprobantes."
+          />
+        </div>
         <p className="text-sm text-slate-500 mt-0.5">
           Personaliza los datos de tu empresa, el formato de tickets de venta y el control de usuarios con roles y permisos.
         </p>

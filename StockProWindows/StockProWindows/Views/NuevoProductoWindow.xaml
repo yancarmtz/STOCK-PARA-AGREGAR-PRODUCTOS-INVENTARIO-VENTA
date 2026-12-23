@@ -34,10 +34,10 @@
             <TextBlock Text="Producto No Registrado"
                        FontSize="20"
                        FontWeight="Bold"
-                       Foreground="#0F172A" />
+                       Foreground="#020617" />
             <TextBlock Text="El código escaneado no está en la base de datos local."
-                       FontSize="12"
-                       Foreground="#64748B"
+                       FontSize="13"
+                       Foreground="#1E293B"
                        Margin="0,2,0,0" />
         </StackPanel>
 
@@ -48,11 +48,11 @@
                         Visibility="{Binding MensajeSinGuardarAviso, Converter={StaticResource NullToVisibilityConverter}}">
                     <StackPanel>
                         <TextBlock Text="Producto aún sin guardar"
-                                   FontSize="12.5"
+                                   FontSize="13.5"
                                    FontWeight="Bold"
                                    Foreground="#92400E" />
                         <TextBlock Text="{Binding MensajeSinGuardarAviso}"
-                                   FontSize="11.5"
+                                   FontSize="12.5"
                                    Foreground="#78350F"
                                    TextWrapping="Wrap"
                                    Margin="0,3,0,8" />
@@ -67,12 +67,12 @@
                 <Border Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,12">
                     <StackPanel>
                         <TextBlock Text="{Binding MensajeNoExiste}"
-                                   FontSize="13"
+                                   FontSize="14"
                                    FontWeight="Bold"
                                    Foreground="#991B1B"
                                    TextWrapping="Wrap" />
                         <TextBlock Text="Completa los datos manualmente abajo para registrarlo de forma 100% local."
-                                   FontSize="11"
+                                   FontSize="12"
                                    Foreground="#B91C1C"
                                    TextWrapping="Wrap"
                                    Margin="0,3,0,0" />
@@ -83,18 +83,18 @@
                 <Border Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,10"
                         Visibility="{Binding MensajeBusqueda, Converter={StaticResource NullToVisibilityConverter}}">
                     <TextBlock Text="{Binding MensajeBusqueda}"
-                               FontSize="12"
+                               FontSize="13"
                                Foreground="#0F6CBD"
                                TextWrapping="Wrap" />
                 </Border>
 
-                <TextBlock Text="Código de barras (editable)" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,4" />
+                <TextBlock Text="Código de barras (editable)" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,4" />
                 <ui:TextBox Text="{Binding CodigoBarras, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
 
-                <TextBlock Text="Nombre del producto *" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,4" />
+                <TextBlock Text="Nombre del producto *" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,4" />
                 <ui:TextBox Text="{Binding Nombre, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
 
-                <TextBlock Text="Categoría (selecciona o escribe otra)" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,4" />
+                <TextBlock Text="Categoría (selecciona o escribe otra)" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,4" />
                 <ComboBox ItemsSource="{Binding CategoriasDisponibles}"
                           Text="{Binding Categoria, UpdateSourceTrigger=PropertyChanged}"
                           IsEditable="True"
@@ -108,11 +108,11 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0">
-                        <TextBlock Text="Precio de Costo (MXN)" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,4" />
+                        <TextBlock Text="Precio de Costo (MXN)" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,4" />
                         <ui:TextBox Text="{Binding PrecioCosto, UpdateSourceTrigger=PropertyChanged}" />
                     </StackPanel>
                     <StackPanel Grid.Column="2">
-                        <TextBlock Text="Precio de Venta (MXN)" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,4" />
+                        <TextBlock Text="Precio de Venta (MXN)" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,4" />
                         <ui:TextBox Text="{Binding PrecioVenta, UpdateSourceTrigger=PropertyChanged}" />
                     </StackPanel>
                 </Grid>
@@ -126,27 +126,27 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0">
-                        <TextBlock Text="Stock Inicial" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,4" />
+                        <TextBlock Text="Stock Inicial" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,4" />
                         <ui:TextBox Text="{Binding StockInicial, UpdateSourceTrigger=PropertyChanged}" />
                     </StackPanel>
                     <StackPanel Grid.Column="2">
-                        <TextBlock Text="Stock Mínimo" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,4" />
+                        <TextBlock Text="Stock Mínimo" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,4" />
                         <ui:TextBox Text="{Binding StockMinimo, UpdateSourceTrigger=PropertyChanged}" />
                     </StackPanel>
                     <StackPanel Grid.Column="4">
-                        <TextBlock Text="Stock Máximo" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,4" />
+                        <TextBlock Text="Stock Máximo" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,4" />
                         <ui:TextBox Text="{Binding StockMaximo, UpdateSourceTrigger=PropertyChanged}" />
                     </StackPanel>
                 </Grid>
                 <TextBlock Text="Todos los datos son editables antes de guardar y también después en Inventario o Excel."
-                           FontSize="11"
-                           Foreground="#64748B"
+                           FontSize="12"
+                           Foreground="#1E293B"
                            TextWrapping="Wrap"
                            Margin="0,0,0,10" />
 
                 <TextBlock Text="Imagen del producto (haz clic en el recuadro para agregar o cambiar)"
                            FontWeight="SemiBold"
-                           FontSize="12"
+                           FontSize="13"
                            Margin="0,4,0,6" />
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                     <Button Command="{Binding SeleccionarFotoCommand}"
@@ -169,7 +169,7 @@
                                                RenderOptions.BitmapScalingMode="HighQuality" />
                                     </Border>
                                     <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,8,0,0">
-                                        <TextBlock Text="{Binding NombreVistaPrevia}" FontWeight="Bold" FontSize="13" Foreground="#0F172A"
+                                        <TextBlock Text="{Binding NombreVistaPrevia}" FontWeight="Bold" FontSize="14" Foreground="#020617"
                                                    TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
                                     </Border>
                                 </StackPanel>
@@ -223,16 +223,16 @@
                         </Border>
                         <StackPanel Grid.Column="2" VerticalAlignment="Center">
                             <TextBlock Text="QR para tomar foto desde celular"
-                                       FontSize="11.5"
+                                       FontSize="12.5"
                                        FontWeight="Bold"
-                                       Foreground="#0F172A" />
+                                       Foreground="#020617" />
                             <TextBlock Text="Escanea este código con tu teléfono para tomar o actualizar la foto directamente sin salir de esta ventana."
-                                       FontSize="10.5"
-                                       Foreground="#64748B"
+                                       FontSize="11.5"
+                                       Foreground="#1E293B"
                                        TextWrapping="Wrap"
                                        Margin="0,2,0,4" />
                             <TextBlock Text="{Binding UrlMovilQr}"
-                                       FontSize="10"
+                                       FontSize="11.5"
                                        FontFamily="Consolas"
                                        Foreground="#0F6CBD"
                                        TextTrimming="CharacterEllipsis" />

@@ -289,7 +289,7 @@ public class ExcelExportService : IExcelExportService
                 wsMovs.Cell(rMov, 6).Value = mov.Ganancia;
                 wsMovs.Cell(rMov, 7).Value = mov.FechaHora.ToString("o");
                 wsMovs.Cell(rMov, 8).Value = string.IsNullOrWhiteSpace(mov.MetodoPago) ? "Efectivo" : mov.MetodoPago;
-                wsMovs.Cell(rMov, 9).Value = string.IsNullOrWhiteSpace(mov.FolioVenta) ? $"V-{mov.Id:D5}" : mov.FolioVenta;
+                wsMovs.Cell(rMov, 9).Value = string.IsNullOrWhiteSpace(mov.FolioVenta) ? $"V-{mov.Id:D3}" : mov.FolioVenta;
                 wsMovs.Cell(rMov, 10).Value = mov.MontoRecibido > 0m ? mov.MontoRecibido : subtotal;
                 wsMovs.Cell(rMov, 11).Value = mov.CambioEntregado;
                 wsMovs.Cell(rMov, 5).Style.NumberFormat.Format = "$#,##0.00 \"MXN\"";

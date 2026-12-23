@@ -284,6 +284,18 @@ public partial class InventarioViewModel : ObservableObject
             else
                 dispatcher.BeginInvoke(Apply);
         };
+
+        _wifiService.RedActualizada += () =>
+        {
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher is null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+                return;
+
+            if (dispatcher.CheckAccess())
+                ActualizarQrMovil();
+            else
+                dispatcher.BeginInvoke(ActualizarQrMovil);
+        };
     }
 
     private string _ultimoUrlQrInventario = string.Empty;
@@ -1155,9 +1167,9 @@ public partial class InventarioViewModel : ObservableObject
             return;
         }
 
-        if (StockMinimo <= 0)
+        if (StockMinimo < 0)
         {
-            ErrorStockMinimo = "El stock mínimo no puede estar en 0 ni vacío (debe ser mayor a 0 unidades).";
+            ErrorStockMinimo = "El stock mínimo no puede ser negativo (usa 0 o más unidades).";
             CampoErrorSolicitado?.Invoke(nameof(StockMinimo));
             return;
         }

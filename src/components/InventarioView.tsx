@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { HelpTooltip } from './HelpTooltip';
 import {
   AlertCircle,
   Camera,
@@ -682,9 +683,9 @@ export function InventarioView({
 
     const minTrim = stockMinimo.trim();
     const minNum = Number(minTrim);
-    if (!minTrim || !Number.isFinite(minNum) || minNum <= 0) {
+    if (!minTrim || !Number.isFinite(minNum) || minNum < 0) {
       setErroresFormulario({
-        stockMinimo: 'El stock mínimo no puede estar en ceros ni vacío (debe ser mayor a 0 unidades).',
+        stockMinimo: 'El stock mínimo no puede estar vacío ni ser negativo (usa 0 o más unidades).',
       });
       desplazarYEnfocar(existenciasContainerRef.current, stockMinimoInputRef.current);
       return;
@@ -1100,7 +1101,7 @@ export function InventarioView({
                       : 'border border-slate-300 bg-white focus:ring-[#0F6CBD]'
                   }`}
                 />
-                <span className="text-[10px] text-slate-500 block mt-0.5">Alerta roja</span>
+                <span className="text-[10px] text-slate-500 block mt-0.5">0 = vender todo sin alerta</span>
                 {erroresFormulario.stockMinimo && (
                   <div
                     role="alert"
@@ -1237,7 +1238,14 @@ export function InventarioView({
         <div className="p-4 border-b border-slate-200 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-bold text-slate-900">Catálogo de Productos (MXN)</h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-bold text-slate-900">Catálogo de Productos (MXN)</h2>
+                <HelpTooltip
+                  title="Catálogo de Productos"
+                  description="Permite dar de alta, editar o eliminar productos con su código de barras, foto, precios y sus límites de stock mínimo y máximo. Cuando un producto llega a su stock mínimo (mayor a 0), el sistema avisa que ya se tiene poco producto."
+                  example="Si registras 'Vaso #8' con stock mínimo 5 y máximo 50, al vender y quedar 5 piezas verás el aviso de poco producto. Si pones mínimo 0, puedes vender todo sin alertas hasta agotarse."
+                />
+              </div>
               <p className="text-xs text-slate-500 tabular-nums">
                 Mostrando {productosFiltradosYOrdenados.length} de {productos.length} productos
               </p>

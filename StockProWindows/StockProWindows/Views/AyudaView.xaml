@@ -8,18 +8,37 @@
             <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="20" Margin="0,0,0,16">
                 <StackPanel>
                     <TextBlock Text="Centro de Ayuda · Guía paso a paso"
-                               FontSize="12"
+                               FontSize="13"
                                FontWeight="SemiBold"
                                Foreground="#0F6CBD" />
-                    <TextBlock Text="Cómo usar StockPro Windows (explicado con manzanitas)"
-                               FontSize="22"
-                               FontWeight="Bold"
-                               Foreground="#0F172A"
-                               TextWrapping="Wrap"
-                               Margin="0,4,0,6" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,4,0,6">
+                        <TextBlock Text="Cómo usar StockPro Windows (explicado con manzanitas)"
+                                   FontSize="22"
+                                   FontWeight="Bold"
+                                   Foreground="#020617"
+                                   TextWrapping="Wrap"
+                                   VerticalAlignment="Center" />
+                        <Border Style="{StaticResource HelpBadgeBorderStyle}">
+                            <Border.ToolTip>
+                                <ToolTip MaxWidth="340" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" Padding="12">
+                                    <StackPanel>
+                                        <TextBlock Text="¿Para qué sirve el Centro de Ayuda?" FontWeight="Bold" FontSize="12.5" Foreground="#020617" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                        <TextBlock Text="Explica con pasos sencillos y ejemplos prácticos de tienda cómo usar cada pantalla del sistema para cobrar, controlar stock y respaldar tus datos." FontSize="12" Foreground="#1E293B" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                        <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="8,6">
+                                            <TextBlock FontSize="11.5" Foreground="#0F172A" TextWrapping="Wrap">
+                                                <Run FontWeight="Bold" Text="Ejemplo: " />
+                                                <Run Text="Escribe 'arqueo' o 'stock mínimo' en el buscador para leer la guía exacta con ejemplos cotidianos." />
+                                            </TextBlock>
+                                        </Border>
+                                    </StackPanel>
+                                </ToolTip>
+                            </Border.ToolTip>
+                            <TextBlock Style="{StaticResource HelpBadgeTextStyle}" />
+                        </Border>
+                    </StackPanel>
                     <TextBlock Text="Aprende de forma sencilla, paso a paso y con ejemplos de tienda, para qué sirve cada botón y pantalla del sistema."
-                               FontSize="13"
-                               Foreground="#475569"
+                               FontSize="14"
+                               Foreground="#0F172A"
                                TextWrapping="Wrap"
                                Margin="0,0,0,14" />
 
@@ -63,7 +82,7 @@
                     <TextBlock Text="No se encontraron coincidencias con tu búsqueda."
                                FontSize="14"
                                FontWeight="SemiBold"
-                               Foreground="#334155"
+                               Foreground="#0B1220"
                                HorizontalAlignment="Center"
                                Margin="0,0,0,10" />
                     <ui:Button Content="Mostrar toda la guía"
@@ -89,18 +108,18 @@
                                                CommandParameter="{Binding Destino}" />
                                     <StackPanel Margin="0,0,16,0">
                                         <TextBlock Text="{Binding Numero, StringFormat='Sección {0}'}"
-                                                   FontSize="11"
+                                                   FontSize="12"
                                                    FontWeight="Bold"
                                                    Foreground="#0F6CBD" />
                                         <TextBlock Text="{Binding Titulo}"
                                                    FontSize="18"
                                                    FontWeight="Bold"
-                                                   Foreground="#0F172A"
+                                                   Foreground="#020617"
                                                    TextWrapping="Wrap"
                                                    Margin="0,2,0,4" />
                                         <TextBlock Text="{Binding Resumen}"
-                                                   FontSize="13"
-                                                   Foreground="#475569"
+                                                   FontSize="14"
+                                                   Foreground="#0F172A"
                                                    TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DockPanel>
@@ -117,9 +136,9 @@
                                     <!-- Paso a paso -->
                                     <StackPanel Grid.Column="0">
                                         <TextBlock Text="Paso a paso"
-                                                   FontSize="12"
+                                                   FontSize="13"
                                                    FontWeight="SemiBold"
-                                                   Foreground="#64748B"
+                                                   Foreground="#1E293B"
                                                    Margin="0,0,0,10" />
                                         <ItemsControl ItemsSource="{Binding Pasos}">
                                             <ItemsControl.ItemTemplate>
@@ -138,7 +157,7 @@
                                                                 VerticalAlignment="Top"
                                                                 Margin="0,2,0,0">
                                                             <TextBlock Text="{Binding Numero}"
-                                                                       FontSize="11"
+                                                                       FontSize="12"
                                                                        FontWeight="Bold"
                                                                        Foreground="#0F6CBD"
                                                                        HorizontalAlignment="Center"
@@ -146,13 +165,13 @@
                                                         </Border>
                                                         <StackPanel Grid.Column="2">
                                                             <TextBlock Text="{Binding Titulo}"
-                                                                       FontSize="13"
+                                                                       FontSize="14"
                                                                        FontWeight="SemiBold"
-                                                                       Foreground="#0F172A"
+                                                                       Foreground="#020617"
                                                                        TextWrapping="Wrap" />
                                                             <TextBlock Text="{Binding Detalle}"
-                                                                       FontSize="12"
-                                                                       Foreground="#475569"
+                                                                       FontSize="13"
+                                                                       Foreground="#0F172A"
                                                                        TextWrapping="Wrap"
                                                                        Margin="0,2,0,0" />
                                                         </StackPanel>
@@ -166,26 +185,26 @@
                                     <Border Grid.Column="2" Background="#F8FAFC" CornerRadius="8" Padding="14" VerticalAlignment="Top">
                                         <StackPanel>
                                             <TextBlock Text="Ejemplo con manzanitas"
-                                                       FontSize="12"
+                                                       FontSize="13"
                                                        FontWeight="Bold"
-                                                       Foreground="#0F172A"
+                                                       Foreground="#020617"
                                                        Margin="0,0,0,6" />
                                             <TextBlock Text="{Binding Ejemplo}"
-                                                       FontSize="12"
-                                                       Foreground="#334155"
+                                                       FontSize="13"
+                                                       Foreground="#0B1220"
                                                        TextWrapping="Wrap"
                                                        Margin="0,0,0,12" />
 
                                             <Separator Background="#E2E8F0" Margin="0,0,0,10" />
 
                                             <TextBlock Text="Tip práctico"
-                                                       FontSize="11"
+                                                       FontSize="12"
                                                        FontWeight="Bold"
                                                        Foreground="#15803D"
                                                        Margin="0,0,0,4" />
                                             <TextBlock Text="{Binding Consejo}"
-                                                       FontSize="12"
-                                                       Foreground="#475569"
+                                                       FontSize="13"
+                                                       Foreground="#0F172A"
                                                        TextWrapping="Wrap" />
                                         </StackPanel>
                                     </Border>
@@ -202,10 +221,10 @@
                     <TextBlock Text="Preguntas frecuentes"
                                FontSize="17"
                                FontWeight="Bold"
-                               Foreground="#0F172A" />
+                               Foreground="#020617" />
                     <TextBlock Text="Respuestas directas a las dudas más comunes del día a día."
-                               FontSize="12"
-                               Foreground="#64748B"
+                               FontSize="13"
+                               Foreground="#1E293B"
                                Margin="0,2,0,14" />
 
                     <ItemsControl ItemsSource="{Binding FaqsFiltradas}">
@@ -213,13 +232,13 @@
                             <DataTemplate>
                                 <StackPanel Margin="0,0,0,12">
                                     <TextBlock Text="{Binding Pregunta}"
-                                               FontSize="13"
+                                               FontSize="14"
                                                FontWeight="SemiBold"
-                                               Foreground="#0F172A"
+                                               Foreground="#020617"
                                                TextWrapping="Wrap" />
                                     <TextBlock Text="{Binding Respuesta}"
-                                               FontSize="12"
-                                               Foreground="#475569"
+                                               FontSize="13"
+                                               Foreground="#0F172A"
                                                TextWrapping="Wrap"
                                                Margin="0,3,0,0" />
                                 </StackPanel>

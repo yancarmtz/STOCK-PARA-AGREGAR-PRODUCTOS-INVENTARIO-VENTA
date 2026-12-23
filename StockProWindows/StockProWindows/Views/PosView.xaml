@@ -78,8 +78,27 @@
                                       ToolTip="Opcional: si está activado abre una ventana emergente por cada producto escaneado; desactivado agrega directo al carrito para cobrar más rápido." />
                         </StackPanel>
                         <StackPanel>
-                            <TextBlock Text="Punto de Venta (MXN)" FontSize="22" FontWeight="Bold" Foreground="#0F172A" />
-                            <TextBlock Text="Al escanear abre Venta Rápida o agrega directo al carrito." FontSize="12" Foreground="#64748B" />
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Punto de Venta (MXN)" FontSize="22" FontWeight="Bold" Foreground="#020617" VerticalAlignment="Center" />
+                                <Border Style="{StaticResource HelpBadgeBorderStyle}">
+                                    <Border.ToolTip>
+                                        <ToolTip MaxWidth="340" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" Padding="12">
+                                            <StackPanel>
+                                                <TextBlock Text="¿Para qué sirve Punto de Venta?" FontWeight="Bold" FontSize="12.5" Foreground="#020617" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                                <TextBlock Text="Permite escanear o buscar productos para agregarlos al carrito, calcular el cambio automático, cobrar en efectivo, tarjeta, transferencia o pago mixto y descontar el inventario al instante." FontSize="12" Foreground="#1E293B" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                                <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="8,6">
+                                                    <TextBlock FontSize="11.5" Foreground="#0F172A" TextWrapping="Wrap">
+                                                        <Run FontWeight="Bold" Text="Ejemplo: " />
+                                                        <Run Text="Escaneas 2 refrescos de $20, el cliente paga con $50, cobras y el sistema te indica dar $10 de cambio y genera el folio V-001." />
+                                                    </TextBlock>
+                                                </Border>
+                                            </StackPanel>
+                                        </ToolTip>
+                                    </Border.ToolTip>
+                                    <TextBlock Style="{StaticResource HelpBadgeTextStyle}" />
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Text="Al escanear abre Venta Rápida o agrega directo al carrito." FontSize="13" Foreground="#1E293B" />
                         </StackPanel>
                     </DockPanel>
 
@@ -134,7 +153,7 @@
                                             </StackPanel>
                                             <TextBlock Text="{Binding EtiquetaMultiplesUnidades}"
                                                        Visibility="{Binding TieneMultiplesUnidades, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                       FontSize="10"
+                                                       FontSize="11.5"
                                                        FontWeight="SemiBold"
                                                        Foreground="#0F6CBD"
                                                        HorizontalAlignment="Center" />
@@ -171,11 +190,11 @@
                                        Foreground="#0F6CBD"
                                        VerticalAlignment="Center" />
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="Pago: " FontWeight="SemiBold" Foreground="#475569" FontSize="12" />
-                                <TextBlock Text="{Binding MetodoPago}" FontWeight="Bold" Foreground="#0F172A" FontSize="12" Margin="0,0,14,0" />
-                                <TextBlock Text="{Binding TotalUnidadesCarrito, StringFormat='Unidades: {0}'}" Foreground="#475569" FontSize="12" Margin="0,0,14,0" />
-                                <TextBlock Text="{Binding PagoRecibidoMostrarCarrito, StringFormat='Pagó con: {0:C2}'}" Foreground="#475569" FontSize="12" Margin="0,0,14,0" />
-                                <TextBlock Text="{Binding CambioCarrito, StringFormat='Cambio a devolver: {0:C2}'}" Foreground="#15803D" FontWeight="Bold" FontSize="12" Visibility="{Binding EsPagoEfectivo, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                <TextBlock Text="Pago: " FontWeight="SemiBold" Foreground="#0F172A" FontSize="13" />
+                                <TextBlock Text="{Binding MetodoPago}" FontWeight="Bold" Foreground="#020617" FontSize="13" Margin="0,0,14,0" />
+                                <TextBlock Text="{Binding TotalUnidadesCarrito, StringFormat='Unidades: {0}'}" Foreground="#0F172A" FontSize="13" Margin="0,0,14,0" />
+                                <TextBlock Text="{Binding PagoRecibidoMostrarCarrito, StringFormat='Pagó con: {0:C2}'}" Foreground="#0F172A" FontSize="13" Margin="0,0,14,0" />
+                                <TextBlock Text="{Binding CambioCarrito, StringFormat='Cambio a devolver: {0:C2}'}" Foreground="#15803D" FontWeight="Bold" FontSize="13" Visibility="{Binding EsPagoEfectivo, Converter={StaticResource BoolToVisibilityConverter}}" />
                             </StackPanel>
                         </DockPanel>
                     </Border>
@@ -194,9 +213,9 @@
                             </Grid.RowDefinitions>
                             <TextBlock Grid.Row="0"
                                        Text="Ventas Registradas en Punto de Venta"
-                                       FontSize="13"
+                                       FontSize="14"
                                        FontWeight="Bold"
-                                       Foreground="#0F172A"
+                                       Foreground="#020617"
                                        Margin="0,0,0,6" />
                             <DataGrid Grid.Row="1"
                                       ItemsSource="{Binding VentasRegistradas}"
@@ -213,7 +232,6 @@
                                     <DataGridTextColumn Header="Método" Binding="{Binding MetodoPago}" Width="105" FontWeight="Bold" />
                                     <DataGridTextColumn Header="Total" Binding="{Binding Total, StringFormat='{}{0:C2}'}" Width="92" FontWeight="Bold" />
                                     <DataGridTextColumn Header="Pagó con / Cambio" Binding="{Binding DetalleRecibidoCambio}" Width="210" />
-                                    <DataGridTextColumn Header="Ganancia" Binding="{Binding Ganancia, StringFormat='{}{0:C2}'}" Width="88" />
                                 </DataGrid.Columns>
                             </DataGrid>
                         </Grid>
@@ -221,7 +239,7 @@
 
                     <TextBlock Grid.Row="5"
                                Text="{Binding MensajeAlerta}"
-                               FontSize="13"
+                               FontSize="14"
                                FontWeight="SemiBold"
                                TextWrapping="Wrap"
                                Margin="0,10,0,0">
@@ -260,13 +278,13 @@
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel Margin="2,4">
-                                            <TextBlock Text="{Binding Nombre}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock FontSize="11" Foreground="#64748B">
+                                            <TextBlock Text="{Binding Nombre}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock FontSize="12" Foreground="#1E293B">
                                                 <Run Text="{Binding TipoConexion}" />
                                                 <Run Text=" · " />
                                                 <Run Text="{Binding Estado}" />
                                             </TextBlock>
-                                            <TextBlock Text="{Binding DetalleDriver}" FontSize="10" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding DetalleDriver}" FontSize="11.5" Foreground="#334155" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
@@ -291,7 +309,7 @@
                             </Grid>
 
                             <TextBlock Text="{Binding EstadoEscaner}"
-                                       FontSize="11"
+                                       FontSize="12"
                                        Foreground="#0F6CBD"
                                        TextWrapping="Wrap"
                                        Margin="0,8,0,0" />
@@ -321,17 +339,17 @@
                             </Border>
                             <StackPanel Grid.Column="2" VerticalAlignment="Center">
                                 <TextBlock Text="QR PARA USAR CELULAR COMO ESCANER"
-                                           FontSize="12"
+                                           FontSize="13"
                                            FontWeight="Bold"
-                                           Foreground="#0F172A"
+                                           Foreground="#020617"
                                            TextWrapping="Wrap" />
                                 <TextBlock Text="Escanea este código con tu teléfono para usarlo como escáner en la venta de productos (sin cámara de fotos ni galería)."
-                                           FontSize="11"
-                                           Foreground="#64748B"
+                                           FontSize="12"
+                                           Foreground="#1E293B"
                                            TextWrapping="Wrap"
                                            Margin="0,4,0,6" />
                                 <TextBlock Text="{Binding UrlMovilQr}"
-                                           FontSize="10"
+                                           FontSize="11.5"
                                            FontFamily="Consolas"
                                            Foreground="#0F6CBD"
                                            TextTrimming="CharacterEllipsis" />
@@ -341,7 +359,7 @@
 
                     <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="18">
                         <StackPanel>
-                            <TextBlock Text="Resumen de Cobro (MXN)" FontSize="16" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,10" />
+                            <TextBlock Text="Resumen de Cobro (MXN)" FontSize="16" FontWeight="Bold" Foreground="#020617" Margin="0,0,0,10" />
 
                             <!-- Foto e información de productos en cobro -->
                             <Border Background="#F8FAFC"
@@ -392,7 +410,7 @@
                                                                                    RenderOptions.BitmapScalingMode="HighQuality" />
                                                                         </Border>
                                                                         <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,8,0,0">
-                                                                            <TextBlock Text="{Binding Producto.Nombre}" FontWeight="Bold" FontSize="13" Foreground="#0F172A"
+                                                                            <TextBlock Text="{Binding Producto.Nombre}" FontWeight="Bold" FontSize="14" Foreground="#020617"
                                                                                        TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
                                                                         </Border>
                                                                     </StackPanel>
@@ -404,17 +422,17 @@
 
                                                         <StackPanel Grid.Column="2" VerticalAlignment="Center">
                                                             <TextBlock Text="{Binding Producto.Nombre}"
-                                                                       FontSize="12"
+                                                                       FontSize="13"
                                                                        FontWeight="Bold"
-                                                                       Foreground="#0F172A"
+                                                                       Foreground="#020617"
                                                                        TextTrimming="CharacterEllipsis" />
-                                                            <TextBlock FontSize="10" Foreground="#64748B" TextTrimming="CharacterEllipsis">
+                                                            <TextBlock FontSize="11.5" Foreground="#1E293B" TextTrimming="CharacterEllipsis">
                                                                 <Run Text="{Binding Producto.CodigoBarras, Mode=OneWay}" FontFamily="Consolas" />
                                                                 <Run Text=" · " />
                                                                 <Run Text="{Binding Producto.Categoria, Mode=OneWay}" />
                                                             </TextBlock>
                                                             <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                                                <TextBlock FontSize="11" Foreground="#0F6CBD" FontWeight="SemiBold">
+                                                                <TextBlock FontSize="12" Foreground="#0F6CBD" FontWeight="SemiBold">
                                                                     <Run Text="{Binding Cantidad, Mode=OneWay}" />
                                                                     <Run Text=" × " />
                                                                     <Run Text="{Binding Producto.PrecioVenta, Mode=OneWay, StringFormat='{}{0:C2}'}" />
@@ -427,7 +445,7 @@
                                                                         Margin="6,0,0,0"
                                                                         Visibility="{Binding TieneMultiplesUnidades, Converter={StaticResource BoolToVisibilityConverter}}">
                                                                     <TextBlock Text="{Binding EtiquetaMultiplesUnidades}"
-                                                                               FontSize="10"
+                                                                               FontSize="11.5"
                                                                                FontWeight="Bold"
                                                                                Foreground="#0F6CBD" />
                                                                 </Border>
@@ -436,9 +454,9 @@
 
                                                         <StackPanel Grid.Column="4" HorizontalAlignment="Right" VerticalAlignment="Center">
                                                             <TextBlock Text="{Binding Subtotal, StringFormat='{}{0:C2}'}"
-                                                                       FontSize="12"
+                                                                       FontSize="13"
                                                                        FontWeight="Bold"
-                                                                       Foreground="#0F172A"
+                                                                       Foreground="#020617"
                                                                        HorizontalAlignment="Right"
                                                                        Margin="0,0,0,4" />
                                                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -448,7 +466,7 @@
                                                                 <ui:Button Content="+" Width="26" Height="24" Padding="0" Margin="0,0,4,0"
                                                                            Command="{Binding DataContext.IncrementarCantidadCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                            CommandParameter="{Binding}" />
-                                                                <ui:Button Content="Borrar" Height="24" Padding="6,0" FontSize="10.5" Appearance="Danger"
+                                                                <ui:Button Content="Borrar" Height="24" Padding="6,0" FontSize="11.5" Appearance="Danger"
                                                                            Command="{Binding DataContext.QuitarDelCarritoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                            CommandParameter="{Binding}" />
                                                             </StackPanel>
@@ -469,13 +487,13 @@
                                     Margin="0,0,0,12"
                                     Visibility="{Binding HayProductosEnCarrito, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}">
                                 <TextBlock Text="Escanea o agrega productos para ver su foto e información aquí antes de cobrar."
-                                           FontSize="11"
-                                           Foreground="#64748B"
+                                           FontSize="12"
+                                           Foreground="#1E293B"
                                            TextWrapping="Wrap" />
                             </Border>
 
                             <DockPanel Margin="0,0,0,8">
-                                <TextBlock Text="Unidades en carrito:" Foreground="#64748B" />
+                                <TextBlock Text="Unidades en carrito:" Foreground="#1E293B" />
                                 <TextBlock DockPanel.Dock="Right" Text="{Binding TotalUnidadesCarrito}" FontWeight="Bold" HorizontalAlignment="Right" />
                             </DockPanel>
 
@@ -484,7 +502,7 @@
                                 <TextBlock DockPanel.Dock="Right" Text="{Binding TotalCarrito, StringFormat='{}{0:C2} MXN'}" FontSize="22" FontWeight="Bold" Foreground="#0F6CBD" HorizontalAlignment="Right" />
                             </DockPanel>
 
-                            <TextBlock Text="Método de pago al cobrar" FontSize="12" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,0,6" />
+                            <TextBlock Text="Método de pago al cobrar" FontSize="13" FontWeight="SemiBold" Foreground="#0B1220" Margin="0,0,0,6" />
                             <Grid Margin="0,0,0,10">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
@@ -526,15 +544,36 @@
                                            CommandParameter="Pago Mixto" />
                             </Grid>
 
-                            <StackPanel Visibility="{Binding EsPagoEfectivo, Converter={StaticResource BoolToVisibilityConverter}}" Margin="0,0,0,14">
-                                <TextBlock Text="¿Con cuánto paga el cliente? (MXN)" FontSize="11.5" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,0,6" />
+                            <StackPanel Visibility="{Binding EsPagoConEfectivo, Converter={StaticResource BoolToVisibilityConverter}}" Margin="0,0,0,14">
+                                <StackPanel Visibility="{Binding EsPagoMixto, Converter={StaticResource BoolToVisibilityConverter}}" Margin="0,0,0,10">
+                                    <TextBlock Text="Parte con Tarjeta / Transferencia (MXN)" FontSize="12.5" FontWeight="SemiBold" Foreground="#0B1220" Margin="0,0,0,4" />
+                                    <ui:TextBox PlaceholderText="0.00"
+                                                Text="{Binding MixtoOtroTexto, UpdateSourceTrigger=PropertyChanged}"
+                                                FontSize="14"
+                                                FontWeight="Bold"
+                                                Margin="0,0,0,4" />
+                                    <TextBlock Text="{Binding DetalleRestanteMixto}" FontSize="12" FontWeight="SemiBold">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="#0F6CBD" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding MixtoOtroExcedeTotal}" Value="True">
+                                                        <Setter Property="Foreground" Value="#DC2626" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </StackPanel>
+
+                                <TextBlock Text="{Binding EtiquetaMontoEfectivo}" FontSize="12.5" FontWeight="SemiBold" Foreground="#0B1220" Margin="0,0,0,6" />
                                 <WrapPanel Margin="0,0,0,8">
-                                    <ui:Button Content="Exacto" Padding="8,4" FontSize="11" Margin="0,0,4,4" Command="{Binding FijarEfectivoCommand}" CommandParameter="Exacto" />
-                                    <ui:Button Content="$50" Padding="8,4" FontSize="11" Margin="0,0,4,4" Command="{Binding FijarEfectivoCommand}" CommandParameter="50" />
-                                    <ui:Button Content="$100" Padding="8,4" FontSize="11" Margin="0,0,4,4" Command="{Binding FijarEfectivoCommand}" CommandParameter="100" />
-                                    <ui:Button Content="$200" Padding="8,4" FontSize="11" Margin="0,0,4,4" Command="{Binding FijarEfectivoCommand}" CommandParameter="200" />
-                                    <ui:Button Content="$500" Padding="8,4" FontSize="11" Margin="0,0,4,4" Command="{Binding FijarEfectivoCommand}" CommandParameter="500" />
-                                    <ui:Button Content="$1000" Padding="8,4" FontSize="11" Margin="0,0,0,4" Command="{Binding FijarEfectivoCommand}" CommandParameter="1000" />
+                                    <ui:Button Content="Exacto" Padding="8,4" FontSize="12" Margin="0,0,4,4" Command="{Binding FijarEfectivoCommand}" CommandParameter="Exacto" />
+                                    <ui:Button Content="$50" Padding="8,4" FontSize="12" Margin="0,0,4,4" Command="{Binding FijarEfectivoCommand}" CommandParameter="50" />
+                                    <ui:Button Content="$100" Padding="8,4" FontSize="12" Margin="0,0,4,4" Command="{Binding FijarEfectivoCommand}" CommandParameter="100" />
+                                    <ui:Button Content="$200" Padding="8,4" FontSize="12" Margin="0,0,4,4" Command="{Binding FijarEfectivoCommand}" CommandParameter="200" />
+                                    <ui:Button Content="$500" Padding="8,4" FontSize="12" Margin="0,0,4,4" Command="{Binding FijarEfectivoCommand}" CommandParameter="500" />
+                                    <ui:Button Content="$1000" Padding="8,4" FontSize="12" Margin="0,0,0,4" Command="{Binding FijarEfectivoCommand}" CommandParameter="1000" />
                                 </WrapPanel>
                                 <ui:TextBox PlaceholderText="Ej. 500.00"
                                             Text="{Binding PagoRecibidoTexto, UpdateSourceTrigger=PropertyChanged}"
@@ -557,7 +596,7 @@
                                     </Border.Style>
                                     <StackPanel>
                                         <DockPanel>
-                                            <TextBlock Text="{Binding EtiquetaCambio}" FontSize="13" FontWeight="Bold" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding EtiquetaCambio}" FontSize="14" FontWeight="Bold" VerticalAlignment="Center">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">
                                                         <Setter Property="Foreground" Value="#065F46" />
@@ -587,8 +626,8 @@
                                             </TextBlock>
                                         </DockPanel>
                                         <TextBlock Text="{Binding DetalleCambioTexto}"
-                                                   FontSize="11"
-                                                   Foreground="#475569"
+                                                   FontSize="12"
+                                                   Foreground="#0F172A"
                                                    TextWrapping="Wrap"
                                                    Margin="0,3,0,0" />
                                     </StackPanel>
@@ -603,7 +642,7 @@
                                     Margin="0,0,0,16"
                                     Visibility="{Binding EsPagoNoEfectivo, Converter={StaticResource BoolToVisibilityConverter}}">
                                 <TextBlock Text="{Binding MensajeMetodoNoEfectivo}"
-                                           FontSize="11.5"
+                                           FontSize="12.5"
                                            FontWeight="SemiBold"
                                            Foreground="#0F6CBD"
                                            TextWrapping="Wrap" />
@@ -617,11 +656,25 @@
                                        Margin="0,0,0,8"
                                        Command="{Binding CobrarCommand}" />
 
-                            <ui:Button Content="Vaciar Carrito"
-                                       Appearance="Secondary"
-                                       HorizontalAlignment="Stretch"
-                                       Height="36"
-                                       Command="{Binding VaciarCarritoCommand}" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <ui:Button Grid.Column="0"
+                                           Content="Cancelar Venta"
+                                           Appearance="Danger"
+                                           HorizontalAlignment="Stretch"
+                                           Height="36"
+                                           Command="{Binding CancelarVentaActualCommand}" />
+                                <ui:Button Grid.Column="2"
+                                           Content="Vaciar Carrito"
+                                           Appearance="Secondary"
+                                           HorizontalAlignment="Stretch"
+                                           Height="36"
+                                           Command="{Binding VaciarCarritoCommand}" />
+                            </Grid>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -633,9 +686,28 @@
                       VerticalScrollBarVisibility="Auto"
                       Visibility="{Binding EsSubTabCaja, Converter={StaticResource BoolToVisibilityConverter}}">
             <StackPanel>
-                <TextBlock Text="Control de Caja y Arqueo" FontSize="24" FontWeight="Bold" Foreground="#0F172A" />
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Control de Caja y Arqueo" FontSize="24" FontWeight="Bold" Foreground="#020617" VerticalAlignment="Center" />
+                    <Border Style="{StaticResource HelpBadgeBorderStyle}">
+                        <Border.ToolTip>
+                            <ToolTip MaxWidth="340" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" Padding="12">
+                                <StackPanel>
+                                    <TextBlock Text="¿Para qué sirve Control de Caja y Arqueo?" FontWeight="Bold" FontSize="12.5" Foreground="#020617" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                    <TextBlock Text="Lleva el control del efectivo real de tu turno: fondo inicial para dar cambio, ventas cobradas en efectivo (incluyendo la parte en efectivo de pagos mixtos), retiros o gastos de caja chica y el arqueo final al cerrar." FontSize="12" Foreground="#1E293B" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                    <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="8,6">
+                                        <TextBlock FontSize="11.5" Foreground="#0F172A" TextWrapping="Wrap">
+                                            <Run FontWeight="Bold" Text="Ejemplo: " />
+                                            <Run Text="Abres caja con $500, vendes $800 en efectivo y retiras $50 para rollos de ticket: debes contar $1,250 al cerrar turno." />
+                                        </TextBlock>
+                                    </Border>
+                                </StackPanel>
+                            </ToolTip>
+                        </Border.ToolTip>
+                        <TextBlock Style="{StaticResource HelpBadgeTextStyle}" />
+                    </Border>
+                </StackPanel>
                 <TextBlock Text="Administra la apertura de caja con fondo inicial, gastos de caja chica, ventas por método y arqueo de cierre."
-                           FontSize="13" Foreground="#64748B" Margin="0,2,0,14" />
+                           FontSize="14" Foreground="#1E293B" Margin="0,2,0,14" />
 
                 <Border CornerRadius="8" BorderThickness="1" Padding="12,8" Margin="0,0,0,14"
                         Visibility="{Binding MensajeCaja, Converter={StaticResource NullToVisibilityConverter}}">
@@ -651,17 +723,40 @@
                             </Style.Triggers>
                         </Style>
                     </Border.Style>
-                    <TextBlock Text="{Binding MensajeCaja}" FontSize="12.5" FontWeight="SemiBold" Foreground="#0F172A" />
+                    <TextBlock Text="{Binding MensajeCaja}" FontSize="13.5" FontWeight="SemiBold" Foreground="#020617" />
+                </Border>
+
+                <!-- Fecha y hora de turno / último cierre -->
+                <Border Background="#ECFDF5" BorderBrush="#A7F3D0" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,12" HorizontalAlignment="Left"
+                        Visibility="{Binding CajaAbierta, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <TextBlock Text="{Binding CajaFechaAperturaTexto}" FontSize="13" FontWeight="SemiBold" Foreground="#065F46" />
+                </Border>
+                <Border Background="#F1F5F9" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,12" HorizontalAlignment="Left">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding CajaCerrada}" Value="True" />
+                                        <Condition Binding="{Binding HayUltimoCierreCaja}" Value="True" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock Text="{Binding CajaUltimoCierreTexto}" FontSize="13" FontWeight="SemiBold" Foreground="#0B1220" />
                 </Border>
 
                 <!-- Caja Cerrada -->
                 <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="32"
                         Visibility="{Binding CajaCerrada, Converter={StaticResource BoolToVisibilityConverter}}">
                     <StackPanel MaxWidth="360" HorizontalAlignment="Center">
-                        <TextBlock Text="La caja se encuentra cerrada" FontSize="18" FontWeight="Bold" Foreground="#0F172A" HorizontalAlignment="Center" />
+                        <TextBlock Text="La caja se encuentra cerrada" FontSize="18" FontWeight="Bold" Foreground="#020617" HorizontalAlignment="Center" />
                         <TextBlock Text="Para iniciar el turno y registrar ventas, abre la caja indicando tu fondo inicial en efectivo (MXN)."
-                                   FontSize="12" Foreground="#64748B" TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,16" />
-                        <TextBlock Text="Fondo Inicial en Efectivo (MXN)" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                   FontSize="13" Foreground="#1E293B" TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,16" />
+                        <TextBlock Text="Fondo Inicial en Efectivo (MXN)" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4" />
                         <ui:TextBox Text="{Binding FondoInicialInput, UpdateSourceTrigger=PropertyChanged}" FontSize="16" FontWeight="Bold" TextAlignment="Center" Margin="0,0,0,12" />
                         <ui:Button Content="Abrir Caja y Comenzar Turno" Appearance="Primary" Height="42" HorizontalAlignment="Stretch" Command="{Binding AbrirCajaCommand}" />
                     </StackPanel>
@@ -684,34 +779,34 @@
 
                         <Border Grid.Column="0" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14">
                             <StackPanel>
-                                <TextBlock Text="Fondo Inicial" FontSize="11.5" Foreground="#64748B" />
-                                <TextBlock Text="{Binding CajaFondoInicial, StringFormat='{}{0:C2}'}" FontSize="20" FontWeight="Bold" Foreground="#0F172A" Margin="0,4,0,0" />
+                                <TextBlock Text="Fondo Inicial" FontSize="12.5" Foreground="#1E293B" />
+                                <TextBlock Text="{Binding CajaFondoInicial, StringFormat='{}{0:C2}'}" FontSize="20" FontWeight="Bold" Foreground="#020617" Margin="0,4,0,0" />
                             </StackPanel>
                         </Border>
                         <Border Grid.Column="2" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14">
                             <StackPanel>
-                                <TextBlock Text="Ventas Efectivo" FontSize="11.5" Foreground="#15803D" FontWeight="SemiBold" />
+                                <TextBlock Text="Ventas Efectivo" FontSize="12.5" Foreground="#15803D" FontWeight="SemiBold" />
                                 <TextBlock Text="{Binding CajaVentasEfectivo, StringFormat='{}{0:C2}'}" FontSize="20" FontWeight="Bold" Foreground="#065F46" Margin="0,4,0,0" />
                             </StackPanel>
                         </Border>
                         <Border Grid.Column="4" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14">
                             <StackPanel>
-                                <TextBlock Text="Ventas Tarjeta" FontSize="11.5" Foreground="#0F6CBD" FontWeight="SemiBold" />
+                                <TextBlock Text="Ventas Tarjeta" FontSize="12.5" Foreground="#0F6CBD" FontWeight="SemiBold" />
                                 <TextBlock Text="{Binding CajaVentasTarjeta, StringFormat='{}{0:C2}'}" FontSize="20" FontWeight="Bold" Foreground="#0F6CBD" Margin="0,4,0,0" />
                             </StackPanel>
                         </Border>
                         <Border Grid.Column="6" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14">
                             <StackPanel>
-                                <TextBlock Text="Transf. / Mixto" FontSize="11.5" Foreground="#6D28D9" FontWeight="SemiBold" />
+                                <TextBlock Text="Transf. / Mixto" FontSize="12.5" Foreground="#6D28D9" FontWeight="SemiBold" />
                                 <TextBlock FontSize="20" FontWeight="Bold" Foreground="#5B21B6" Margin="0,4,0,0">
                                     <Run Text="{Binding CajaVentasTransferencia, StringFormat='{}{0:C2}'}" />
                                 </TextBlock>
-                                <TextBlock Text="{Binding CajaVentasMixto, StringFormat='Mixto: {0:C2}'}" FontSize="10.5" Foreground="#64748B" />
+                                <TextBlock Text="{Binding CajaVentasMixto, StringFormat='Mixto: {0:C2}'}" FontSize="11.5" Foreground="#1E293B" />
                             </StackPanel>
                         </Border>
                         <Border Grid.Column="8" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14">
                             <StackPanel>
-                                <TextBlock Text="Gastos / Retiros" FontSize="11.5" Foreground="#B45309" FontWeight="SemiBold" />
+                                <TextBlock Text="Gastos / Retiros" FontSize="12.5" Foreground="#B45309" FontWeight="SemiBold" />
                                 <TextBlock Text="{Binding CajaGastosTotal, StringFormat='{}{0:C2}'}" FontSize="20" FontWeight="Bold" Foreground="#92400E" Margin="0,4,0,0" />
                             </StackPanel>
                         </Border>
@@ -727,14 +822,14 @@
                         <!-- Gastos Caja Chica -->
                         <Border Grid.Column="0" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="18">
                             <StackPanel>
-                                <TextBlock Text="Registrar Gasto de Caja Chica" FontSize="16" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,12" />
-                                <TextBlock Text="Descripción del gasto" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                <TextBlock Text="Registrar Gasto de Caja Chica" FontSize="16" FontWeight="Bold" Foreground="#020617" Margin="0,0,0,12" />
+                                <TextBlock Text="Descripción del gasto" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4" />
                                 <ui:TextBox Text="{Binding GastoDescripcion, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Ej. Rollos térmicos, agua, limpieza..." Margin="0,0,0,10" />
-                                <TextBlock Text="Monto (MXN)" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                <TextBlock Text="Monto (MXN)" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4" />
                                 <ui:TextBox Text="{Binding GastoMontoTexto, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,12" />
                                 <ui:Button Content="Registrar Gasto" Appearance="Primary" Height="38" Command="{Binding RegistrarGastoCajaCommand}" Margin="0,0,0,14" />
 
-                                <TextBlock Text="Gastos registrados en este turno" FontSize="12.5" FontWeight="Bold" Foreground="#334155" Margin="0,0,0,6" />
+                                <TextBlock Text="Gastos registrados en este turno" FontSize="13.5" FontWeight="Bold" Foreground="#0B1220" Margin="0,0,0,6" />
                                 <DataGrid ItemsSource="{Binding GastosCajaLista}"
                                           MaxHeight="210"
                                           AutoGenerateColumns="False"
@@ -755,15 +850,15 @@
                         <!-- Arqueo y Cierre -->
                         <Border Grid.Column="2" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="18">
                             <StackPanel>
-                                <TextBlock Text="Arqueo y Cierre de Turno" FontSize="16" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,12" />
+                                <TextBlock Text="Arqueo y Cierre de Turno" FontSize="16" FontWeight="Bold" Foreground="#020617" Margin="0,0,0,12" />
                                 <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,14">
                                     <StackPanel>
                                         <DockPanel Margin="0,0,0,6">
-                                            <TextBlock Text="Fondo Inicial:" Foreground="#475569" />
+                                            <TextBlock Text="Fondo Inicial:" Foreground="#0F172A" />
                                             <TextBlock DockPanel.Dock="Right" Text="{Binding CajaFondoInicial, StringFormat='{}{0:C2}'}" FontWeight="SemiBold" HorizontalAlignment="Right" />
                                         </DockPanel>
                                         <DockPanel Margin="0,0,0,6">
-                                            <TextBlock Text="+ Ventas en Efectivo:" Foreground="#475569" />
+                                            <TextBlock Text="+ Ventas en Efectivo:" Foreground="#0F172A" />
                                             <TextBlock DockPanel.Dock="Right" Text="{Binding CajaVentasEfectivo, StringFormat='{}{0:C2}'}" FontWeight="SemiBold" HorizontalAlignment="Right" />
                                         </DockPanel>
                                         <DockPanel Margin="0,0,0,10">
@@ -772,20 +867,90 @@
                                         </DockPanel>
                                         <Border BorderBrush="#CBD5E1" BorderThickness="0,1,0,0" Padding="0,10,0,0">
                                             <DockPanel>
-                                                <TextBlock Text="Efectivo Esperado en Caja:" FontSize="14" FontWeight="Bold" Foreground="#0F172A" VerticalAlignment="Center" />
+                                                <TextBlock Text="Efectivo Esperado en Caja:" FontSize="14" FontWeight="Bold" Foreground="#020617" VerticalAlignment="Center" />
                                                 <TextBlock DockPanel.Dock="Right" Text="{Binding CajaEfectivoEsperado, StringFormat='{}{0:C2} MXN'}" FontSize="18" FontWeight="Bold" Foreground="#0F6CBD" HorizontalAlignment="Right" />
                                             </DockPanel>
                                         </Border>
                                     </StackPanel>
                                 </Border>
 
-                                <TextBlock Text="Observaciones de cierre" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                <DockPanel Margin="0,0,0,4">
+                                    <TextBlock Text="Efectivo real contado (MXN)" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <ui:Button DockPanel.Dock="Right" Content="Igual al esperado" Appearance="Secondary" Padding="8,2" FontSize="12"
+                                               HorizontalAlignment="Right" Command="{Binding IgualarEfectivoContadoCommand}" />
+                                </DockPanel>
+                                <ui:TextBox Text="{Binding EfectivoContadoTexto, UpdateSourceTrigger=PropertyChanged}"
+                                            PlaceholderText="Cuenta billetes y monedas en cajón..."
+                                            FontSize="14" FontWeight="Bold" Margin="0,0,0,8" />
+
+                                <Border CornerRadius="6" Padding="10,7" Margin="0,0,0,12" BorderThickness="1">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Setter Property="Background" Value="#ECFDF5" />
+                                            <Setter Property="BorderBrush" Value="#A7F3D0" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HayCuadreExactoCaja}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                    <Setter Property="Background" Value="#ECFDF5" />
+                                                    <Setter Property="BorderBrush" Value="#A7F3D0" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding HaySobranteCaja}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                    <Setter Property="Background" Value="#EFF6FF" />
+                                                    <Setter Property="BorderBrush" Value="#BFDBFE" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding HayFaltanteCaja}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                    <Setter Property="Background" Value="#FEF2F2" />
+                                                    <Setter Property="BorderBrush" Value="#FECACA" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <DockPanel>
+                                        <TextBlock Text="{Binding EtiquetaDiferenciaArqueo}" FontSize="13" FontWeight="Bold" Foreground="#020617" />
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding MontoDiferenciaTexto}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Right" Foreground="#020617" />
+                                    </DockPanel>
+                                </Border>
+
+                                <TextBlock Text="Observaciones de cierre" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4" />
                                 <ui:TextBox Text="{Binding ObservacionesCierre, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Sin novedades / Diferencias menores..." Margin="0,0,0,14" />
                                 <ui:Button Content="Realizar Arqueo y Cerrar Caja" Appearance="Danger" Height="42" HorizontalAlignment="Stretch" Command="{Binding CerrarCajaCommand}" />
                             </StackPanel>
                         </Border>
                     </Grid>
                 </StackPanel>
+
+                <!-- Historial de Cierres Anteriores -->
+                <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="18" Margin="0,16,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Historial de Cierres Anteriores" FontSize="15" FontWeight="Bold" Foreground="#020617" Margin="0,0,0,8" />
+                        <TextBlock Text="Aún no hay cierres registrados. Al cerrar un turno aparecerá aquí con su fecha, hora y detalle de arqueo."
+                                   FontSize="13" Foreground="#1E293B" Margin="0,2,0,4"
+                                   Visibility="{Binding SinHistorialCierresCaja, Converter={StaticResource BoolToVisibilityConverter}}" />
+                        <DataGrid ItemsSource="{Binding HistorialCierresCaja}"
+                                  Visibility="{Binding HayHistorialCierresCaja, Converter={StaticResource BoolToVisibilityConverter}}"
+                                  MaxHeight="260"
+                                  AutoGenerateColumns="False"
+                                  IsReadOnly="True"
+                                  CanUserAddRows="False"
+                                  RowHeight="34"
+                                  BorderThickness="1"
+                                  BorderBrush="#E2E8F0">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Turno" Binding="{Binding TurnoTexto}" Width="55" FontWeight="Bold" />
+                                <DataGridTextColumn Header="Apertura" Binding="{Binding FechaApertura, StringFormat='{}{0:dd/MM/yy HH:mm}'}" Width="115" />
+                                <DataGridTextColumn Header="Cierre" Binding="{Binding FechaCierreTexto}" Width="115" />
+                                <DataGridTextColumn Header="Fondo" Binding="{Binding FondoInicial, StringFormat='{}{0:C2}'}" Width="85" />
+                                <DataGridTextColumn Header="Efectivo" Binding="{Binding VentasEfectivo, StringFormat='{}{0:C2}'}" Width="90" />
+                                <DataGridTextColumn Header="Gastos" Binding="{Binding GastosTotal, StringFormat='-{0:C2}'}" Width="85" />
+                                <DataGridTextColumn Header="Esperado" Binding="{Binding EfectivoEsperado, StringFormat='{}{0:C2}'}" Width="95" FontWeight="Bold" />
+                                <DataGridTextColumn Header="Observaciones / Arqueo" Binding="{Binding Observaciones}" Width="*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </ScrollViewer>
 
@@ -805,12 +970,47 @@
                 </Grid.RowDefinitions>
 
                 <StackPanel Grid.Row="0" Margin="0,0,0,12">
-                    <TextBlock Text="Historial Completo de Ventas (MXN)" FontSize="22" FontWeight="Bold" Foreground="#0F172A" />
-                    <TextBlock Text="Consulta todos los tickets registrados, métodos de pago, recibido, cambio entregado y ganancia generada."
-                               FontSize="12.5" Foreground="#64748B" Margin="0,2,0,0" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Historial Completo de Ventas (MXN)" FontSize="22" FontWeight="Bold" Foreground="#020617" VerticalAlignment="Center" />
+                        <Border Style="{StaticResource HelpBadgeBorderStyle}">
+                            <Border.ToolTip>
+                                <ToolTip MaxWidth="340" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" Padding="12">
+                                    <StackPanel>
+                                        <TextBlock Text="¿Para qué sirve Historial de Ventas?" FontWeight="Bold" FontSize="12.5" Foreground="#020617" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                        <TextBlock Text="Muestra cada venta registrada con su folio consecutivo (V-001, V-002...), fecha, método de pago y estado. También te permite cancelar una venta ya cobrada para regresar el stock y liberar el folio." FontSize="12" Foreground="#1E293B" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                        <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="8,6">
+                                            <TextBlock FontSize="11.5" Foreground="#0F172A" TextWrapping="Wrap">
+                                                <Run FontWeight="Bold" Text="Ejemplo: " />
+                                                <Run Text="Si cancelas el folio V-004, los productos vuelven al inventario, se ajusta la caja y la siguiente venta efectiva usará el folio V-004." />
+                                            </TextBlock>
+                                        </Border>
+                                    </StackPanel>
+                                </ToolTip>
+                            </Border.ToolTip>
+                            <TextBlock Style="{StaticResource HelpBadgeTextStyle}" />
+                        </Border>
+                    </StackPanel>
+                    <TextBlock Text="Los folios se generan en secuencia (V-001, V-002...) solo para ventas efectivas. Al cancelar una venta, se restaura el stock y el folio queda libre para la siguiente."
+                               FontSize="13.5" Foreground="#1E293B" Margin="0,2,0,0" TextWrapping="Wrap" />
+                    <Border CornerRadius="8" BorderThickness="1" Padding="12,8" Margin="0,8,0,0"
+                            Visibility="{Binding MensajeHistorial, Converter={StaticResource NullToVisibilityConverter}}">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="#ECFDF5" />
+                                <Setter Property="BorderBrush" Value="#A7F3D0" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding EsErrorHistorial}" Value="True">
+                                        <Setter Property="Background" Value="#FEF2F2" />
+                                        <Setter Property="BorderBrush" Value="#FECACA" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBlock Text="{Binding MensajeHistorial}" FontSize="13" FontWeight="SemiBold" Foreground="#020617" TextWrapping="Wrap" />
+                    </Border>
                 </StackPanel>
 
-                <Grid Margin="0,0,0,12">
+                <Grid Grid.Row="1" Margin="0,0,0,12">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="12" />
@@ -831,18 +1031,31 @@
                           AutoGenerateColumns="False"
                           IsReadOnly="True"
                           CanUserAddRows="False"
-                          RowHeight="40"
+                          RowHeight="42"
                           BorderThickness="1"
                           BorderBrush="#E2E8F0"
                           Background="Transparent">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Folio" Binding="{Binding Folio}" Width="90" FontFamily="Consolas" FontWeight="Bold" />
-                        <DataGridTextColumn Header="Fecha y Hora" Binding="{Binding FechaHora, StringFormat='{}{0:dd/MM/yyyy HH:mm}'}" Width="140" />
+                        <DataGridTextColumn Header="Folio" Binding="{Binding Folio}" Width="80" FontFamily="Consolas" FontWeight="Bold" />
+                        <DataGridTextColumn Header="Fecha y Hora" Binding="{Binding FechaHora, StringFormat='{}{0:dd/MM/yyyy HH:mm}'}" Width="135" />
                         <DataGridTextColumn Header="Productos Vendidos" Binding="{Binding ProductosResumen}" Width="*" />
-                        <DataGridTextColumn Header="Método de Pago" Binding="{Binding MetodoPago}" Width="125" FontWeight="Bold" />
-                        <DataGridTextColumn Header="Total (MXN)" Binding="{Binding Total, StringFormat='{}{0:C2}'}" Width="110" FontWeight="Bold" />
-                        <DataGridTextColumn Header="Pagó con / Cambio" Binding="{Binding DetalleRecibidoCambio}" Width="240" />
-                        <DataGridTextColumn Header="Ganancia (MXN)" Binding="{Binding Ganancia, StringFormat='{}{0:C2}'}" Width="110" />
+                        <DataGridTextColumn Header="Método de Pago" Binding="{Binding MetodoPago}" Width="115" FontWeight="Bold" />
+                        <DataGridTextColumn Header="Total (MXN)" Binding="{Binding Total, StringFormat='{}{0:C2}'}" Width="105" FontWeight="Bold" />
+                        <DataGridTextColumn Header="Pagó con / Cambio" Binding="{Binding DetalleRecibidoCambio}" Width="220" />
+                        <DataGridTextColumn Header="Ganancia (MXN)" Binding="{Binding Ganancia, StringFormat='{}{0:C2}'}" Width="105" />
+                        <DataGridTemplateColumn Header="Acciones" Width="100">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <ui:Button Content="Cancelar"
+                                               Appearance="Danger"
+                                               Padding="8,4"
+                                               FontSize="12.5"
+                                               HorizontalAlignment="Center"
+                                               Command="{Binding DataContext.CancelarVentaRegistradaCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                               CommandParameter="{Binding}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                     </DataGrid.Columns>
                 </DataGrid>
             </Grid>
@@ -854,9 +1067,28 @@
                       Visibility="{Binding EsSubTabResumen, Converter={StaticResource BoolToVisibilityConverter}}">
             <StackPanel>
                 <StackPanel Margin="0,0,0,16">
-                    <TextBlock Text="Resumen de Ventas e Inventario" FontSize="22" FontWeight="Bold" Foreground="#0F172A" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Resumen de Ventas e Inventario" FontSize="22" FontWeight="Bold" Foreground="#020617" VerticalAlignment="Center" />
+                        <Border Style="{StaticResource HelpBadgeBorderStyle}">
+                            <Border.ToolTip>
+                                <ToolTip MaxWidth="340" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" Padding="12">
+                                    <StackPanel>
+                                        <TextBlock Text="¿Para qué sirve Resumen de Ventas?" FontWeight="Bold" FontSize="12.5" Foreground="#020617" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                        <TextBlock Text="Concentra los indicadores principales de tu negocio en un vistazo: cuánto vendiste hoy, cuánto llevas en el mes, el valor total de tu mercancía y tu ganancia neta acumulada." FontSize="12" Foreground="#1E293B" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                        <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="8,6">
+                                            <TextBlock FontSize="11.5" Foreground="#0F172A" TextWrapping="Wrap">
+                                                <Run FontWeight="Bold" Text="Ejemplo: " />
+                                                <Run Text="Revisa 'Ganancia Neta' para saber cuánto dinero te queda libre después de descontar el costo de compra de tus productos." />
+                                            </TextBlock>
+                                        </Border>
+                                    </StackPanel>
+                                </ToolTip>
+                            </Border.ToolTip>
+                            <TextBlock Style="{StaticResource HelpBadgeTextStyle}" />
+                        </Border>
+                    </StackPanel>
                     <TextBlock Text="Ventas del día, ventas del mes, valor total del inventario y ganancia neta acumulada (MXN)."
-                               FontSize="12.5" Foreground="#64748B" Margin="0,2,0,0" />
+                               FontSize="13.5" Foreground="#1E293B" Margin="0,2,0,0" />
                 </StackPanel>
 
                 <Grid Margin="0,0,0,16">
@@ -872,33 +1104,33 @@
 
                     <Border Grid.Column="0" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16">
                         <StackPanel>
-                            <TextBlock Text="Ventas del Día (Hoy MXN)" FontSize="12" Foreground="#64748B" />
+                            <TextBlock Text="Ventas del Día (Hoy MXN)" FontSize="13" Foreground="#1E293B" />
                             <TextBlock Text="{Binding ResumenVentasDelDia, StringFormat='{}{0:C2}'}" FontSize="22" FontWeight="Bold" Foreground="#0F6CBD" Margin="0,4,0,0" />
-                            <TextBlock Text="{Binding ResumenUnidadesHoy, StringFormat='{}{0} uds. vendidas hoy'}" FontSize="11" Foreground="#64748B" Margin="0,2,0,0" />
+                            <TextBlock Text="{Binding ResumenUnidadesHoy, StringFormat='{}{0} uds. vendidas hoy'}" FontSize="12" Foreground="#1E293B" Margin="0,2,0,0" />
                         </StackPanel>
                     </Border>
 
                     <Border Grid.Column="2" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16">
                         <StackPanel>
-                            <TextBlock Text="Ventas del Mes (MXN)" FontSize="12" Foreground="#64748B" />
-                            <TextBlock Text="{Binding ResumenVentasDelMes, StringFormat='{}{0:C2}'}" FontSize="22" FontWeight="Bold" Foreground="#0F172A" Margin="0,4,0,0" />
-                            <TextBlock Text="{Binding ResumenGananciaDelMes, StringFormat='Ganancia mes: {0:C2}'}" FontSize="11" Foreground="#16A34A" Margin="0,2,0,0" />
+                            <TextBlock Text="Ventas del Mes (MXN)" FontSize="13" Foreground="#1E293B" />
+                            <TextBlock Text="{Binding ResumenVentasDelMes, StringFormat='{}{0:C2}'}" FontSize="22" FontWeight="Bold" Foreground="#020617" Margin="0,4,0,0" />
+                            <TextBlock Text="{Binding ResumenGananciaDelMes, StringFormat='Ganancia mes: {0:C2}'}" FontSize="12" Foreground="#16A34A" Margin="0,2,0,0" />
                         </StackPanel>
                     </Border>
 
                     <Border Grid.Column="4" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16">
                         <StackPanel>
-                            <TextBlock Text="Valor Inventario (MXN)" FontSize="12" Foreground="#64748B" />
-                            <TextBlock Text="{Binding ResumenValorInventario, StringFormat='{}{0:C2}'}" FontSize="22" FontWeight="Bold" Foreground="#0F172A" Margin="0,4,0,0" />
-                            <TextBlock Text="{Binding ResumenProductosStockBajo, StringFormat='{}{0} con stock mínimo'}" FontSize="11" Foreground="#DC2626" Margin="0,2,0,0" />
+                            <TextBlock Text="Valor Inventario (MXN)" FontSize="13" Foreground="#1E293B" />
+                            <TextBlock Text="{Binding ResumenValorInventario, StringFormat='{}{0:C2}'}" FontSize="22" FontWeight="Bold" Foreground="#020617" Margin="0,4,0,0" />
+                            <TextBlock Text="{Binding ResumenProductosStockBajo, StringFormat='{}{0} con stock mínimo'}" FontSize="12" Foreground="#DC2626" Margin="0,2,0,0" />
                         </StackPanel>
                     </Border>
 
                     <Border Grid.Column="6" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16">
                         <StackPanel>
-                            <TextBlock Text="Ganancia Neta Total" FontSize="12" Foreground="#64748B" />
+                            <TextBlock Text="Ganancia Neta Total" FontSize="13" Foreground="#1E293B" />
                             <TextBlock Text="{Binding ResumenGananciaNeta, StringFormat='{}{0:C2}'}" FontSize="22" FontWeight="Bold" Foreground="#16A34A" Margin="0,4,0,0" />
-                            <TextBlock Text="{Binding ResumenVentasTotales, StringFormat='Acumulado: {0:C2}'}" FontSize="11" Foreground="#64748B" Margin="0,2,0,0" />
+                            <TextBlock Text="{Binding ResumenVentasTotales, StringFormat='Acumulado: {0:C2}'}" FontSize="12" Foreground="#1E293B" Margin="0,2,0,0" />
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -928,9 +1160,28 @@
                               Height="36"
                               VerticalAlignment="Center" />
                     <StackPanel>
-                        <TextBlock Text="Corte de Ventas / Historial" FontSize="22" FontWeight="Bold" Foreground="#0F172A" />
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="Corte de Ventas / Historial" FontSize="22" FontWeight="Bold" Foreground="#020617" VerticalAlignment="Center" />
+                            <Border Style="{StaticResource HelpBadgeBorderStyle}">
+                                <Border.ToolTip>
+                                    <ToolTip MaxWidth="340" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" Padding="12">
+                                        <StackPanel>
+                                            <TextBlock Text="¿Para qué sirve Corte de Ventas?" FontWeight="Bold" FontSize="12.5" Foreground="#020617" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                            <TextBlock Text="Filtra las ventas registradas por periodo (hoy, semana, mes o todo) para revisar rápidamente tus ingresos totales, unidades vendidas y ganancia del rango elegido." FontSize="12" Foreground="#1E293B" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                            <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="8,6">
+                                                <TextBlock FontSize="11.5" Foreground="#0F172A" TextWrapping="Wrap">
+                                                    <Run FontWeight="Bold" Text="Ejemplo: " />
+                                                    <Run Text="Elige 'Este mes' para conocer exactamente cuántas piezas salieron y cuánto se ganó en el mes actual." />
+                                                </TextBlock>
+                                            </Border>
+                                        </StackPanel>
+                                    </ToolTip>
+                                </Border.ToolTip>
+                                <TextBlock Style="{StaticResource HelpBadgeTextStyle}" />
+                            </Border>
+                        </StackPanel>
                         <TextBlock Text="Filtra las ventas registradas por periodo y consulta ingresos, unidades vendidas y ganancia neta."
-                                   FontSize="12.5" Foreground="#64748B" Margin="0,2,0,0" />
+                                   FontSize="13.5" Foreground="#1E293B" Margin="0,2,0,0" />
                     </StackPanel>
                 </DockPanel>
 
@@ -945,9 +1196,9 @@
 
                     <Border Grid.Column="0" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14">
                         <StackPanel>
-                            <TextBlock Text="Ingresos del periodo" FontSize="11.5" Foreground="#64748B" />
+                            <TextBlock Text="Ingresos del periodo" FontSize="12.5" Foreground="#1E293B" />
                             <TextBlock Text="{Binding CorteIngresosPeriodo, StringFormat='{}{0:C2} MXN'}" FontSize="20" FontWeight="Bold" Foreground="#0F6CBD" Margin="0,4,0,0" />
-                            <TextBlock FontSize="11" Foreground="#64748B" Margin="0,2,0,0">
+                            <TextBlock FontSize="12" Foreground="#1E293B" Margin="0,2,0,0">
                                 <Run Text="Efectivo: " /><Run Text="{Binding CorteEfectivoPeriodo, StringFormat='{}{0:C2}'}" />
                                 <Run Text=" · Tarjeta: " /><Run Text="{Binding CorteTarjetaPeriodo, StringFormat='{}{0:C2}'}" />
                             </TextBlock>
@@ -956,14 +1207,14 @@
 
                     <Border Grid.Column="2" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14">
                         <StackPanel>
-                            <TextBlock Text="Unidades vendidas" FontSize="11.5" Foreground="#64748B" />
-                            <TextBlock Text="{Binding CorteUnidadesPeriodo, StringFormat='{}{0} pzas'}" FontSize="20" FontWeight="Bold" Foreground="#0F172A" Margin="0,4,0,0" />
+                            <TextBlock Text="Unidades vendidas" FontSize="12.5" Foreground="#1E293B" />
+                            <TextBlock Text="{Binding CorteUnidadesPeriodo, StringFormat='{}{0} pzas'}" FontSize="20" FontWeight="Bold" Foreground="#020617" Margin="0,4,0,0" />
                         </StackPanel>
                     </Border>
 
                     <Border Grid.Column="4" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14">
                         <StackPanel>
-                            <TextBlock Text="Ganancia neta del periodo" FontSize="11.5" Foreground="#64748B" />
+                            <TextBlock Text="Ganancia neta del periodo" FontSize="12.5" Foreground="#1E293B" />
                             <TextBlock Text="{Binding CorteGananciaPeriodo, StringFormat='{}{0:C2} MXN'}" FontSize="20" FontWeight="Bold" Foreground="#16A34A" Margin="0,4,0,0" />
                         </StackPanel>
                     </Border>

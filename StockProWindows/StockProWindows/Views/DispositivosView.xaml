@@ -19,10 +19,29 @@
                                    Command="{Binding RefrescarCommand}" />
                     </StackPanel>
                     <StackPanel>
-                        <TextBlock Text="DISPOSITIVOS DE ESCANEO" FontSize="22" FontWeight="Bold" Foreground="#0F172A" />
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="DISPOSITIVOS DE ESCANEO" FontSize="22" FontWeight="Bold" Foreground="#020617" VerticalAlignment="Center" />
+                            <Border Style="{StaticResource HelpBadgeBorderStyle}">
+                                <Border.ToolTip>
+                                    <ToolTip MaxWidth="340" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" Padding="12">
+                                        <StackPanel>
+                                            <TextBlock Text="¿Para qué sirve Dispositivos de Escaneo?" FontWeight="Bold" FontSize="12.5" Foreground="#020617" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                            <TextBlock Text="Permite conectar, probar y calibrar tus lectores de código de barras USB, Bluetooth o tu teléfono celular conectado por Wi-Fi local." FontSize="12" Foreground="#1E293B" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                            <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="8,6">
+                                                <TextBlock FontSize="11.5" Foreground="#0F172A" TextWrapping="Wrap">
+                                                    <Run FontWeight="Bold" Text="Ejemplo: " />
+                                                    <Run Text="Usa 'Identificar lector HID' para comprobar que tu pistola USB envía bien los códigos antes de atender clientes." />
+                                                </TextBlock>
+                                            </Border>
+                                        </StackPanel>
+                                    </ToolTip>
+                                </Border.ToolTip>
+                                <TextBlock Style="{StaticResource HelpBadgeTextStyle}" />
+                            </Border>
+                        </StackPanel>
                         <TextBlock Text="Administra lectores USB (HID / Serial COM), Bluetooth (HID / SPP) y teléfonos Android conectados por Wi-Fi local."
-                                   FontSize="12"
-                                   Foreground="#64748B"
+                                   FontSize="13"
+                                   Foreground="#1E293B"
                                    TextWrapping="Wrap"
                                    Margin="0,3,0,0" />
                     </StackPanel>
@@ -31,7 +50,7 @@
 
             <!-- Barra de estado / resultado de pruebas -->
             <Border Background="#F8FAFC" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,14">
-                <TextBlock Text="{Binding MensajeEstado}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap">
+                <TextBlock Text="{Binding MensajeEstado}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
                             <Setter Property="Foreground" Value="#0F6CBD" />
@@ -56,7 +75,7 @@
                 <StackPanel Grid.Column="0">
                     <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,14">
                         <StackPanel>
-                            <TextBlock Text="Dispositivos Detectados y Conectados" FontSize="16" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,10" />
+                            <TextBlock Text="Dispositivos Detectados y Conectados" FontSize="16" FontWeight="Bold" Foreground="#020617" Margin="0,0,0,10" />
                             <DataGrid ItemsSource="{Binding Dispositivos}"
                                       AutoGenerateColumns="False"
                                       IsReadOnly="True"
@@ -88,7 +107,7 @@
                                                             </Style.Triggers>
                                                         </Style>
                                                     </Border.Style>
-                                                    <TextBlock Text="{Binding EstadoTexto}" FontSize="11" FontWeight="SemiBold">
+                                                    <TextBlock Text="{Binding EstadoTexto}" FontSize="12" FontWeight="SemiBold">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
                                                                 <Setter Property="Foreground" Value="#DC2626" />
@@ -136,7 +155,7 @@
                     <!-- Configuración de Lectura y Anti-Duplicados -->
                     <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16">
                         <StackPanel>
-                            <TextBlock Text="Configuración de Recepción y Tiempo de Espera" FontSize="16" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,10" />
+                            <TextBlock Text="Configuración de Recepción y Tiempo de Espera" FontSize="16" FontWeight="Bold" Foreground="#020617" Margin="0,0,0,10" />
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -147,7 +166,7 @@
                                 </Grid.ColumnDefinitions>
 
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock Text="Terminador de escáner" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                    <TextBlock Text="Terminador de escáner" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4" />
                                     <ComboBox ItemsSource="{Binding OpcionesTerminador}"
                                               DisplayMemberPath="Etiqueta"
                                               SelectedValuePath="Valor"
@@ -156,13 +175,13 @@
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock Text="Espera anti-duplicado (ms)" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                    <TextBlock Text="Espera anti-duplicado (ms)" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4" />
                                     <ui:TextBox Text="{Binding TiempoEsperaDuplicadosMs, UpdateSourceTrigger=PropertyChanged}"
                                                 PlaceholderText="Ej. 350 (0 = permitir repetir)" />
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="4">
-                                    <TextBlock Text="Pausa sin terminador (ms)" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                    <TextBlock Text="Pausa sin terminador (ms)" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4" />
                                     <ui:TextBox Text="{Binding TiempoPausaSinTerminadorMs, UpdateSourceTrigger=PropertyChanged}"
                                                 PlaceholderText="Ej. 135" />
                                 </StackPanel>
@@ -184,10 +203,10 @@
                     <!-- Fotos de Productos por Bluetooth Clásico -->
                     <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,14,0,0">
                         <StackPanel>
-                            <TextBlock Text="Recepción Automática de Fotos por Bluetooth Clásico" FontSize="16" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,4" />
+                            <TextBlock Text="Recepción Automática de Fotos por Bluetooth Clásico" FontSize="16" FontWeight="Bold" Foreground="#020617" Margin="0,0,0,4" />
                             <TextBlock Text="Cuando envías una foto desde tu celular por 'Compartir → Bluetooth' y la guardas en la carpeta vigilada, StockPro la detecta y la agrega automáticamente al producto."
-                                       FontSize="12"
-                                       Foreground="#64748B"
+                                       FontSize="13"
+                                       Foreground="#1E293B"
                                        TextWrapping="Wrap"
                                        Margin="0,0,0,10" />
 
@@ -196,7 +215,7 @@
                                       FontWeight="SemiBold"
                                       Margin="0,0,0,10" />
 
-                            <TextBlock Text="Carpeta vigilada (predeterminada: Documentos e Imágenes):" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <TextBlock Text="Carpeta vigilada (predeterminada: Documentos e Imágenes):" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4" />
                             <Grid Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -227,33 +246,33 @@
                 <StackPanel Grid.Column="2">
                     <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,14">
                         <StackPanel>
-                            <TextBlock Text="Conectar Celular (Wi-Fi o Red Bluetooth)" FontSize="16" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,4" />
-                            <TextBlock Text="{Binding EstadoServidorWifi}" FontSize="11" Foreground="#475569" TextWrapping="Wrap" Margin="0,0,0,4" />
-                            <TextBlock Text="{Binding IpsRedYBluetoothTexto}" FontSize="11" Foreground="#0F6CBD" TextWrapping="Wrap" Margin="0,0,0,10" />
+                            <TextBlock Text="Conectar Celular (Wi-Fi o Red Bluetooth)" FontSize="16" FontWeight="Bold" Foreground="#020617" Margin="0,0,0,4" />
+                            <TextBlock Text="{Binding EstadoServidorWifi}" FontSize="12" Foreground="#0F172A" TextWrapping="Wrap" Margin="0,0,0,4" />
+                            <TextBlock Text="{Binding IpsRedYBluetoothTexto}" FontSize="12" Foreground="#0F6CBD" TextWrapping="Wrap" Margin="0,0,0,10" />
 
                             <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="10" HorizontalAlignment="Center" Margin="0,0,0,10">
                                 <Image Source="{Binding QrImagen}" Width="165" Height="165" Stretch="Uniform" />
                             </Border>
 
-                            <TextBlock Text="URL Cámara en Vivo (HTTPS):" FontSize="11" FontWeight="SemiBold" Foreground="#334155" />
+                            <TextBlock Text="URL Cámara en Vivo (HTTPS):" FontSize="12" FontWeight="SemiBold" Foreground="#0B1220" />
                             <Grid Margin="0,2,0,8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="6" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <ui:TextBox Grid.Column="0" Text="{Binding UrlEmparejamientoHttps, Mode=OneWay}" IsReadOnly="True" FontSize="11" />
+                                <ui:TextBox Grid.Column="0" Text="{Binding UrlEmparejamientoHttps, Mode=OneWay}" IsReadOnly="True" FontSize="12" />
                                 <ui:Button Grid.Column="2" Content="Copiar" Appearance="Secondary" Command="{Binding CopiarUrlHttpsCommand}" />
                             </Grid>
 
-                            <TextBlock Text="URL Alterna (HTTP):" FontSize="11" FontWeight="SemiBold" Foreground="#334155" />
+                            <TextBlock Text="URL Alterna (HTTP):" FontSize="12" FontWeight="SemiBold" Foreground="#0B1220" />
                             <Grid Margin="0,2,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="6" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <ui:TextBox Grid.Column="0" Text="{Binding UrlEmparejamientoHttp, Mode=OneWay}" IsReadOnly="True" FontSize="11" />
+                                <ui:TextBox Grid.Column="0" Text="{Binding UrlEmparejamientoHttp, Mode=OneWay}" IsReadOnly="True" FontSize="12" />
                                 <ui:Button Grid.Column="2" Content="Copiar" Appearance="Secondary" Command="{Binding CopiarUrlHttpCommand}" />
                             </Grid>
                         </StackPanel>
@@ -261,16 +280,16 @@
 
                     <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16">
                         <StackPanel>
-                            <TextBlock Text="Instrucciones Sencillas de Conexión" FontSize="15" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,8" />
-                            <TextBlock FontSize="12" Foreground="#334155" TextWrapping="Wrap" Margin="0,0,0,6">
+                            <TextBlock Text="Instrucciones Sencillas de Conexión" FontSize="15" FontWeight="Bold" Foreground="#020617" Margin="0,0,0,8" />
+                            <TextBlock FontSize="13" Foreground="#0B1220" TextWrapping="Wrap" Margin="0,0,0,6">
                                 <Run FontWeight="Bold" Text="1. Escáner USB o Bluetooth: " />
                                 <Run Text="Conecta USB o empareja el lector Bluetooth en Windows. Funciona al instante en modo teclado HID o puerto COM." />
                             </TextBlock>
-                            <TextBlock FontSize="12" Foreground="#334155" TextWrapping="Wrap" Margin="0,0,0,6">
+                            <TextBlock FontSize="13" Foreground="#0B1220" TextWrapping="Wrap" Margin="0,0,0,6">
                                 <Run FontWeight="Bold" Text="2. Fotos por Red Bluetooth (sin Wi-Fi): " />
                                 <Run Text="Activa 'Anclaje / Compartir por Bluetooth' en tu celular, une la PC a esa red Bluetooth y abre el enlace o QR en Chrome del celular para tomar fotos y enviarlas solas." />
                             </TextBlock>
-                            <TextBlock FontSize="12" Foreground="#334155" TextWrapping="Wrap">
+                            <TextBlock FontSize="13" Foreground="#0B1220" TextWrapping="Wrap">
                                 <Run FontWeight="Bold" Text="3. Fotos por Bluetooth clásico: " />
                                 <Run Text="Haz clic en 'Recibir por Bluetooth' en Inventario o aquí, comparte la foto desde tu celular y guárdala en Documentos/Imágenes: StockPro la agregará automáticamente al producto." />
                             </TextBlock>
@@ -287,7 +306,7 @@
                                    Content="Limpiar registro"
                                    Appearance="Secondary"
                                    Command="{Binding LimpiarErroresCommand}" />
-                        <TextBlock Text="Registro de Errores y Eventos de Escaneo" FontSize="15" FontWeight="Bold" Foreground="#0F172A" VerticalAlignment="Center" />
+                        <TextBlock Text="Registro de Errores y Eventos de Escaneo" FontSize="15" FontWeight="Bold" Foreground="#020617" VerticalAlignment="Center" />
                     </DockPanel>
                     <DataGrid ItemsSource="{Binding RegistroErrores}"
                               AutoGenerateColumns="False"

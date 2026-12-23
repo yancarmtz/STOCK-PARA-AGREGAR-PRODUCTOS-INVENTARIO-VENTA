@@ -1,7 +1,7 @@
 import express, { Router } from 'express';
 import os from 'os';
 import type { Response } from 'express';
-import { lookupInBarcodeMap } from './src/utils/barcodeMatch';
+import { lookupInBarcodeMap, validateBarcodeFormat } from './src/utils/barcodeMatch';
 
 export interface CatalogLookupItem {
   codigoBarras: string;
@@ -515,6 +515,18 @@ export function createScannerRouter(): Router {
         found: false,
         codigo: '',
         message: 'Código de barras vacío o inválido.',
+      });
+      return;
+    }
+
+    const validation = validateBarcodeFormat(code, format);
+    if (!validation.valid) {
+      res.status(400).json({
+        accepted: false,
+        blocked: false,
+        found: false,
+        codigo: code,
+        message: `Lectura rechazada: '${code}' no es un código de barras válido (${validation.reason}).`,
       });
       return;
     }

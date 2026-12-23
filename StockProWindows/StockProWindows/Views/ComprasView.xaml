@@ -32,9 +32,28 @@
             </StackPanel>
 
             <StackPanel>
-                <TextBlock Text="Proveedores y Compras" FontSize="24" FontWeight="Bold" Foreground="#0F172A" />
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Proveedores y Compras" FontSize="24" FontWeight="Bold" Foreground="#020617" VerticalAlignment="Center" />
+                    <Border Style="{StaticResource HelpBadgeBorderStyle}">
+                        <Border.ToolTip>
+                            <ToolTip MaxWidth="340" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" Padding="12">
+                                <StackPanel>
+                                    <TextBlock Text="¿Para qué sirve Proveedores y Compras?" FontWeight="Bold" FontSize="12.5" Foreground="#020617" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                    <TextBlock Text="Administra los datos de tus distribuidores y registra las compras de mercancía que llegan a tu negocio. Al guardar una compra, las piezas se suman automáticamente a tu inventario." FontSize="12" Foreground="#1E293B" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                    <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="8,6">
+                                        <TextBlock FontSize="11.5" Foreground="#0F172A" TextWrapping="Wrap">
+                                            <Run FontWeight="Bold" Text="Ejemplo: " />
+                                            <Run Text="Si recibes 2 cajas con 24 refrescos de tu proveedor, registras la compra y el stock aumenta +48 piezas al instante." />
+                                        </TextBlock>
+                                    </Border>
+                                </StackPanel>
+                            </ToolTip>
+                        </Border.ToolTip>
+                        <TextBlock Style="{StaticResource HelpBadgeTextStyle}" />
+                    </Border>
+                </StackPanel>
                 <TextBlock Text="Administra tus proveedores comerciales y registra órdenes de compra con recepción automática de existencias."
-                           FontSize="13" Foreground="#64748B" Margin="0,2,0,0" />
+                           FontSize="14" Foreground="#1E293B" Margin="0,2,0,0" />
             </StackPanel>
         </DockPanel>
 
@@ -53,7 +72,7 @@
                     </Style.Triggers>
                 </Style>
             </Border.Style>
-            <TextBlock Text="{Binding MensajeEstado}" FontSize="12.5" FontWeight="SemiBold" Foreground="#0F172A" />
+            <TextBlock Text="{Binding MensajeEstado}" FontSize="13.5" FontWeight="SemiBold" Foreground="#020617" />
         </Border>
 
         <!-- TAB 1: PROVEEDORES -->
@@ -67,12 +86,12 @@
             <Border Grid.Column="0" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel>
-                        <TextBlock Text="Datos del Proveedor" FontSize="17" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,12" />
+                        <TextBlock Text="Datos del Proveedor" FontSize="17" FontWeight="Bold" Foreground="#020617" Margin="0,0,0,12" />
 
-                        <TextBlock Text="Nombre Comercial *" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                        <TextBlock Text="Nombre Comercial *" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4" />
                         <ui:TextBox Text="{Binding NombreComercial, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Ej. Distribuidora del Centro" Margin="0,0,0,10" />
 
-                        <TextBlock Text="Razón Social" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                        <TextBlock Text="Razón Social" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4" />
                         <ui:TextBox Text="{Binding RazonSocial, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Ej. Comercializadora S.A. de C.V." Margin="0,0,0,10" />
 
                         <Grid Margin="0,0,0,10">
@@ -82,19 +101,19 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
-                                <TextBlock Text="RFC" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                <TextBlock Text="RFC" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4" />
                                 <ui:TextBox Text="{Binding Rfc, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="XAXX010101000" />
                             </StackPanel>
                             <StackPanel Grid.Column="2">
-                                <TextBlock Text="Teléfono" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                <TextBlock Text="Teléfono" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4" />
                                 <ui:TextBox Text="{Binding Telefono, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="5512345678" />
                             </StackPanel>
                         </Grid>
 
-                        <TextBlock Text="Correo Electrónico" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                        <TextBlock Text="Correo Electrónico" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4" />
                         <ui:TextBox Text="{Binding Correo, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="ventas@proveedor.com" Margin="0,0,0,10" />
 
-                        <TextBlock Text="Dirección" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                        <TextBlock Text="Dirección" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4" />
                         <ui:TextBox Text="{Binding Direccion, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Calle, Colonia, Ciudad" Margin="0,0,0,14" />
 
                         <Grid>
@@ -116,7 +135,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Text="Directorio de Proveedores" FontSize="16" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,10" />
+                    <TextBlock Grid.Row="0" Text="Directorio de Proveedores" FontSize="16" FontWeight="Bold" Foreground="#020617" Margin="0,0,0,10" />
                     <DataGrid Grid.Row="1"
                               ItemsSource="{Binding Proveedores}"
                               AutoGenerateColumns="False"
@@ -163,7 +182,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <TextBlock Grid.Row="0" Text="Historial de Compras y Recepción de Mercancía" FontSize="16" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,10" />
+                <TextBlock Grid.Row="0" Text="Historial de Compras y Recepción de Mercancía" FontSize="16" FontWeight="Bold" Foreground="#020617" Margin="0,0,0,10" />
                 <DataGrid Grid.Row="1"
                           ItemsSource="{Binding Compras}"
                           AutoGenerateColumns="False"
@@ -200,9 +219,9 @@
                 </Grid.RowDefinitions>
 
                 <StackPanel Grid.Row="0" Margin="0,0,0,14">
-                    <TextBlock Text="Registrar Compra y Recepción de Mercancía" FontSize="18" FontWeight="Bold" Foreground="#0F172A" />
+                    <TextBlock Text="Registrar Compra y Recepción de Mercancía" FontSize="18" FontWeight="Bold" Foreground="#020617" />
                     <TextBlock Text="Selecciona el proveedor y agrega los productos recibidos para incrementar su stock automáticamente."
-                               FontSize="12" Foreground="#64748B" Margin="0,2,0,0" />
+                               FontSize="13" Foreground="#1E293B" Margin="0,2,0,0" />
                 </StackPanel>
 
                 <Border Grid.Row="1" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,14">
@@ -220,25 +239,25 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="Proveedor" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <TextBlock Text="Proveedor" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,4" />
                             <ComboBox ItemsSource="{Binding Proveedores}"
                                       SelectedItem="{Binding ProveedorSeleccionadoCompra}"
                                       DisplayMemberPath="NombreComercial"
                                       Height="36" />
                         </StackPanel>
                         <StackPanel Grid.Column="2">
-                            <TextBlock Text="Producto" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <TextBlock Text="Producto" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,4" />
                             <ComboBox ItemsSource="{Binding ProductosDisponibles}"
                                       SelectedItem="{Binding ProductoSeleccionadoCompra}"
                                       DisplayMemberPath="Nombre"
                                       Height="36" />
                         </StackPanel>
                         <StackPanel Grid.Column="4">
-                            <TextBlock Text="Cantidad" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <TextBlock Text="Cantidad" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,4" />
                             <ui:TextBox Text="{Binding CantidadCompra, UpdateSourceTrigger=PropertyChanged}" Height="36" />
                         </StackPanel>
                         <StackPanel Grid.Column="6">
-                            <TextBlock Text="Costo Unit. (MXN)" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <TextBlock Text="Costo Unit. (MXN)" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,4" />
                             <ui:TextBox Text="{Binding CostoCompraTexto, UpdateSourceTrigger=PropertyChanged}" Height="36" />
                         </StackPanel>
                         <ui:Button Grid.Column="8" Content="Agregar a Orden" Appearance="Primary" Height="36" VerticalAlignment="Bottom" Command="{Binding AgregarItemCompraCommand}" />

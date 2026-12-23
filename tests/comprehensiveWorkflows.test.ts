@@ -346,7 +346,7 @@ test('W2. Simulación completa Escáner de Celular: alta de producto, foto inici
     });
     assert.equal(reg.status, 200);
 
-    // 2. Celular escanea producto nuevo '7506100100201'
+    // 2. Celular escanea producto nuevo '7506100100204'
     const scanNewRes = await fetch(`${srv.baseUrl}/push`, {
       method: 'POST',
       headers: {
@@ -356,7 +356,7 @@ test('W2. Simulación completa Escáner de Celular: alta de producto, foto inici
       body: JSON.stringify({
         deviceId: 'ANDROID-CAM-01',
         deviceName: 'Motorola Edge Bodega',
-        code: '7506100100201',
+        code: '7506100100204',
         format: 'EAN_13',
       }),
     });
@@ -369,12 +369,12 @@ test('W2. Simulación completa Escáner de Celular: alta de producto, foto inici
     assert.equal(scanNewJson.accepted, true);
     assert.equal(scanNewJson.found, false);
     assert.equal(scanNewJson.hasPhoto, false);
-    assert.equal(scanNewJson.codigo, '7506100100201');
+    assert.equal(scanNewJson.codigo, '7506100100204');
 
     // Alta del producto en escritorio
     productos.push({
       id: 1,
-      codigoBarras: '7506100100201',
+      codigoBarras: '7506100100204',
       nombre: 'Charola Térmica #855',
       categoria: 'Charolas y Contenedores',
       precioCosto: 80,
@@ -398,8 +398,8 @@ test('W2. Simulación completa Escáner de Celular: alta de producto, foto inici
       body: JSON.stringify({
         deviceId: 'ANDROID-CAM-01',
         deviceName: 'Motorola Edge Bodega',
-        barcode: '7506100100201',
-        fileName: 'StockPro_7506100100201_v1.jpg',
+        barcode: '7506100100204',
+        fileName: 'StockPro_7506100100204_v1.jpg',
         imageDataUrl: img1,
       }),
     });
@@ -417,7 +417,7 @@ test('W2. Simulación completa Escáner de Celular: alta de producto, foto inici
       body: JSON.stringify({
         deviceId: 'ANDROID-CAM-01',
         deviceName: 'Motorola Edge Bodega',
-        code: '7506100100201',
+        code: '7506100100204',
       }),
     });
     const rescanJson = (await rescanRes.json()) as {
@@ -440,8 +440,8 @@ test('W2. Simulación completa Escáner de Celular: alta de producto, foto inici
       body: JSON.stringify({
         deviceId: 'ANDROID-CAM-01',
         deviceName: 'Motorola Edge Bodega',
-        barcode: '7506100100201',
-        fileName: 'StockPro_7506100100201_v2.jpg',
+        barcode: '7506100100204',
+        fileName: 'StockPro_7506100100204_v2.jpg',
         imageDataUrl: img2,
       }),
     });
@@ -453,16 +453,16 @@ test('W2. Simulación completa Escáner de Celular: alta de producto, foto inici
         (e) =>
           e.event === 'photo' &&
           (e.data as { imageDataUrl: string; barcode: string }).imageDataUrl === img2 &&
-          (e.data as { imageDataUrl: string; barcode: string }).barcode === '7506100100201'
+          (e.data as { imageDataUrl: string; barcode: string }).barcode === '7506100100204'
       )
     );
 
-    // El último estado activo debe seguir conservando '7506100100201' y hasPhoto: true
+    // El último estado activo debe seguir conservando '7506100100204' y hasPhoto: true
     const activeAfterPhoto2 = [...collector.events]
       .reverse()
       .find((e) => e.event === 'active-barcode')?.data as ActiveBarcodeState | undefined;
     assert.ok(activeAfterPhoto2);
-    assert.equal(activeAfterPhoto2.barcode, '7506100100201');
+    assert.equal(activeAfterPhoto2.barcode, '7506100100204');
     assert.equal(activeAfterPhoto2.hasPhoto, true);
 
     // 6. Al escanear OTRO código nuevo '7509998887776', el código activo debe actualizarse automáticamente

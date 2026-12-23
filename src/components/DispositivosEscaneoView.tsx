@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { HelpTooltip } from './HelpTooltip';
 import {
   AlertTriangle,
   Bluetooth,
@@ -197,7 +198,14 @@ export function DispositivosEscaneoView({
       {/* Encabezado */}
       <div className="bg-white border border-slate-200 rounded-lg p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">DISPOSITIVOS DE ESCANEO</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl font-bold text-slate-900">DISPOSITIVOS DE ESCANEO</h1>
+            <HelpTooltip
+              title="Dispositivos de Escaneo"
+              description="Revisa qué lectores de código de barras están conectados (USB, puerto COM, Bluetooth o celular por Wi-Fi/QR), prueba su lectura y bloquea o activa cada dispositivo."
+              example="Si vas a usar tu celular como escáner, entras aquí, escaneas el código QR con la cámara del teléfono y ves al instante que aparece como conectado."
+            />
+          </div>
           <p className="text-xs text-slate-500 mt-1">
             Administra escáneres USB (HID / Serial COM), lectores Bluetooth (HID / SPP) y
             teléfonos conectados por Wi-Fi o Red Bluetooth (Anclaje PAN).

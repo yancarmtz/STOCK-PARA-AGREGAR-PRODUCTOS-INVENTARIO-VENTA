@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy, Download, FileCode2, FolderTree, Terminal } from 'lucide-react';
 import { WpfFileEntry } from '../types/inventory';
+import { HelpTooltip } from './HelpTooltip';
 
 export function DotNetProjectView() {
   const [files, setFiles] = useState<WpfFileEntry[]>([]);
@@ -33,9 +34,16 @@ export function DotNetProjectView() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Solución .NET 8 WPF (C# / Fluent UI)
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+              Solución .NET 8 WPF (C# / Fluent UI)
+            </h1>
+            <HelpTooltip
+              title="Proyecto Windows"
+              description="Te permite consultar y descargar el código fuente completo de la aplicación de escritorio para Windows (compilable en .NET 8 con SQLite local)."
+              example="Cuando quieras generar el instalador en tu PC con Windows, descargas el proyecto desde aquí y ejecutas el script de compilación."
+            />
+          </div>
           <p className="text-sm text-slate-500 mt-1">
             Código fuente completo v1.1.0 MVVM, SQLite (WAL + FK), respaldos .zip verificados, detección de escáneres Windows (HID/COM), precios en MXN, ClosedXML e instalador nativo Win32.
           </p>

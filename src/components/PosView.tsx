@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { HelpTooltip } from './HelpTooltip';
 import {
   AlertCircle,
   Banknote,
@@ -60,6 +61,7 @@ export function PosView({
   const [codigoInput, setCodigoInput] = useState('');
   const [metodoPago, setMetodoPago] = useState<MetodoPago>('Efectivo');
   const [efectivoRecibido, setEfectivoRecibido] = useState('');
+  const [mixtoOtroInput, setMixtoOtroInput] = useState('');
   const [isProcessingCobro, setIsProcessingCobro] = useState(false);
   const [alerta, setAlerta] = useState<{ text: string; isError: boolean } | null>(null);
   const [ultimoCobro, setUltimoCobro] = useState<{
@@ -67,6 +69,8 @@ export function PosView({
     total: number;
     montoRecibido: number;
     cambio: number;
+    montoElectronicoMixto?: number;
+    montoEfectivoRecibidoMixto?: number;
   } | null>(null);
 
   useEffect(() => {
@@ -106,15 +110,40 @@ export function PosView({
 
   const totalUnidades = carrito.reduce((acc, c) => acc + c.cantidad, 0);
   const totalPagar = carrito.reduce((acc, c) => acc + c.cantidad * c.producto.precioVenta, 0);
-  const gananciaEstimada = carrito.reduce(
-    (acc, c) => acc + c.cantidad * (c.producto.precioVenta - c.producto.precioCosto),
-    0
-  );
 
   const calculoCambio = useMemo(() => {
+    if (metodoPago === 'Pago Mixto') {
+      const otroRaw = parseFloat(mixtoOtroInput);
+      const hasOtro = !Number.isNaN(otroRaw) && mixtoOtroInput.trim() !== '';
+      const montoElectronico = hasOtro ? Math.max(0, otroRaw) : 0;
+      const otroExcedeTotal = montoElectronico > totalPagar + 0.001;
+      const efectivoRequerido = Math.max(0, Number((totalPagar - montoElectronico).toFixed(2)));
+      const efecRaw = parseFloat(efectivoRecibido);
+      const hasEfectivo = !Number.isNaN(efecRaw) && efectivoRecibido.trim() !== '';
+      const efectivoRec = hasEfectivo ? Math.max(0, efecRaw) : efectivoRequerido;
+      const cambio = Number((efectivoRec - efectivoRequerido).toFixed(2));
+      return {
+        hasValue: hasOtro || hasEfectivo,
+        hasOtro,
+        hasEfectivo,
+        montoElectronico,
+        otroExcedeTotal,
+        efectivoRequerido,
+        efectivoRecibidoMixto: efectivoRec,
+        montoRecibido: Number((montoElectronico + efectivoRec).toFixed(2)),
+        cambio,
+      };
+    }
+
     if (metodoPago !== 'Efectivo') {
       return {
         hasValue: totalPagar > 0,
+        hasOtro: false,
+        hasEfectivo: false,
+        montoElectronico: 0,
+        otroExcedeTotal: false,
+        efectivoRequerido: 0,
+        efectivoRecibidoMixto: 0,
         montoRecibido: totalPagar,
         cambio: 0,
       };
@@ -123,10 +152,16 @@ export function PosView({
     const hasValue = !Number.isNaN(efectivo) && efectivoRecibido.trim() !== '';
     return {
       hasValue,
+      hasOtro: false,
+      hasEfectivo: hasValue,
+      montoElectronico: 0,
+      otroExcedeTotal: false,
+      efectivoRequerido: totalPagar,
+      efectivoRecibidoMixto: hasValue ? efectivo : totalPagar,
       montoRecibido: hasValue ? efectivo : totalPagar,
       cambio: hasValue ? efectivo - totalPagar : 0,
     };
-  }, [efectivoRecibido, totalPagar, metodoPago]);
+  }, [efectivoRecibido, mixtoOtroInput, totalPagar, metodoPago]);
 
   const ventasRegistradas = useMemo(() => {
     const prodMap = new Map(productos.map((p) => [p.id, p]));
@@ -136,10 +171,11 @@ export function PosView({
       fechaHora: string;
       metodoPago: MetodoPago;
       total: number;
-      ganancia: number;
       unidades: number;
       montoRecibido: number;
       cambioEntregado: number;
+      montoElectronicoMixto?: number;
+      montoEfectivoRecibidoMixto?: number;
       items: Array<{
         id: number;
         codigoBarras: string;
@@ -157,7 +193,7 @@ export function PosView({
 
     for (const mov of ordenados) {
       const prod = prodMap.get(mov.productoId);
-      const folio = mov.folioVenta || `V-${String(mov.id).padStart(5, '0')}`;
+      const folio = mov.folioVenta || `V-${String(mov.id).padStart(3, '0')}`;
       const key = mov.folioVenta ? `${mov.folioVenta}-${mov.fechaHora}` : `M-${mov.id}`;
       const metodo: MetodoPago = mov.metodoPago || 'Efectivo';
       const subtotal = mov.cantidadVendida * mov.precioUnitario;
@@ -165,7 +201,6 @@ export function PosView({
       const existing = grupos.get(key);
       if (existing) {
         existing.total += subtotal;
-        existing.ganancia += mov.ganancia;
         existing.unidades += mov.cantidadVendida;
         existing.items.push({
           id: mov.id,
@@ -182,10 +217,11 @@ export function PosView({
           fechaHora: mov.fechaHora,
           metodoPago: metodo,
           total: subtotal,
-          ganancia: mov.ganancia,
           unidades: mov.cantidadVendida,
           montoRecibido: mov.montoRecibido ?? subtotal,
           cambioEntregado: mov.cambioEntregado ?? 0,
+          montoElectronicoMixto: mov.montoElectronicoMixto,
+          montoEfectivoRecibidoMixto: mov.montoEfectivoRecibidoMixto,
           items: [
             {
               id: mov.id,
@@ -218,15 +254,46 @@ export function PosView({
       return;
     }
 
-    setIsProcessingCobro(true);
-    const montoCobrado = metodoPago !== 'Efectivo' ? totalPagar : calculoCambio.montoRecibido;
-    const cambioCalculado =
-      metodoPago !== 'Efectivo' ? 0 : Math.max(0, Number((montoCobrado - totalPagar).toFixed(2)));
+    if (metodoPago === 'Pago Mixto') {
+      if (calculoCambio.otroExcedeTotal) {
+        setAlerta({
+          text: `La parte con Tarjeta/Transferencia ($${calculoCambio.montoElectronico.toFixed(2)}) excede el total ($${totalPagar.toFixed(2)}).`,
+          isError: true,
+        });
+        return;
+      }
+      if (calculoCambio.hasEfectivo && calculoCambio.cambio < -0.001) {
+        setAlerta({
+          text: `El efectivo recibido ($${calculoCambio.efectivoRecibidoMixto.toFixed(2)}) no cubre el restante en efectivo ($${calculoCambio.efectivoRequerido.toFixed(2)}).`,
+          isError: true,
+        });
+        return;
+      }
+    }
 
-    const res = onCompletarVenta(carrito, {
-      metodoPago,
-      montoRecibido: montoCobrado,
-    });
+    setIsProcessingCobro(true);
+    const esMixtoConDetalle = metodoPago === 'Pago Mixto' && calculoCambio.hasValue;
+    const montoCobrado =
+      metodoPago === 'Efectivo' || esMixtoConDetalle ? calculoCambio.montoRecibido : totalPagar;
+    const cambioCalculado =
+      metodoPago === 'Efectivo' || esMixtoConDetalle
+        ? Math.max(0, Number((montoCobrado - totalPagar).toFixed(2)))
+        : 0;
+
+    const paymentDetails: SalePaymentDetails =
+      esMixtoConDetalle
+        ? {
+            metodoPago,
+            montoRecibido: montoCobrado,
+            montoElectronicoMixto: calculoCambio.montoElectronico,
+            montoEfectivoRecibidoMixto: calculoCambio.efectivoRecibidoMixto,
+          }
+        : {
+            metodoPago,
+            montoRecibido: montoCobrado,
+          };
+
+    const res = onCompletarVenta(carrito, paymentDetails);
     setAlerta({ text: res.message, isError: !res.ok });
     if (res.ok) {
       setUltimoCobro({
@@ -234,8 +301,13 @@ export function PosView({
         total: totalPagar,
         montoRecibido: montoCobrado,
         cambio: cambioCalculado,
+        montoElectronicoMixto: esMixtoConDetalle ? calculoCambio.montoElectronico : undefined,
+        montoEfectivoRecibidoMixto: esMixtoConDetalle
+          ? calculoCambio.efectivoRecibidoMixto
+          : undefined,
       });
       setEfectivoRecibido('');
+      setMixtoOtroInput('');
       playScannerBeep();
       scannerInputRef.current?.focus();
     }
@@ -251,7 +323,14 @@ export function PosView({
       <div className="lg:col-span-8 bg-white border border-slate-200 rounded-lg p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-xl font-bold text-slate-900">Punto de Venta (MXN)</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl font-bold text-slate-900">Punto de Venta (MXN)</h1>
+              <HelpTooltip
+                title="Punto de Venta"
+                description="Sirve para cobrar a tus clientes escaneando códigos de barras (con lector USB, Bluetooth o celular) o buscando productos, elegir método de pago (Efectivo, Tarjeta, Transferencia o Pago Mixto) y calcular el cambio automáticamente."
+                example="Un cliente lleva 2 vasos térmicos ($56) y paga con $100: escaneas, eliges Efectivo, escribes 100 y el sistema te indica $44 de cambio y genera el folio V-001."
+              />
+            </div>
             <p className="text-xs text-slate-500 mt-0.5">
               Compatible con lectores láser USB HID, Bluetooth y puerto serie COM en Windows.
             </p>
@@ -377,15 +456,33 @@ export function PosView({
           </div>
         )}
 
-        {ultimoCobro && ultimoCobro.metodoPago === 'Efectivo' && (
+        {ultimoCobro &&
+          (ultimoCobro.metodoPago === 'Efectivo' ||
+            (ultimoCobro.metodoPago === 'Pago Mixto' &&
+              (ultimoCobro.cambio > 0 || ultimoCobro.montoEfectivoRecibidoMixto !== undefined))) && (
           <div className="px-4 py-3 rounded-lg border border-emerald-300 bg-emerald-50 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 text-xs text-emerald-900">
               <Banknote className="w-5 h-5 text-emerald-700 shrink-0" />
               <div>
-                <div className="font-bold">Último cobro en efectivo registrado</div>
+                <div className="font-bold">
+                  {ultimoCobro.metodoPago === 'Pago Mixto'
+                    ? 'Último cobro en Pago Mixto registrado'
+                    : 'Último cobro en efectivo registrado'}
+                </div>
                 <div className="text-emerald-800 tabular-nums">
-                  Costo total: <strong>${formatMoney(ultimoCobro.total)}</strong> · Pagó con:{' '}
-                  <strong>${formatMoney(ultimoCobro.montoRecibido)}</strong>
+                  {ultimoCobro.metodoPago === 'Pago Mixto' &&
+                  ultimoCobro.montoEfectivoRecibidoMixto !== undefined ? (
+                    <>
+                      Total: <strong>${formatMoney(ultimoCobro.total)}</strong> · Tarj/Transf:{' '}
+                      <strong>${formatMoney(ultimoCobro.montoElectronicoMixto ?? 0)}</strong> ·
+                      Efectivo: <strong>${formatMoney(ultimoCobro.montoEfectivoRecibidoMixto)}</strong>
+                    </>
+                  ) : (
+                    <>
+                      Costo total: <strong>${formatMoney(ultimoCobro.total)}</strong> · Pagó con:{' '}
+                      <strong>${formatMoney(ultimoCobro.montoRecibido)}</strong>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -561,7 +658,6 @@ export function PosView({
                     <th className="py-2 px-3 whitespace-nowrap">Método</th>
                     <th className="py-2 px-3 text-right whitespace-nowrap">Total (MXN)</th>
                     <th className="py-2 px-3 text-right whitespace-nowrap">Recibido / Cambio</th>
-                    <th className="py-2 px-3 text-right whitespace-nowrap">Ganancia</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 text-xs">
@@ -615,19 +711,34 @@ export function PosView({
                         ${formatMoney(venta.total)}
                       </td>
                       <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap text-slate-600">
-                        {venta.metodoPago !== 'Efectivo' ? (
-                          <span className="text-[#0F6CBD] font-medium">Pago exacto</span>
-                        ) : (
+                        {venta.metodoPago === 'Efectivo' ? (
                           <div>
                             <div>Pagó con: ${formatMoney(venta.montoRecibido)}</div>
                             <div className="text-[11px] text-emerald-700 font-bold">
                               Cambio regresado: ${formatMoney(venta.cambioEntregado)}
                             </div>
                           </div>
+                        ) : venta.metodoPago === 'Pago Mixto' &&
+                          venta.montoEfectivoRecibidoMixto !== undefined ? (
+                          <div>
+                            <div>
+                              Tarj/Transf: ${formatMoney(venta.montoElectronicoMixto ?? 0)} · Efec: $
+                              {formatMoney(venta.montoEfectivoRecibidoMixto)}
+                            </div>
+                            <div className="text-[11px] text-emerald-700 font-bold">
+                              Cambio regresado: ${formatMoney(venta.cambioEntregado)}
+                            </div>
+                          </div>
+                        ) : venta.metodoPago === 'Pago Mixto' && venta.cambioEntregado > 0 ? (
+                          <div>
+                            <div>Pagó con: ${formatMoney(venta.montoRecibido)}</div>
+                            <div className="text-[11px] text-emerald-700 font-bold">
+                              Cambio regresado: ${formatMoney(venta.cambioEntregado)}
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-[#0F6CBD] font-medium">Pago exacto</span>
                         )}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-semibold text-emerald-700 tabular-nums whitespace-nowrap">
-                        +${formatMoney(venta.ganancia)}
                       </td>
                     </tr>
                   ))}
@@ -735,12 +846,6 @@ export function PosView({
               <span>Unidades en carrito</span>
               <span className="font-semibold tabular-nums text-slate-900">{totalUnidades}</span>
             </div>
-            <div className="flex justify-between text-slate-600">
-              <span>Ganancia estimada</span>
-              <span className="font-semibold tabular-nums text-emerald-700">
-                +${formatMoney(gananciaEstimada)} MXN
-              </span>
-            </div>
             <div className="flex justify-between items-baseline pt-1">
               <span className="font-semibold text-slate-900">Total a cobrar</span>
               <span className="text-2xl font-bold text-[#0F6CBD] tabular-nums">
@@ -773,16 +878,54 @@ export function PosView({
             </div>
           </div>
 
-          {metodoPago === 'Efectivo' ? (
+          {metodoPago === 'Efectivo' || metodoPago === 'Pago Mixto' ? (
             <div className="space-y-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+              {metodoPago === 'Pago Mixto' && (
+                <div className="space-y-2 pb-2.5 border-b border-slate-200">
+                  <label className="text-xs font-semibold text-slate-700 block">
+                    Parte con Tarjeta / Transferencia (MXN)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-bold text-slate-500">$</span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      value={mixtoOtroInput}
+                      onChange={(e) => setMixtoOtroInput(e.target.value)}
+                      placeholder="0.00"
+                      className="flex-1 px-3 py-1.5 text-sm font-mono font-bold bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
+                    />
+                    <span className="text-xs font-semibold text-slate-500">MXN</span>
+                  </div>
+                  <div
+                    className={`text-[11px] font-semibold tabular-nums ${
+                      calculoCambio.otroExcedeTotal ? 'text-red-700' : 'text-[#0F6CBD]'
+                    }`}
+                  >
+                    {calculoCambio.otroExcedeTotal
+                      ? `Excede el total de $${formatMoney(totalPagar)} MXN`
+                      : `Restante en efectivo: $${formatMoney(calculoCambio.efectivoRequerido)} MXN`}
+                  </div>
+                </div>
+              )}
+
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-slate-700 block">
-                  ¿Con cuánto paga el cliente? (MXN)
+                  {metodoPago === 'Pago Mixto'
+                    ? 'Efectivo recibido (MXN)'
+                    : '¿Con cuánto paga el cliente? (MXN)'}
                 </label>
                 <div className="flex flex-wrap gap-1">
                   <button
                     type="button"
-                    onClick={() => setEfectivoRecibido(totalPagar > 0 ? totalPagar.toFixed(2) : '')}
+                    onClick={() =>
+                      setEfectivoRecibido(
+                        calculoCambio.efectivoRequerido > 0
+                          ? calculoCambio.efectivoRequerido.toFixed(2)
+                          : ''
+                      )
+                    }
                     className="px-2 py-1 text-[11px] font-semibold bg-white border border-slate-300 rounded hover:bg-slate-100"
                   >
                     Exacto
@@ -808,7 +951,11 @@ export function PosView({
                   min="0"
                   value={efectivoRecibido}
                   onChange={(e) => setEfectivoRecibido(e.target.value)}
-                  placeholder={totalPagar > 0 ? totalPagar.toFixed(2) : '0.00'}
+                  placeholder={
+                    calculoCambio.efectivoRequerido > 0
+                      ? calculoCambio.efectivoRequerido.toFixed(2)
+                      : '0.00'
+                  }
                   className="flex-1 px-3 py-2 text-base font-mono font-bold bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
                 />
                 <span className="text-xs font-semibold text-slate-500">MXN</span>
@@ -817,47 +964,57 @@ export function PosView({
               {/* Resultado claro del cambio a devolver según costo vs pago */}
               <div
                 className={`p-3 rounded-md border ${
-                  !calculoCambio.hasValue
-                    ? 'bg-white border-slate-200'
-                    : calculoCambio.cambio < 0
-                      ? 'bg-red-50 border-red-200'
+                  calculoCambio.otroExcedeTotal || (calculoCambio.hasEfectivo && calculoCambio.cambio < 0)
+                    ? 'bg-red-50 border-red-200'
+                    : !calculoCambio.hasValue
+                      ? 'bg-white border-slate-200'
                       : 'bg-emerald-50 border-emerald-300'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span
                     className={`text-xs font-bold ${
-                      !calculoCambio.hasValue
-                        ? 'text-slate-600'
-                        : calculoCambio.cambio < 0
-                          ? 'text-red-800'
+                      calculoCambio.otroExcedeTotal || (calculoCambio.hasEfectivo && calculoCambio.cambio < 0)
+                        ? 'text-red-800'
+                        : !calculoCambio.hasValue
+                          ? 'text-slate-600'
                           : 'text-emerald-900'
                     }`}
                   >
-                    {calculoCambio.hasValue && calculoCambio.cambio < 0
-                      ? 'Falta por pagar'
-                      : 'Cambio a devolver'}
+                    {calculoCambio.otroExcedeTotal
+                      ? 'Monto inválido'
+                      : calculoCambio.hasEfectivo && calculoCambio.cambio < 0
+                        ? 'Falta por pagar'
+                        : 'Cambio a devolver'}
                   </span>
                   <span
                     className={`text-xl font-extrabold tabular-nums ${
-                      !calculoCambio.hasValue
-                        ? 'text-slate-400'
-                        : calculoCambio.cambio < 0
-                          ? 'text-red-700'
+                      calculoCambio.otroExcedeTotal || (calculoCambio.hasEfectivo && calculoCambio.cambio < 0)
+                        ? 'text-red-700'
+                        : !calculoCambio.hasValue
+                          ? 'text-slate-400'
                           : 'text-emerald-700'
                     }`}
                   >
-                    ${formatMoney(Math.abs(calculoCambio.cambio))} MXN
+                    ${formatMoney(calculoCambio.otroExcedeTotal ? 0 : Math.abs(calculoCambio.cambio))} MXN
                   </span>
                 </div>
                 <div className="text-[11px] text-slate-600 mt-1 tabular-nums">
-                  {calculoCambio.hasValue
-                    ? calculoCambio.cambio < 0
-                      ? `Recibido: $${formatMoney(calculoCambio.montoRecibido)} · Costo total: $${formatMoney(totalPagar)}`
-                      : `$${formatMoney(calculoCambio.montoRecibido)} recibido − $${formatMoney(totalPagar)} costo = $${formatMoney(calculoCambio.cambio)} de cambio`
-                    : totalPagar > 0
-                      ? `Ingresa el billete o monto del cliente para calcular cuánto cambio devolver de $${formatMoney(totalPagar)}.`
-                      : 'Agrega productos al carrito para calcular el cambio.'}
+                  {calculoCambio.otroExcedeTotal
+                    ? `Reduce la parte con Tarjeta/Transferencia a máximo $${formatMoney(totalPagar)}.`
+                    : metodoPago === 'Pago Mixto'
+                      ? calculoCambio.hasValue
+                        ? calculoCambio.cambio < 0
+                          ? `Efectivo recibido: $${formatMoney(calculoCambio.efectivoRecibidoMixto)} · Restante efectivo: $${formatMoney(calculoCambio.efectivoRequerido)}`
+                          : `$${formatMoney(calculoCambio.efectivoRecibidoMixto)} efectivo − $${formatMoney(calculoCambio.efectivoRequerido)} restante = $${formatMoney(calculoCambio.cambio)} de cambio`
+                        : 'Ingresa la parte en Tarjeta/Transferencia y el efectivo recibido para calcular y registrar el cambio.'
+                      : calculoCambio.hasValue
+                        ? calculoCambio.cambio < 0
+                          ? `Recibido: $${formatMoney(calculoCambio.montoRecibido)} · Costo total: $${formatMoney(totalPagar)}`
+                          : `$${formatMoney(calculoCambio.montoRecibido)} recibido − $${formatMoney(totalPagar)} costo = $${formatMoney(calculoCambio.cambio)} de cambio`
+                        : totalPagar > 0
+                          ? `Ingresa el billete o monto del cliente para calcular cuánto cambio devolver de $${formatMoney(totalPagar)}.`
+                          : 'Agrega productos al carrito para calcular el cambio.'}
                 </div>
               </div>
             </div>
@@ -883,16 +1040,34 @@ export function PosView({
           </button>
 
           {carrito.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                onClearCart();
-                setEfectivoRecibido('');
-              }}
-              className="w-full py-2 px-4 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors"
-            >
-              Vaciar Carrito
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onClearCart();
+                  setEfectivoRecibido('');
+                  setMixtoOtroInput('');
+                  setUltimoCobro(null);
+                  setAlerta({ text: 'Venta cancelada. No se generó ningún folio.', isError: false });
+                  setTimeout(() => scannerInputRef.current?.focus(), 20);
+                }}
+                className="w-full py-2 px-3 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-md transition-colors"
+              >
+                Cancelar Venta
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onClearCart();
+                  setEfectivoRecibido('');
+                  setMixtoOtroInput('');
+                  setTimeout(() => scannerInputRef.current?.focus(), 20);
+                }}
+                className="w-full py-2 px-3 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors"
+              >
+                Vaciar Carrito
+              </button>
+            </div>
           )}
         </div>
       </div>

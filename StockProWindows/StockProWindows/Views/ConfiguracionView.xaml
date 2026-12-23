@@ -4,9 +4,28 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
-            <TextBlock Text="Configuración del Negocio y Usuarios" FontSize="24" FontWeight="Bold" Foreground="#0F172A" />
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="Configuración del Negocio y Usuarios" FontSize="24" FontWeight="Bold" Foreground="#020617" VerticalAlignment="Center" />
+                <Border Style="{StaticResource HelpBadgeBorderStyle}">
+                    <Border.ToolTip>
+                        <ToolTip MaxWidth="340" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" Padding="12">
+                            <StackPanel>
+                                <TextBlock Text="¿Para qué sirve Configuración del Negocio?" FontWeight="Bold" FontSize="12.5" Foreground="#020617" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                <TextBlock Text="Define el nombre de tu tienda, teléfono, dirección, mensaje de pie en tickets y las cuentas de usuario con sus roles y permisos de acceso." FontSize="12" Foreground="#1E293B" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="8,6">
+                                    <TextBlock FontSize="11.5" Foreground="#0F172A" TextWrapping="Wrap">
+                                        <Run FontWeight="Bold" Text="Ejemplo: " />
+                                        <Run Text="Cambia el pie de ticket a 'Gracias por su compra, no se aceptan devoluciones después de 7 días' y aparecerá en cada venta." />
+                                    </TextBlock>
+                                </Border>
+                            </StackPanel>
+                        </ToolTip>
+                    </Border.ToolTip>
+                    <TextBlock Style="{StaticResource HelpBadgeTextStyle}" />
+                </Border>
+            </StackPanel>
             <TextBlock Text="Personaliza los datos de tu empresa, el formato de tickets de venta y los usuarios con roles y permisos."
-                       FontSize="13" Foreground="#64748B" Margin="0,2,0,14" />
+                       FontSize="14" Foreground="#1E293B" Margin="0,2,0,14" />
 
             <Border CornerRadius="8" BorderThickness="1" Padding="12,8" Margin="0,0,0,14"
                     Visibility="{Binding MensajeEstado, Converter={StaticResource NullToVisibilityConverter}}">
@@ -22,7 +41,7 @@
                         </Style.Triggers>
                     </Style>
                 </Border.Style>
-                <TextBlock Text="{Binding MensajeEstado}" FontSize="12.5" FontWeight="SemiBold" Foreground="#0F172A" />
+                <TextBlock Text="{Binding MensajeEstado}" FontSize="13.5" FontWeight="SemiBold" Foreground="#020617" />
             </Border>
 
             <Grid>
@@ -35,9 +54,9 @@
                 <!-- Datos Fiscales y Ticket -->
                 <Border Grid.Column="0" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="18">
                     <StackPanel>
-                        <TextBlock Text="Datos Fiscales y Ticket de Venta" FontSize="17" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,14" />
+                        <TextBlock Text="Datos Fiscales y Ticket de Venta" FontSize="17" FontWeight="Bold" Foreground="#020617" Margin="0,0,0,14" />
 
-                        <TextBlock Text="Nombre Comercial / Empresa" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                        <TextBlock Text="Nombre Comercial / Empresa" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4" />
                         <ui:TextBox Text="{Binding NombreEmpresa, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
 
                         <Grid Margin="0,0,0,10">
@@ -47,22 +66,22 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
-                                <TextBlock Text="RFC" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                <TextBlock Text="RFC" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4" />
                                 <ui:TextBox Text="{Binding Rfc, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="XAXX010101000" />
                             </StackPanel>
                             <StackPanel Grid.Column="2">
-                                <TextBlock Text="Teléfono" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                <TextBlock Text="Teléfono" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4" />
                                 <ui:TextBox Text="{Binding Telefono, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="5512345678" />
                             </StackPanel>
                         </Grid>
 
-                        <TextBlock Text="Dirección" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                        <TextBlock Text="Dirección" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4" />
                         <ui:TextBox Text="{Binding Direccion, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
 
-                        <TextBlock Text="Mensaje de Agradecimiento en Ticket" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                        <TextBlock Text="Mensaje de Agradecimiento en Ticket" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4" />
                         <ui:TextBox Text="{Binding MensajeTicket, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
 
-                        <TextBlock Text="IVA por defecto (%)" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                        <TextBlock Text="IVA por defecto (%)" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4" />
                         <ui:TextBox Text="{Binding IvaPorcentajeTexto, UpdateSourceTrigger=PropertyChanged}" Width="140" HorizontalAlignment="Left" Margin="0,0,0,16" />
 
                         <ui:Button Content="Guardar Configuración" Appearance="Primary" Height="40" Command="{Binding GuardarConfiguracionCommand}" />
@@ -72,7 +91,7 @@
                 <!-- Usuarios y Roles -->
                 <Border Grid.Column="2" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="18">
                     <StackPanel>
-                        <TextBlock Text="Usuarios y Roles del Sistema" FontSize="17" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,14" />
+                        <TextBlock Text="Usuarios y Roles del Sistema" FontSize="17" FontWeight="Bold" Foreground="#020617" Margin="0,0,0,14" />
 
                         <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,14">
                             <StackPanel>
@@ -83,16 +102,16 @@
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock Text="Nombre Completo" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                        <TextBlock Text="Nombre Completo" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,4" />
                                         <ui:TextBox Text="{Binding UsuarioNombre, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Juan Pérez" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
-                                        <TextBlock Text="Usuario / Login" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                        <TextBlock Text="Usuario / Login" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,4" />
                                         <ui:TextBox Text="{Binding UsuarioLogin, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="jperez" />
                                     </StackPanel>
                                 </Grid>
 
-                                <TextBlock Text="Rol de Permisos" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                <TextBlock Text="Rol de Permisos" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,4" />
                                 <ComboBox ItemsSource="{Binding RolesDisponibles}"
                                           SelectedItem="{Binding UsuarioRol}"
                                           Height="36"

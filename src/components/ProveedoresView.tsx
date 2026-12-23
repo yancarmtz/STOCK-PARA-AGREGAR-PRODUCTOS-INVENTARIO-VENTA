@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Building2, Plus, ShoppingCart, CheckCircle2, Phone, Mail, MapPin } from 'lucide-react';
 import { Compra, Producto, Proveedor } from '../types/inventory';
+import { HelpTooltip } from './HelpTooltip';
 
 interface ProveedoresViewProps {
   proveedores: Proveedor[];
@@ -137,9 +138,16 @@ export function ProveedoresView({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Proveedores y Compras
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+              Proveedores y Compras
+            </h1>
+            <HelpTooltip
+              title="Proveedores y Compras"
+              description="Guarda los datos de tus proveedores y registra las compras de mercancía que te llegan para que las existencias de cada producto se sumen automáticamente al inventario."
+              example="Llega un pedido de 'Distribuidora López' con 30 paquetes de vasos: registras la compra y al guardarla el stock sube automáticamente en +30."
+            />
+          </div>
           <p className="text-sm text-slate-500 mt-0.5">
             Administra tus proveedores comerciales y registra órdenes de compra con recepción automática de existencias.
           </p>

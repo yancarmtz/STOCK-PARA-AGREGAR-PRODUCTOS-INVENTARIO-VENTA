@@ -11,7 +11,9 @@ import {
   getEquivalentBarcodeCandidates,
   isValidGtinCheckDigit,
   lookupInBarcodeMap,
+  validateBarcodeFormat,
 } from '../src/utils/barcodeMatch';
+import { UniversalScannerHub } from '../src/services/universalScannerHub';
 
 const COMPANION_TOKEN = 'STOCKPRO_COMPANION_2026';
 
@@ -187,4 +189,114 @@ test('5. Auditoría de código Web y Windows WPF: consenso de cámara, lookup eq
     'utf8'
   );
   assert.match(wpfInvVm, /BuscarProductoPorCodigoEquivalenteAsync/);
+});
+
+test('6. Validación estricta de formato: rechaza números cortos/precios/texto y acepta códigos reales en Web, servidor y Windows WPF', async () => {
+  const validCodes: Array<[string, string?]> = [
+    ['7501055300075', 'EAN_13'],
+    ['049000042566', 'UPC_A'],
+    ['96385074', 'EAN_8'],
+    ['007501055300075', 'BARCODE'],
+    ['012345', 'UPC_E'],
+    ['SKU-AB-123', 'CODE_128'],
+    ['ABC12345', 'CODE_39'],
+    ['PROD/2026-01', 'QR_CODE'],
+  ];
+  for (const [code, fmt] of validCodes) {
+    assert.equal(validateBarcodeFormat(code, fmt).valid, true, `Debió aceptar '${code}' (${fmt})`);
+  }
+
+  const invalidCodes: Array<[string, string?]> = [
+    ['1', 'BARCODE'],
+    ['12', 'BARCODE'],
+    ['50', 'BARCODE'],
+    ['100', 'BARCODE'],
+    ['12345', 'BARCODE'],
+    ['12.50', 'BARCODE'],
+    ['$50.00', 'BARCODE'],
+    ['hola mundo', 'BARCODE'],
+    ['café-123', 'BARCODE'],
+    ['7501055300074', 'EAN_13'],
+  ];
+  for (const [code, fmt] of invalidCodes) {
+    assert.equal(validateBarcodeFormat(code, fmt).valid, false, `Debió rechazar '${code}' (${fmt})`);
+  }
+
+  // Hub físico/Bluetooth rechaza ráfagas cortas y precios
+  const hub = new UniversalScannerHub({ duplicateWaitMs: 0 });
+  assert.equal(
+    hub.receiveExternalCode({
+      rawCode: '50',
+      deviceId: 'USB-1',
+      deviceName: 'Test USB',
+      deviceType: 'usb-hid',
+      connectionMethod: 'USB HID',
+    }).accepted,
+    false
+  );
+  assert.equal(
+    hub.receiveExternalCode({
+      rawCode: '7501055300075',
+      deviceId: 'USB-1',
+      deviceName: 'Test USB',
+      deviceType: 'usb-hid',
+      connectionMethod: 'USB HID',
+      format: 'EAN_13',
+    }).accepted,
+    true
+  );
+
+  // Servidor /api/scanner/push devuelve 400 para números cortos / texto inválido y 200 para código real
+  const app = express();
+  app.use(express.json());
+  app.use('/api/scanner', createScannerRouter());
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const addr = server.address();
+  assert.ok(addr && typeof addr === 'object');
+  const baseUrl = `http://127.0.0.1:${addr.port}/api/scanner`;
+
+  try {
+    const badRes = await fetch(`${baseUrl}/push`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-StockPro-Companion-Token': COMPANION_TOKEN,
+      },
+      body: JSON.stringify({ deviceId: 'A1', deviceName: 'Android', code: '123', format: 'BARCODE' }),
+    });
+    assert.equal(badRes.status, 400);
+    const badJson = (await badRes.json()) as { accepted: boolean };
+    assert.equal(badJson.accepted, false);
+
+    const goodRes = await fetch(`${baseUrl}/push`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-StockPro-Companion-Token': COMPANION_TOKEN,
+      },
+      body: JSON.stringify({ deviceId: 'A1', deviceName: 'Android', code: '7501055300075', format: 'EAN_13' }),
+    });
+    assert.equal(goodRes.status, 200);
+    const goodJson = (await goodRes.json()) as { accepted: boolean };
+    assert.equal(goodJson.accepted, true);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+
+  // Auditoría C# Windows WPF
+  const root = process.cwd();
+  const wpfScanner = fs.readFileSync(
+    path.join(root, 'StockProWindows/StockProWindows/Services/BarcodeScannerService.cs'),
+    'utf8'
+  );
+  assert.match(wpfScanner, /public static bool EsCodigoBarrasValido\(/);
+  assert.match(wpfScanner, /!EsCodigoBarrasValido\(codigoLimpio, formato, out string motivoInvalido\)/);
+
+  const wpfWifi = fs.readFileSync(
+    path.join(root, 'StockProWindows/StockProWindows/Services/MobileWifiScannerService.cs'),
+    'utf8'
+  );
+  assert.match(wpfWifi, /BarcodeScannerService\.EsCodigoBarrasValido\(cleanCode, format/);
+  assert.match(wpfWifi, /function isValidBarcodeClient\(/);
 });

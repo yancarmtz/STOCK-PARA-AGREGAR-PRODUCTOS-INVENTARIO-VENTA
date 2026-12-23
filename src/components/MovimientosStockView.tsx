@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeftRight, CheckCircle2, History, Plus } from 'lucide-react';
 import { MovimientoStock, Producto, TipoMovimientoStock } from '../types/inventory';
+import { HelpTooltip } from './HelpTooltip';
 
 interface MovimientosStockViewProps {
   productos: Producto[];
@@ -75,9 +76,16 @@ export function MovimientosStockView({
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-          Control de Existencias y Kardex
-        </h1>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+            Control de Existencias y Kardex
+          </h1>
+          <HelpTooltip
+            title="Movimientos / Kardex"
+            description="Lleva la bitácora detallada de cada entrada, salida, ajuste, devolución o traspaso que modifica tus existencias sin pasar por una venta normal."
+            example="Si se dañan 2 piezas de un producto, registras una 'Salida' por merma con el motivo y el stock se descuenta dejando rastro de quién y cuándo lo hizo."
+          />
+        </div>
         <p className="text-sm text-slate-500 mt-0.5">
           Registra entradas, salidas, ajustes de inventario, devoluciones y traspasos entre almacenes con bitácora auditable.
         </p>

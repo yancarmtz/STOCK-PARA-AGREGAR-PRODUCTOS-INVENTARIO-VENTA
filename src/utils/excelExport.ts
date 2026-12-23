@@ -310,7 +310,7 @@ export async function buildInventoryWorkbook(
       m.ganancia,
       m.fechaHora,
       m.metodoPago || 'Efectivo',
-      m.folioVenta ?? `V-${String(m.id).padStart(5, '0')}`,
+      m.folioVenta ?? `V-${String(m.id).padStart(3, '0')}`,
       m.montoRecibido ?? subtotal,
       m.cambioEntregado ?? 0,
     ];
@@ -611,7 +611,7 @@ export async function importInventoryFromExcel(
           ganancia: ganancia ?? (precioUnit - prod.precioCosto) * Math.round(cantidad),
           fechaHora: fechaIso,
           metodoPago,
-          folioVenta: folioRaw || `V-${String(movId).padStart(5, '0')}`,
+          folioVenta: folioRaw || `V-${String(movId).padStart(3, '0')}`,
           montoRecibido: recibidoNum ?? precioUnit * Math.round(cantidad),
           cambioEntregado: cambioNum ?? 0,
         });

@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, Search } from 'lucide-react';
 import { MovimientoVenta, Producto } from '../types/inventory';
 import { GRUPOS_CATEGORIAS, TODAS_LAS_CATEGORIAS } from '../data/categories';
 import { ProductThumbnail } from './ProductThumbnail';
+import { HelpTooltip } from './HelpTooltip';
 
 interface DashboardViewProps {
   productos: Producto[];
@@ -79,9 +80,16 @@ export function DashboardView({
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Panel de Inventario Actual
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+              Panel de Inventario Actual
+            </h1>
+            <HelpTooltip
+              title="Inicio"
+              description="Te da una vista rápida de todos tus productos en existencia, su valor y cuáles están por agotarse o debajo de tu límite mínimo."
+              example="Al abrir tu tienda en la mañana entras aquí para ver qué productos ya tienen pocas piezas y pedirlos antes de quedarte sin venta."
+            />
+          </div>
           <p className="text-sm text-slate-500 mt-1">
             Consulta rápida de inventario actual ({productos.length} productos), buscador por código de barras y alertas de stock mínimo.
           </p>

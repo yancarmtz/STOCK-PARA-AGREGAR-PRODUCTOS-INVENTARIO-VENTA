@@ -10,8 +10,27 @@
         </Grid.RowDefinitions>
 
         <StackPanel Grid.Row="0" Margin="0,0,0,16">
-            <TextBlock Text="Panel de Inventario Actual" FontSize="24" FontWeight="Bold" Foreground="#0F172A" />
-            <TextBlock Text="Consulta rápida de inventario actual, buscador por nombre o código de barras y control de stock mínimo." FontSize="13" Foreground="#64748B" Margin="0,2,0,0" />
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="Panel de Inventario Actual" FontSize="24" FontWeight="Bold" Foreground="#020617" VerticalAlignment="Center" />
+                <Border Style="{StaticResource HelpBadgeBorderStyle}">
+                    <Border.ToolTip>
+                        <ToolTip MaxWidth="340" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" Padding="12">
+                            <StackPanel>
+                                <TextBlock Text="¿Para qué sirve Panel de Inventario Actual?" FontWeight="Bold" FontSize="12.5" Foreground="#020617" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                <TextBlock Text="Te da una vista rápida de todos tus productos en existencia, su valor y cuáles están agotados o llegaron a tu límite mínimo (avisa que ya se tiene poco producto)." FontSize="12" Foreground="#1E293B" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="8,6">
+                                    <TextBlock FontSize="11.5" Foreground="#0F172A" TextWrapping="Wrap">
+                                        <Run FontWeight="Bold" Text="Ejemplo: " />
+                                        <Run Text="Marca 'Solo stock bajo' para ver en rojo los artículos que debes volver a comprar antes de quedarte sin mercancía." />
+                                    </TextBlock>
+                                </Border>
+                            </StackPanel>
+                        </ToolTip>
+                    </Border.ToolTip>
+                    <TextBlock Style="{StaticResource HelpBadgeTextStyle}" />
+                </Border>
+            </StackPanel>
+            <TextBlock Text="Consulta rápida de inventario actual, buscador por nombre o código de barras y control de stock mínimo." FontSize="14" Foreground="#1E293B" Margin="0,2,0,0" />
         </StackPanel>
 
         <!-- Barra de búsqueda y filtros -->
@@ -25,12 +44,12 @@
                     <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14" Margin="0,0,0,14">
                         <StackPanel>
                             <TextBlock Text="Buscador de Inventario (por Nombre o Código de Barras)"
-                                       FontSize="12"
+                                       FontSize="13"
                                        FontWeight="SemiBold"
-                                       Foreground="#0F172A" />
+                                       Foreground="#020617" />
                             <TextBlock Text="Filtra la tabla de inventario escribiendo el nombre del producto o código de barras, o elige una categoría."
-                                       FontSize="11"
-                                       Foreground="#64748B"
+                                       FontSize="12"
+                                       Foreground="#1E293B"
                                        Margin="0,2,0,10" />
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -69,14 +88,14 @@
                             <DockPanel Grid.Row="0" Margin="0,0,4,8">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                     <Border Width="10" Height="10" CornerRadius="2" Background="#10B981" VerticalAlignment="Center" Margin="0,0,5,0" />
-                                    <TextBlock Text="En existencia" FontSize="11" FontWeight="SemiBold" Foreground="#15803D" Margin="0,0,14,0" />
+                                    <TextBlock Text="En existencia" FontSize="12" FontWeight="SemiBold" Foreground="#15803D" Margin="0,0,14,0" />
                                     <Border Width="10" Height="10" CornerRadius="2" Background="#EF4444" VerticalAlignment="Center" Margin="0,0,5,0" />
-                                    <TextBlock Text="Stock bajo o agotado" FontSize="11" FontWeight="SemiBold" Foreground="#DC2626" />
+                                    <TextBlock Text="Stock bajo o agotado" FontSize="12" FontWeight="SemiBold" Foreground="#DC2626" />
                                 </StackPanel>
                                 <TextBlock Text="Resumen actual de productos en inventario"
-                                           FontSize="12"
+                                           FontSize="13"
                                            FontWeight="SemiBold"
-                                           Foreground="#475569"
+                                           Foreground="#0F172A"
                                            VerticalAlignment="Center" />
                             </DockPanel>
 
@@ -90,9 +109,9 @@
                                     VerticalAlignment="Top"
                                     Visibility="{Binding CatalogoVacio, Converter={StaticResource BoolToVisibilityConverter}}">
                                 <StackPanel HorizontalAlignment="Center">
-                                    <TextBlock Text="Tu base de datos local SQLite aún no tiene productos registrados" FontSize="15" FontWeight="Bold" Foreground="#0F172A" HorizontalAlignment="Center" />
+                                    <TextBlock Text="Tu base de datos local SQLite aún no tiene productos registrados" FontSize="15" FontWeight="Bold" Foreground="#020617" HorizontalAlignment="Center" />
                                     <TextBlock Text="Puedes registrar tus propios artículos en 'Productos e inventario', subir un archivo en 'Reportes' (.xlsx), o cargar un catálogo de demostración."
-                                               FontSize="12" Foreground="#64748B" Margin="0,4,0,14" TextWrapping="Wrap" TextAlignment="Center" />
+                                               FontSize="13" Foreground="#1E293B" Margin="0,4,0,14" TextWrapping="Wrap" TextAlignment="Center" />
                                     <ui:Button Content="Cargar catálogo de ejemplo (8 productos)"
                                                Appearance="Primary"
                                                HorizontalAlignment="Center"
@@ -140,7 +159,7 @@
                                                     </MultiBinding>
                                                 </DataTrigger.Binding>
                                                 <Setter Property="Background" Value="#DBEAFE" />
-                                                <Setter Property="Foreground" Value="#0F172A" />
+                                                <Setter Property="Foreground" Value="#020617" />
                                                 <Setter Property="BorderBrush" Value="#0F6CBD" />
                                                 <Setter Property="BorderThickness" Value="3" />
                                             </DataTrigger>
@@ -164,7 +183,7 @@
                                                                            RenderOptions.BitmapScalingMode="HighQuality" />
                                                                 </Border>
                                                                 <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,8,0,0">
-                                                                    <TextBlock Text="{Binding Nombre}" FontWeight="Bold" FontSize="13" Foreground="#0F172A"
+                                                                    <TextBlock Text="{Binding Nombre}" FontWeight="Bold" FontSize="14" Foreground="#020617"
                                                                                TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
                                                                 </Border>
                                                             </StackPanel>
@@ -195,7 +214,7 @@
                                                             </Style>
                                                         </TextBlock.Style>
                                                     </TextBlock>
-                                                    <TextBlock FontSize="10" FontWeight="SemiBold">
+                                                    <TextBlock FontSize="11.5" FontWeight="SemiBold">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
                                                                 <Setter Property="Text" Value="En existencia" />

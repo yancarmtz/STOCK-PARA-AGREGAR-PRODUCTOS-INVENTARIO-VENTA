@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Download, FileSpreadsheet, Loader2, Upload } from 'lucide-react';
 import { MovimientoVenta, Producto } from '../types/inventory';
+import { HelpTooltip } from './HelpTooltip';
 import {
   ExcelImportResult,
   exportInventoryToExcel,
@@ -101,9 +102,16 @@ export function ReportesView({ productos, movimientos, onImportExcel }: Reportes
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Respaldo y Sincronización en Excel (.xlsx)
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+              Respaldo y Sincronización en Excel (.xlsx)
+            </h1>
+            <HelpTooltip
+              title="Reportes y Excel"
+              description="Descarga todo tu inventario y ventas a un archivo de Excel (.xlsx) para revisarlo, imprimirlo o editar precios y límites mínimo/máximo en lote, y luego volverlo a subir."
+              example="Exportas tu catálogo a Excel, cambias 20 precios en minutos, guardas el archivo y lo importas para actualizar tu sistema de una sola vez."
+            />
+          </div>
           <p className="text-sm text-slate-500 mt-1">
             Descarga tu inventario en Excel, edítalo si lo necesitas y súbelo para actualizar la base de datos automáticamente.
           </p>

@@ -26,6 +26,8 @@ export type MetodoPago = 'Efectivo' | 'Tarjeta' | 'Transferencia' | 'Pago Mixto'
 export interface SalePaymentDetails {
   metodoPago: MetodoPago;
   montoRecibido?: number;
+  montoElectronicoMixto?: number;
+  montoEfectivoRecibidoMixto?: number;
 }
 
 export interface MovimientoVenta {
@@ -39,6 +41,8 @@ export interface MovimientoVenta {
   folioVenta?: string;
   montoRecibido?: number;
   cambioEntregado?: number;
+  montoElectronicoMixto?: number;
+  montoEfectivoRecibidoMixto?: number;
 }
 
 export interface CartItem {
@@ -110,6 +114,11 @@ export interface CajaSesion {
   gastosTotal: number;
   ventasEfectivoTotal: number;
   ventasTarjetaTotal: number;
+  ventasTransferenciaTotal?: number;
+  ventasMixtoTotal?: number;
+  efectivoEsperado?: number;
+  efectivoContado?: number;
+  diferencia?: number;
   fechaCierre?: string;
   estado: 'Abierta' | 'Cerrada';
   observaciones?: string;

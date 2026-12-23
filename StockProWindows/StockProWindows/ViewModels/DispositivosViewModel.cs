@@ -80,6 +80,17 @@ public partial class DispositivosViewModel : ObservableObject
 
         _scannerService.DispositivosUniversalesActualizados += SincronizarDispositivos;
         _scannerService.ErroresActualizados += SincronizarErrores;
+        _wifiService.RedActualizada += () =>
+        {
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher is null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+                return;
+
+            if (dispatcher.CheckAccess())
+                ActualizarInfoWifi();
+            else
+                dispatcher.BeginInvoke(ActualizarInfoWifi);
+        };
         _scannerService.EstadoCambiado += msg =>
         {
             var dispatcher = Application.Current?.Dispatcher;

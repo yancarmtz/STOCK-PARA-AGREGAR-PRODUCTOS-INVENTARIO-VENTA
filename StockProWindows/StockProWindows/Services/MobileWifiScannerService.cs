@@ -37,6 +37,7 @@ public interface IMobileWifiScannerService : IDisposable
     string UrlEmparejamientoHttp { get; }
     string UrlEmparejamientoHttps { get; }
     IReadOnlyList<string> IpsLocales { get; }
+    event Action? RedActualizada;
 
     void Iniciar();
     void Detener();
@@ -82,6 +83,8 @@ public class MobileWifiScannerService : IMobileWifiScannerService
     private X509Certificate2? _localCert;
     private byte[]? _zxingBundleBytes;
     private System.Timers.Timer? _heartbeatTimer;
+    private System.Timers.Timer? _networkDebounceTimer;
+    private bool _suscritoRed;
     private volatile bool _disposed;
     private volatile string? _ultimoCodigoActivoJson;
     private volatile DesktopPhotoContextInfo _desktopPhotoContext = new(
@@ -92,6 +95,7 @@ public class MobileWifiScannerService : IMobileWifiScannerService
     public int PuertoHttp { get; private set; } = 5842;
     public int PuertoHttps { get; private set; } = 5843;
     public IReadOnlyList<string> IpsLocales { get; private set; } = [];
+    public event Action? RedActualizada;
 
     public string UrlHttpPrincipal =>
         IpsLocales.Count > 0 ? $"http://{IpsLocales[0]}:{PuertoHttp}/scanner" : $"http://127.0.0.1:{PuertoHttp}/scanner";
@@ -274,12 +278,73 @@ public class MobileWifiScannerService : IMobileWifiScannerService
         _heartbeatTimer = new System.Timers.Timer(10_000) { AutoReset = true };
         _heartbeatTimer.Elapsed += (_, _) => RevisarHeartbeats();
         _heartbeatTimer.Start();
+
+        SuscribirCambiosRed();
+    }
+
+    private void SuscribirCambiosRed()
+    {
+        if (_suscritoRed) return;
+        _suscritoRed = true;
+
+        _networkDebounceTimer = new System.Timers.Timer(450) { AutoReset = false };
+        _networkDebounceTimer.Elapsed += (_, _) => RefrescarIpsRed();
+
+        try
+        {
+            NetworkChange.NetworkAddressChanged += OnRedCambiada;
+            NetworkChange.NetworkAvailabilityChanged += OnDisponibilidadRedCambiada;
+        }
+        catch
+        {
+            // Ignorar si el sistema no permite suscripción
+        }
+    }
+
+    private void OnRedCambiada(object? sender, EventArgs e) => ProgramarRefrescoIps();
+    private void OnDisponibilidadRedCambiada(object? sender, NetworkAvailabilityEventArgs e) => ProgramarRefrescoIps();
+
+    private void ProgramarRefrescoIps()
+    {
+        if (_disposed) return;
+        try
+        {
+            _networkDebounceTimer?.Stop();
+            _networkDebounceTimer?.Start();
+        }
+        catch { }
+    }
+
+    private void RefrescarIpsRed()
+    {
+        if (_disposed) return;
+        try
+        {
+            var nuevas = ObtenerIpsLocales();
+            bool cambio = !IpsLocales.SequenceEqual(nuevas, StringComparer.OrdinalIgnoreCase);
+            IpsLocales = nuevas;
+            if (cambio)
+            {
+                RedActualizada?.Invoke();
+            }
+        }
+        catch { }
     }
 
     public void Detener()
     {
         EstaActivo = false;
         HttpsActivo = false;
+        if (_suscritoRed)
+        {
+            _suscritoRed = false;
+            try { NetworkChange.NetworkAddressChanged -= OnRedCambiada; } catch { }
+            try { NetworkChange.NetworkAvailabilityChanged -= OnDisponibilidadRedCambiada; } catch { }
+        }
+        try { _networkDebounceTimer?.Stop(); } catch { }
+        try { _networkDebounceTimer?.Dispose(); } catch { }
+        _networkDebounceTimer = null;
+
         try { _heartbeatTimer?.Stop(); } catch { }
         try { _heartbeatTimer?.Dispose(); } catch { }
         _heartbeatTimer = null;
@@ -807,6 +872,18 @@ public class MobileWifiScannerService : IMobileWifiScannerService
                 found = false,
                 codigo = cleanCode,
                 message = "Este teléfono fue desconectado desde la PC."
+            };
+        }
+
+        if (!BarcodeScannerService.EsCodigoBarrasValido(cleanCode, format, out string motivoInvalido))
+        {
+            return new
+            {
+                accepted = false,
+                blocked = false,
+                found = false,
+                codigo = cleanCode,
+                message = $"Lectura rechazada: '{cleanCode}' no es un código de barras válido ({motivoInvalido})."
             };
         }
 
@@ -1918,10 +1995,22 @@ public class MobileWifiScannerService : IMobileWifiScannerService
     }
   }
 
+  function isValidBarcodeClient(code) {
+    const clean = String(code || '').trim();
+    if (clean.length < 6 || clean.length > 64) return false;
+    if (/\s/.test(clean)) return false;
+    if (/^[$€£¥]/.test(clean) || /^-?\d+[,.]\d+$/.test(clean) || /[%=]/.test(clean)) return false;
+    return /^[A-Za-z0-9\-_./+$*#]+$/.test(clean);
+  }
+
   async function sendScan(code, format) {
     if (stockAlertModalOpen || isPhotoOnlyModeNow()) return;
     const clean = String(code || '').trim();
     if (!clean) return;
+    if (!isValidBarcodeClient(clean)) {
+      showFeedback('err', 'Lectura descartada: "' + clean + '" no es un código de barras válido (mínimo 6 caracteres, sin espacios ni símbolos).');
+      return;
+    }
     const now = Date.now();
     if (clean === lastSentCode && now - lastSentTime < 900) return;
     lastSentCode = clean;
@@ -2034,7 +2123,7 @@ public class MobileWifiScannerService : IMobileWifiScannerService
 
       function confirmCameraFrame(rawVal, fmt) {
         const clean = String(rawVal || '').trim();
-        if (clean.length < 3) return null;
+        if (!isValidBarcodeClient(clean)) return null;
         const fmtUpper = String(fmt || '').toUpperCase();
         const isGtin = fmtUpper.includes('EAN') || fmtUpper.includes('UPC') || (/^\d+$/.test(clean) && (clean.length === 8 || clean.length === 12 || clean.length === 13 || clean.length === 14));
         if (isGtin && !isValidGtinCheckDigit(clean)) return null;

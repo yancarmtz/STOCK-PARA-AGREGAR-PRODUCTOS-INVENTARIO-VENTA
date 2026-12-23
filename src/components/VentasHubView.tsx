@@ -4,6 +4,7 @@ import { CartItem, CajaSesion, GastoCaja, MovimientoVenta, Producto, SalePayment
 import { PosView } from './PosView';
 import { CajaView } from './CajaView';
 import { ScannerDeviceInfo } from '../types/scanner';
+import { HelpTooltip } from './HelpTooltip';
 
 type VentasSubTab = 'pos' | 'caja' | 'historial' | 'resumen' | 'corte';
 type PeriodoCorte = 'hoy' | 'mes' | 'todo';
@@ -16,15 +17,27 @@ interface VentasHubViewProps {
   abrirPantallaAlEscanear: boolean;
   cajaSesion: CajaSesion;
   gastosCaja: GastoCaja[];
+  historialCaja?: CajaSesion[];
   onToggleAbrirPantalla: () => void;
   onScanCode: (code: string, isHardwareBurst?: boolean) => void;
   onUpdateCartQuantity: (productId: number, delta: number) => string | null;
   onRemoveFromCart: (id: number) => void;
   onClearCart: () => void;
   onCompletarVenta: (items: CartItem[], payment: SalePaymentDetails) => { ok: boolean; message: string };
+  onCancelarVenta?: (movimientoIds: number[], folioLabel: string) => { ok: boolean; message: string };
   onAbrirCaja: (fondo: number) => void;
   onRegistrarGasto: (descripcion: string, monto: number) => void;
-  onCerrarCaja: (obs: string) => void;
+  onCerrarCaja: (
+    obs: string,
+    cierreResumen?: {
+      efectivoEsperado?: number;
+      efectivoContado?: number;
+      ventasEfectivoTotal?: number;
+      ventasTarjetaTotal?: number;
+      ventasTransferenciaTotal?: number;
+      ventasMixtoTotal?: number;
+    }
+  ) => void;
 }
 
 export function VentasHubView({
@@ -35,18 +48,76 @@ export function VentasHubView({
   abrirPantallaAlEscanear,
   cajaSesion,
   gastosCaja,
+  historialCaja = [],
   onToggleAbrirPantalla,
   onScanCode,
   onUpdateCartQuantity,
   onRemoveFromCart,
   onClearCart,
   onCompletarVenta,
+  onCancelarVenta,
   onAbrirCaja,
   onRegistrarGasto,
   onCerrarCaja,
 }: VentasHubViewProps) {
   const [subTab, setSubTab] = useState<VentasSubTab>('pos');
   const [periodoCorte, setPeriodoCorte] = useState<PeriodoCorte>('hoy');
+  const [pendingCancelKey, setPendingCancelKey] = useState<string | null>(null);
+  const [historialMsg, setHistorialMsg] = useState<{ text: string; isError: boolean } | null>(null);
+
+  const ventasAgrupadas = useMemo(() => {
+    const prodMap = new Map(productos.map((p) => [p.id, p]));
+    type VentaAgrupada = {
+      key: string;
+      folio: string;
+      fechaHora: string;
+      metodoPago: string;
+      total: number;
+      ganancia: number;
+      montoRecibido?: number;
+      cambioEntregado?: number;
+      montoElectronicoMixto?: number;
+      montoEfectivoRecibidoMixto?: number;
+      movimientoIds: number[];
+      resumenProductos: string[];
+    };
+
+    const map = new Map<string, VentaAgrupada>();
+    const ordenados = [...movimientos].sort(
+      (a, b) => new Date(b.fechaHora).getTime() - new Date(a.fechaHora).getTime() || b.id - a.id
+    );
+
+    for (const m of ordenados) {
+      const folio = m.folioVenta || `V-${String(m.id).padStart(3, '0')}`;
+      const key = m.folioVenta ? `${m.folioVenta}|${m.fechaHora}` : `M-${m.id}`;
+      const nombreProd = prodMap.get(m.productoId)?.nombre ?? `Producto #${m.productoId}`;
+      const subtotal = m.cantidadVendida * m.precioUnitario;
+      const existing = map.get(key);
+      if (existing) {
+        existing.total += subtotal;
+        existing.ganancia += m.ganancia;
+        existing.movimientoIds.push(m.id);
+        existing.resumenProductos.push(`${m.cantidadVendida}× ${nombreProd}`);
+      } else {
+        map.set(key, {
+          key,
+          folio,
+          fechaHora: m.fechaHora,
+          metodoPago: m.metodoPago || 'Efectivo',
+          total: subtotal,
+          ganancia: m.ganancia,
+          montoRecibido: m.montoRecibido,
+          cambioEntregado: m.cambioEntregado,
+          montoElectronicoMixto: m.montoElectronicoMixto,
+          montoEfectivoRecibidoMixto: m.montoEfectivoRecibidoMixto,
+          movimientoIds: [m.id],
+          resumenProductos: [`${m.cantidadVendida}× ${nombreProd}`],
+        });
+      }
+    }
+
+    return Array.from(map.values());
+  }, [movimientos, productos]);
 
   const metricas = useMemo(() => {
     const now = new Date();
@@ -252,6 +323,7 @@ export function VentasHubView({
         <CajaView
           cajaSesion={cajaSesion}
           gastosCaja={gastosCaja}
+          historialCaja={historialCaja}
           movimientosVentas={movimientos}
           onAbrirCaja={onAbrirCaja}
           onRegistrarGasto={onRegistrarGasto}
@@ -261,36 +333,67 @@ export function VentasHubView({
 
       {subTab === 'historial' && (
         <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
-          <h2 className="text-base font-bold text-slate-900">Historial de Ventas Registradas</h2>
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-bold text-slate-900">Historial de Ventas Registradas</h2>
+              <HelpTooltip
+                title="Historial de Ventas"
+                description="Muestra cada ticket cobrado con su folio consecutivo (V-001, V-002...), productos, método de pago, recibido, cambio y ganancia. También te permite cancelar una venta para devolver el stock y liberar su folio."
+                example="Si te equivocaste al registrar la venta V-004, das clic en Cancelar: regresan las piezas al inventario y la siguiente venta efectiva tomará el folio V-004."
+              />
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Los folios se asignan en secuencia (V-001, V-002...) solo a ventas efectivas. Si cancelas una venta, su stock se restaura y el folio vuelve a estar disponible.
+            </p>
+          </div>
+
+          {historialMsg && (
+            <div
+              className={`px-3 py-2 rounded-md border text-xs font-medium ${
+                historialMsg.isError
+                  ? 'bg-red-50 border-red-200 text-red-800'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              }`}
+            >
+              {historialMsg.text}
+            </div>
+          )}
+
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                 <tr>
                   <th className="py-2.5 px-3 font-semibold">Folio</th>
                   <th className="py-2.5 px-3 font-semibold">Fecha y Hora</th>
+                  <th className="py-2.5 px-3 font-semibold">Productos</th>
                   <th className="py-2.5 px-3 font-semibold">Método de Pago</th>
                   <th className="py-2.5 px-3 font-semibold text-right">Total (MXN)</th>
                   <th className="py-2.5 px-3 font-semibold text-right">Efectivo / Cambio</th>
                   <th className="py-2.5 px-3 font-semibold text-right">Ganancia</th>
+                  {onCancelarVenta && <th className="py-2.5 px-3 font-semibold text-right">Acciones</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {movimientos.length === 0 ? (
+                {ventasAgrupadas.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-500">
+                    <td colSpan={onCancelarVenta ? 8 : 7} className="py-8 text-center text-slate-500">
                       No hay ventas registradas aún.
                     </td>
                   </tr>
                 ) : (
-                  movimientos.map((m) => {
-                    const metodo = m.metodoPago || 'Efectivo';
+                  ventasAgrupadas.map((v) => {
+                    const metodo = v.metodoPago;
+                    const confirmando = pendingCancelKey === v.key;
                     return (
-                      <tr key={m.id} className="hover:bg-slate-50">
-                        <td className="py-3 px-3 font-mono font-bold text-[#0F6CBD]">{m.folioVenta || `V-${m.id}`}</td>
-                        <td className="py-3 px-3 text-slate-600 tabular-nums">
-                          {new Date(m.fechaHora).toLocaleString('es-MX')}
+                      <tr key={v.key} className="hover:bg-slate-50">
+                        <td className="py-3 px-3 font-mono font-bold text-[#0F6CBD] whitespace-nowrap">{v.folio}</td>
+                        <td className="py-3 px-3 text-slate-600 tabular-nums whitespace-nowrap">
+                          {new Date(v.fechaHora).toLocaleString('es-MX')}
                         </td>
-                        <td className="py-3 px-3 font-medium">
+                        <td className="py-3 px-3 text-slate-700 max-w-[220px] truncate" title={v.resumenProductos.join(', ')}>
+                          {v.resumenProductos.join(', ')}
+                        </td>
+                        <td className="py-3 px-3 font-medium whitespace-nowrap">
                           <span
                             className={`px-2 py-0.5 rounded text-[11px] ${
                               metodo === 'Tarjeta'
@@ -305,17 +408,64 @@ export function VentasHubView({
                             {metodo}
                           </span>
                         </td>
-                        <td className="py-3 px-3 text-right font-bold text-slate-900 tabular-nums">
-                          ${(m.cantidadVendida * m.precioUnitario).toFixed(2)}
+                        <td className="py-3 px-3 text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                          ${v.total.toFixed(2)}
                         </td>
-                        <td className="py-3 px-3 text-right tabular-nums text-slate-600">
-                          {metodo !== 'Efectivo'
-                            ? 'Pago exacto'
-                            : `Pagó: $${montoForm(m.montoRecibido)} · Cambio: $${montoForm(m.cambioEntregado)}`}
+                        <td className="py-3 px-3 text-right tabular-nums text-slate-600 whitespace-nowrap">
+                          {metodo === 'Efectivo' ? (
+                            `Pagó: $${montoForm(v.montoRecibido)} · Cambio: $${montoForm(v.cambioEntregado)}`
+                          ) : metodo === 'Pago Mixto' && v.montoEfectivoRecibidoMixto !== undefined ? (
+                            <span>
+                              Tarj/Transf: ${montoForm(v.montoElectronicoMixto ?? 0)} · Efec: $
+                              {montoForm(v.montoEfectivoRecibidoMixto)} · Cambio: $
+                              {montoForm(v.cambioEntregado)}
+                            </span>
+                          ) : metodo === 'Pago Mixto' && (v.cambioEntregado ?? 0) > 0 ? (
+                            `Pagó: $${montoForm(v.montoRecibido)} · Cambio: $${montoForm(v.cambioEntregado)}`
+                          ) : (
+                            'Pago exacto'
+                          )}
                         </td>
-                        <td className="py-3 px-3 text-right font-bold text-emerald-700 tabular-nums">
-                          ${m.ganancia.toFixed(2)}
+                        <td className="py-3 px-3 text-right font-bold text-emerald-700 tabular-nums whitespace-nowrap">
+                          ${v.ganancia.toFixed(2)}
                         </td>
+                        {onCancelarVenta && (
+                          <td className="py-3 px-3 text-right whitespace-nowrap">
+                            {confirmando ? (
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const res = onCancelarVenta(v.movimientoIds, v.folio);
+                                    setHistorialMsg({ text: res.message, isError: !res.ok });
+                                    setPendingCancelKey(null);
+                                  }}
+                                  className="px-2 py-1 text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded"
+                                >
+                                  Confirmar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setPendingCancelKey(null)}
+                                  className="px-2 py-1 text-[11px] font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded"
+                                >
+                                  No
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setHistorialMsg(null);
+                                  setPendingCancelKey(v.key);
+                                }}
+                                className="px-2 py-1 text-[11px] font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded"
+                              >
+                                Cancelar
+                              </button>
+                            )}
+                          </td>
+                        )}
                       </tr>
                     );
                   })
@@ -329,7 +479,14 @@ export function VentasHubView({
       {subTab === 'resumen' && (
         <div className="space-y-4">
           <div>
-            <h2 className="text-lg font-bold text-slate-900">Resumen de Ventas e Inventario</h2>
+            <div className="flex items-center gap-2">
+              <h2 className="text-lg font-bold text-slate-900">Resumen de Ventas e Inventario</h2>
+              <HelpTooltip
+                title="Resumen de Ventas"
+                description="Resume en tarjetas grandes tus ventas del día, del mes, el valor total invertido en tu inventario y la ganancia neta acumulada."
+                example="En un vistazo sabes si hoy vendiste $2,400 MXN, cuánto llevas en el mes y cuánta mercancía en dinero tienes guardada en bodega."
+              />
+            </div>
             <p className="text-xs text-slate-500 mt-0.5">
               Indicadores generales de ventas del día, mes, valor de inventario y ganancia neta acumulada (MXN).
             </p>
@@ -428,7 +585,14 @@ export function VentasHubView({
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-lg font-bold text-slate-900">Corte de Ventas / Historial</h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-lg font-bold text-slate-900">Corte de Ventas / Historial</h2>
+                <HelpTooltip
+                  title="Corte de Ventas"
+                  description="Filtra las ventas registradas por Hoy, Este Mes o Todo para consultar el total de ingresos, unidades vendidas y ganancia del periodo."
+                  example="Al terminar la semana o el mes entras aquí, eliges 'Este Mes' y ves exactamente cuánto ingresó y cuántas piezas salieron."
+                />
+              </div>
               <p className="text-xs text-slate-500 mt-0.5">
                 Filtra las ventas registradas por periodo y consulta ingresos, unidades vendidas y ganancia.
               </p>

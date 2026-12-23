@@ -24,6 +24,7 @@ import {
   INITIAL_PRODUCTOS,
   INITIAL_PROVEEDORES,
 } from './data/seedData';
+import { getNextEffectiveFolio } from './utils/folio';
 import {
   CajaSesion,
   Compra,
@@ -89,6 +90,7 @@ const STORAGE_KEYS = {
   sesionesFisicas: 'stockpro_sesiones_fisicas_v1',
   cajaSesion: 'stockpro_caja_sesion_v1',
   gastosCaja: 'stockpro_gastos_caja_v1',
+  historialCaja: 'stockpro_historial_caja_v1',
   configNegocio: 'stockpro_config_negocio_v1',
   usuarios: 'stockpro_usuarios_v1',
   demoSeeded: 'stockpro_web_demo_seeded_v1',
@@ -380,6 +382,16 @@ function DesktopApp() {
     return INITIAL_GASTOS_CAJA;
   });
 
+  const [historialCaja, setHistorialCaja] = useState<CajaSesion[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.historialCaja);
+      if (saved) return JSON.parse(saved) as CajaSesion[];
+    } catch {
+      // ignore
+    }
+    return [];
+  });
+
   const [configNegocio, setConfigNegocio] = useState<ConfiguracionNegocio>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.configNegocio);
@@ -421,12 +433,13 @@ function DesktopApp() {
       localStorage.setItem(STORAGE_KEYS.sesionesFisicas, JSON.stringify(sesionesFisicas));
       localStorage.setItem(STORAGE_KEYS.cajaSesion, JSON.stringify(cajaSesion));
       localStorage.setItem(STORAGE_KEYS.gastosCaja, JSON.stringify(gastosCaja));
+      localStorage.setItem(STORAGE_KEYS.historialCaja, JSON.stringify(historialCaja));
       localStorage.setItem(STORAGE_KEYS.configNegocio, JSON.stringify(configNegocio));
       localStorage.setItem(STORAGE_KEYS.usuarios, JSON.stringify(usuarios));
     } catch {
       // ignore
     }
-  }, [productos, movimientos, proveedores, compras, movimientosStock, sesionesFisicas, cajaSesion, gastosCaja, configNegocio, usuarios]);
+  }, [productos, movimientos, proveedores, compras, movimientosStock, sesionesFisicas, cajaSesion, gastosCaja, historialCaja, configNegocio, usuarios]);
 
   const showBanner = useCallback((text: string, isError = false) => {
     setGlobalBanner({ text, isError });
@@ -601,6 +614,8 @@ function DesktopApp() {
       gastosTotal: 0,
       ventasEfectivoTotal: 0,
       ventasTarjetaTotal: 0,
+      ventasTransferenciaTotal: 0,
+      ventasMixtoTotal: 0,
       estado: 'Abierta',
     });
     setGastosCaja([]);
@@ -619,13 +634,45 @@ function DesktopApp() {
     setCajaSesion((prev) => ({ ...prev, gastosTotal: prev.gastosTotal + monto }));
   };
 
-  const handleCerrarCaja = (observaciones: string) => {
-    setCajaSesion((prev) => ({
-      ...prev,
-      fechaCierre: new Date().toISOString(),
+  const handleCerrarCaja = (
+    observaciones: string,
+    cierreResumen?: {
+      efectivoEsperado?: number;
+      efectivoContado?: number;
+      ventasEfectivoTotal?: number;
+      ventasTarjetaTotal?: number;
+      ventasTransferenciaTotal?: number;
+      ventasMixtoTotal?: number;
+    }
+  ) => {
+    const fechaCierre = new Date().toISOString();
+    const esperado =
+      cierreResumen?.efectivoEsperado !== undefined
+        ? Number(cierreResumen.efectivoEsperado.toFixed(2))
+        : Math.max(0, Number((cajaSesion.fondoInicial + cajaSesion.ventasEfectivoTotal - cajaSesion.gastosTotal).toFixed(2)));
+    const contado =
+      cierreResumen?.efectivoContado !== undefined
+        ? Number(cierreResumen.efectivoContado.toFixed(2))
+        : undefined;
+    const diferencia =
+      contado !== undefined ? Number((contado - esperado).toFixed(2)) : undefined;
+
+    const sesionCerrada: CajaSesion = {
+      ...cajaSesion,
+      ventasEfectivoTotal: cierreResumen?.ventasEfectivoTotal ?? cajaSesion.ventasEfectivoTotal,
+      ventasTarjetaTotal: cierreResumen?.ventasTarjetaTotal ?? cajaSesion.ventasTarjetaTotal,
+      ventasTransferenciaTotal: cierreResumen?.ventasTransferenciaTotal ?? cajaSesion.ventasTransferenciaTotal ?? 0,
+      ventasMixtoTotal: cierreResumen?.ventasMixtoTotal ?? cajaSesion.ventasMixtoTotal ?? 0,
+      efectivoEsperado: esperado,
+      efectivoContado: contado,
+      diferencia,
+      fechaCierre,
       estado: 'Cerrada',
       observaciones,
-    }));
+    };
+
+    setCajaSesion(sesionCerrada);
+    setHistorialCaja((prev) => [sesionCerrada, ...prev]);
   };
 
   const handleSaveConfig = (next: ConfiguracionNegocio) => {
@@ -918,26 +965,78 @@ function DesktopApp() {
 
       const metodoPago: MetodoPago = payment.metodoPago || 'Efectivo';
       const esEfectivo = metodoPago === 'Efectivo';
-      const montoRecibido =
-        esEfectivo
-          ? typeof payment.montoRecibido === 'number' && Number.isFinite(payment.montoRecibido)
-            ? payment.montoRecibido
-            : totalCobrado
-          : totalCobrado;
+      const esMixto = metodoPago === 'Pago Mixto';
+      const hasMixtoElectronico =
+        esMixto &&
+        typeof payment.montoElectronicoMixto === 'number' &&
+        Number.isFinite(payment.montoElectronicoMixto);
+      const hasMixtoEfectivo =
+        esMixto &&
+        typeof payment.montoEfectivoRecibidoMixto === 'number' &&
+        Number.isFinite(payment.montoEfectivoRecibidoMixto);
+      const hasMixtoSplit = hasMixtoElectronico || hasMixtoEfectivo;
 
-      if (esEfectivo && montoRecibido + 0.001 < totalCobrado) {
-        return {
-          ok: false,
-          message: `El efectivo recibido ($${montoRecibido.toFixed(2)}) es menor al total a cobrar ($${totalCobrado.toFixed(2)}).`,
-        };
+      let montoElectronicoMixto: number | undefined;
+      let montoEfectivoRecibidoMixto: number | undefined;
+      let montoRecibido = totalCobrado;
+      let cambioEntregado = 0;
+
+      if (esEfectivo) {
+        montoRecibido =
+          typeof payment.montoRecibido === 'number' && Number.isFinite(payment.montoRecibido)
+            ? payment.montoRecibido
+            : totalCobrado;
+        if (montoRecibido + 0.001 < totalCobrado) {
+          return {
+            ok: false,
+            message: `El efectivo recibido ($${montoRecibido.toFixed(2)}) es menor al total a cobrar ($${totalCobrado.toFixed(2)}).`,
+          };
+        }
+        cambioEntregado = Math.max(0, Number((montoRecibido - totalCobrado).toFixed(2)));
+      } else if (esMixto && hasMixtoSplit) {
+        const parteElectronica = Math.max(0, Number((payment.montoElectronicoMixto ?? 0).toFixed(2)));
+        if (parteElectronica > totalCobrado + 0.001) {
+          return {
+            ok: false,
+            message: `La parte con Tarjeta/Transferencia ($${parteElectronica.toFixed(2)}) excede el total ($${totalCobrado.toFixed(2)}).`,
+          };
+        }
+        const efectivoRequerido = Math.max(0, Number((totalCobrado - parteElectronica).toFixed(2)));
+        const efectivoEntregado = hasMixtoEfectivo
+          ? Math.max(0, Number((payment.montoEfectivoRecibidoMixto ?? 0).toFixed(2)))
+          : efectivoRequerido;
+        if (efectivoEntregado + 0.001 < efectivoRequerido) {
+          return {
+            ok: false,
+            message: `El efectivo recibido ($${efectivoEntregado.toFixed(2)}) no cubre el restante en efectivo ($${efectivoRequerido.toFixed(2)}).`,
+          };
+        }
+        montoElectronicoMixto = parteElectronica;
+        montoEfectivoRecibidoMixto = efectivoEntregado;
+        montoRecibido = Number((parteElectronica + efectivoEntregado).toFixed(2));
+        cambioEntregado = Math.max(0, Number((efectivoEntregado - efectivoRequerido).toFixed(2)));
+      } else if (
+        esMixto &&
+        typeof payment.montoRecibido === 'number' &&
+        Number.isFinite(payment.montoRecibido) &&
+        payment.montoRecibido > totalCobrado
+      ) {
+        montoRecibido = payment.montoRecibido;
+        cambioEntregado = Math.max(0, Number((montoRecibido - totalCobrado).toFixed(2)));
       }
 
-      const cambioEntregado =
-        !esEfectivo ? 0 : Math.max(0, Number((montoRecibido - totalCobrado).toFixed(2)));
       const nowIso = new Date().toISOString();
       let nextMovId = movimientos.reduce((max, m) => Math.max(max, m.id), 0) + 1;
-      const folioVenta = `V-${String(nextMovId).padStart(5, '0')}`;
+      const folioVenta = getNextEffectiveFolio(movimientos);
       const nuevosMovimientos: MovimientoVenta[] = [];
+
+      const productosAgotados: string[] = [];
+      for (const item of items) {
+        const prod = productos.find((p) => p.id === item.producto.id);
+        if (prod && prod.stockActual - item.cantidad <= 0) {
+          productosAgotados.push(prod.nombre);
+        }
+      }
 
       setProductos((prev) =>
         prev.map((p) => {
@@ -966,6 +1065,8 @@ function DesktopApp() {
           folioVenta,
           montoRecibido,
           cambioEntregado,
+          ...(montoElectronicoMixto !== undefined ? { montoElectronicoMixto } : {}),
+          ...(montoEfectivoRecibidoMixto !== undefined ? { montoEfectivoRecibidoMixto } : {}),
         });
       }
 
@@ -975,25 +1076,65 @@ function DesktopApp() {
 
       if (esEfectivo) {
         setCajaSesion((prev) => ({ ...prev, ventasEfectivoTotal: prev.ventasEfectivoTotal + totalCobrado }));
+      } else if (esMixto && montoElectronicoMixto !== undefined) {
+        const efectivoNeto = Math.max(0, Number((totalCobrado - montoElectronicoMixto).toFixed(2)));
+        setCajaSesion((prev) => ({
+          ...prev,
+          ventasMixtoTotal: (prev.ventasMixtoTotal ?? 0) + montoElectronicoMixto!,
+          ventasEfectivoTotal: prev.ventasEfectivoTotal + efectivoNeto,
+        }));
+      } else if (metodoPago === 'Transferencia') {
+        setCajaSesion((prev) => ({
+          ...prev,
+          ventasTransferenciaTotal: (prev.ventasTransferenciaTotal ?? 0) + totalCobrado,
+        }));
+      } else if (esMixto) {
+        setCajaSesion((prev) => ({
+          ...prev,
+          ventasMixtoTotal: (prev.ventasMixtoTotal ?? 0) + totalCobrado,
+        }));
       } else {
         setCajaSesion((prev) => ({ ...prev, ventasTarjetaTotal: prev.ventasTarjetaTotal + totalCobrado }));
       }
 
-      const detallePago =
-        esEfectivo
-          ? `Efectivo · Pagó con $${montoRecibido.toLocaleString('es-MX', {
+      const detallePago = esEfectivo
+        ? `Efectivo · Pagó con $${montoRecibido.toLocaleString('es-MX', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          })} · Cambio regresado: $${cambioEntregado.toLocaleString('es-MX', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          })} MXN`
+        : esMixto && montoEfectivoRecibidoMixto !== undefined
+          ? `Pago Mixto · Tarj/Transf: $${(montoElectronicoMixto ?? 0).toLocaleString('es-MX', {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })} · Efectivo recibido: $${montoEfectivoRecibidoMixto.toLocaleString('es-MX', {
               minimumFractionDigits: 2,
               maximumFractionDigits: 2,
             })} · Cambio regresado: $${cambioEntregado.toLocaleString('es-MX', {
               minimumFractionDigits: 2,
               maximumFractionDigits: 2,
             })} MXN`
-          : `Pago con ${metodoPago}`;
+          : esMixto && cambioEntregado > 0
+            ? `Pago Mixto · Recibido: $${montoRecibido.toLocaleString('es-MX', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })} · Cambio regresado: $${cambioEntregado.toLocaleString('es-MX', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })} MXN`
+            : `Pago con ${metodoPago}`;
+
+      const avisoAgotado =
+        productosAgotados.length > 0
+          ? ` Ya no hay producto disponible en inventario (agotado): ${productosAgotados.join(', ')}.`
+          : '';
 
       const msg = `Venta ${folioVenta} cobrada por $${totalCobrado.toLocaleString('es-MX', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
-      })} MXN (${detallePago}). Inventario, ventas del día y del mes actualizados.`;
+      })} MXN (${detallePago}). Inventario, ventas del día y del mes actualizados.${avisoAgotado}`;
 
       showBanner(msg);
       return { ok: true, message: msg };
@@ -1014,26 +1155,72 @@ function DesktopApp() {
 
       const nowIso = new Date().toISOString();
       const nextMovId = movimientos.reduce((max, m) => Math.max(max, m.id), 0) + 1;
-      const folioVenta = `V-${String(nextMovId).padStart(5, '0')}`;
+      const folioVenta = getNextEffectiveFolio(movimientos);
       const totalCobrado = prod.precioVenta * cantidad;
       const ganancia = (prod.precioVenta - prod.precioCosto) * cantidad;
       const metodoPago: MetodoPago = payment.metodoPago || 'Efectivo';
       const esEfectivo = metodoPago === 'Efectivo';
-      const montoRecibido =
-        esEfectivo
-          ? typeof payment.montoRecibido === 'number' && Number.isFinite(payment.montoRecibido)
-            ? payment.montoRecibido
-            : totalCobrado
-          : totalCobrado;
-      const cambioEntregado =
-        !esEfectivo ? 0 : Math.max(0, Number((montoRecibido - totalCobrado).toFixed(2)));
+      const esMixto = metodoPago === 'Pago Mixto';
+      const hasMixtoElectronico =
+        esMixto &&
+        typeof payment.montoElectronicoMixto === 'number' &&
+        Number.isFinite(payment.montoElectronicoMixto);
+      const hasMixtoEfectivo =
+        esMixto &&
+        typeof payment.montoEfectivoRecibidoMixto === 'number' &&
+        Number.isFinite(payment.montoEfectivoRecibidoMixto);
+      const hasMixtoSplit = hasMixtoElectronico || hasMixtoEfectivo;
 
-      if (esEfectivo && montoRecibido + 0.001 < totalCobrado) {
-        showBanner(
-          `El efectivo recibido ($${montoRecibido.toFixed(2)}) es menor al total ($${totalCobrado.toFixed(2)}).`,
-          true
-        );
-        return;
+      let montoElectronicoMixto: number | undefined;
+      let montoEfectivoRecibidoMixto: number | undefined;
+      let montoRecibido = totalCobrado;
+      let cambioEntregado = 0;
+
+      if (esEfectivo) {
+        montoRecibido =
+          typeof payment.montoRecibido === 'number' && Number.isFinite(payment.montoRecibido)
+            ? payment.montoRecibido
+            : totalCobrado;
+        if (montoRecibido + 0.001 < totalCobrado) {
+          showBanner(
+            `El efectivo recibido ($${montoRecibido.toFixed(2)}) es menor al total ($${totalCobrado.toFixed(2)}).`,
+            true
+          );
+          return;
+        }
+        cambioEntregado = Math.max(0, Number((montoRecibido - totalCobrado).toFixed(2)));
+      } else if (esMixto && hasMixtoSplit) {
+        const parteElectronica = Math.max(0, Number((payment.montoElectronicoMixto ?? 0).toFixed(2)));
+        if (parteElectronica > totalCobrado + 0.001) {
+          showBanner(
+            `La parte con Tarjeta/Transferencia ($${parteElectronica.toFixed(2)}) excede el total ($${totalCobrado.toFixed(2)}).`,
+            true
+          );
+          return;
+        }
+        const efectivoRequerido = Math.max(0, Number((totalCobrado - parteElectronica).toFixed(2)));
+        const efectivoEntregado = hasMixtoEfectivo
+          ? Math.max(0, Number((payment.montoEfectivoRecibidoMixto ?? 0).toFixed(2)))
+          : efectivoRequerido;
+        if (efectivoEntregado + 0.001 < efectivoRequerido) {
+          showBanner(
+            `El efectivo recibido ($${efectivoEntregado.toFixed(2)}) no cubre el restante en efectivo ($${efectivoRequerido.toFixed(2)}).`,
+            true
+          );
+          return;
+        }
+        montoElectronicoMixto = parteElectronica;
+        montoEfectivoRecibidoMixto = efectivoEntregado;
+        montoRecibido = Number((parteElectronica + efectivoEntregado).toFixed(2));
+        cambioEntregado = Math.max(0, Number((efectivoEntregado - efectivoRequerido).toFixed(2)));
+      } else if (
+        esMixto &&
+        typeof payment.montoRecibido === 'number' &&
+        Number.isFinite(payment.montoRecibido) &&
+        payment.montoRecibido > totalCobrado
+      ) {
+        montoRecibido = payment.montoRecibido;
+        cambioEntregado = Math.max(0, Number((montoRecibido - totalCobrado).toFixed(2)));
       }
 
       setProductos((prev) =>
@@ -1061,34 +1248,155 @@ function DesktopApp() {
           folioVenta,
           montoRecibido,
           cambioEntregado,
+          ...(montoElectronicoMixto !== undefined ? { montoElectronicoMixto } : {}),
+          ...(montoEfectivoRecibidoMixto !== undefined ? { montoEfectivoRecibidoMixto } : {}),
         },
       ]);
 
-      if (metodoPago === 'Efectivo') {
+      if (esEfectivo) {
         setCajaSesion((prev) => ({ ...prev, ventasEfectivoTotal: prev.ventasEfectivoTotal + totalCobrado }));
+      } else if (esMixto && montoElectronicoMixto !== undefined) {
+        const efectivoNeto = Math.max(0, Number((totalCobrado - montoElectronicoMixto).toFixed(2)));
+        setCajaSesion((prev) => ({
+          ...prev,
+          ventasMixtoTotal: (prev.ventasMixtoTotal ?? 0) + montoElectronicoMixto!,
+          ventasEfectivoTotal: prev.ventasEfectivoTotal + efectivoNeto,
+        }));
+      } else if (metodoPago === 'Transferencia') {
+        setCajaSesion((prev) => ({
+          ...prev,
+          ventasTransferenciaTotal: (prev.ventasTransferenciaTotal ?? 0) + totalCobrado,
+        }));
+      } else if (esMixto) {
+        setCajaSesion((prev) => ({
+          ...prev,
+          ventasMixtoTotal: (prev.ventasMixtoTotal ?? 0) + totalCobrado,
+        }));
       } else {
         setCajaSesion((prev) => ({ ...prev, ventasTarjetaTotal: prev.ventasTarjetaTotal + totalCobrado }));
       }
 
       playScannerBeep();
-      const detalleDirecto =
-        metodoPago !== 'Efectivo'
-          ? metodoPago
-          : `Efectivo · Pagó con $${montoRecibido.toLocaleString('es-MX', {
+      const detalleDirecto = esEfectivo
+        ? `Efectivo · Pagó con $${montoRecibido.toLocaleString('es-MX', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          })} · Cambio regresado: $${cambioEntregado.toLocaleString('es-MX', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          })} MXN`
+        : esMixto && montoEfectivoRecibidoMixto !== undefined
+          ? `Pago Mixto · Tarj/Transf: $${(montoElectronicoMixto ?? 0).toLocaleString('es-MX', {
               minimumFractionDigits: 2,
               maximumFractionDigits: 2,
-            })} · Cambio regresado: $${cambioEntregado.toLocaleString('es-MX', {
+            })} · Efectivo: $${montoEfectivoRecibidoMixto.toLocaleString('es-MX', {
               minimumFractionDigits: 2,
               maximumFractionDigits: 2,
-            })} MXN`;
+            })} · Cambio: $${cambioEntregado.toLocaleString('es-MX', {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })} MXN`
+          : esMixto && cambioEntregado > 0
+            ? `Pago Mixto · Recibido: $${montoRecibido.toLocaleString('es-MX', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })} · Cambio: $${cambioEntregado.toLocaleString('es-MX', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })} MXN`
+            : metodoPago;
+      const avisoAgotadoDirecto =
+        prod.stockActual - cantidad <= 0
+          ? ` Ya no hay producto disponible en inventario (agotado): ${prod.nombre}.`
+          : '';
+
       showBanner(
         `Venta directa ${folioVenta} (${detalleDirecto}): ${cantidad} × '${prod.nombre}' ($${totalCobrado.toLocaleString(
           'es-MX',
           { minimumFractionDigits: 2, maximumFractionDigits: 2 }
-        )} MXN).`
+        )} MXN).${avisoAgotadoDirecto}`
       );
     },
     [movimientos, showBanner]
+  );
+
+  const handleCancelarVenta = useCallback(
+    (movimientoIds: number[], folioLabel: string): { ok: boolean; message: string } => {
+      const idSet = new Set(movimientoIds);
+      const aCancelar = movimientos.filter((m) => idSet.has(m.id));
+      if (aCancelar.length === 0) {
+        return { ok: false, message: 'No se encontró la venta seleccionada para cancelar.' };
+      }
+
+      const qtyByProd = new Map<number, number>();
+      for (const m of aCancelar) {
+        qtyByProd.set(m.productoId, (qtyByProd.get(m.productoId) ?? 0) + m.cantidadVendida);
+      }
+
+      setProductos((prev) =>
+        prev.map((p) => {
+          const restaurar = qtyByProd.get(p.id);
+          if (!restaurar) return p;
+          return {
+            ...p,
+            stockActual: p.stockActual + restaurar,
+            vendidosTotales: Math.max(0, p.vendidosTotales - restaurar),
+          };
+        })
+      );
+
+      const first = aCancelar[0];
+      const totalVenta = Number(
+        aCancelar.reduce((acc, m) => acc + m.cantidadVendida * m.precioUnitario, 0).toFixed(2)
+      );
+      const metodoPago = first.metodoPago ?? 'Efectivo';
+      const aperturaMs = new Date(cajaSesion.fechaApertura).getTime();
+      const ventaMs = new Date(first.fechaHora).getTime();
+      const enTurnoActivo =
+        cajaSesion.estado === 'Abierta' &&
+        (Number.isNaN(aperturaMs) || Number.isNaN(ventaMs) || ventaMs >= aperturaMs);
+
+      if (enTurnoActivo) {
+        if (metodoPago === 'Efectivo') {
+          setCajaSesion((prev) => ({
+            ...prev,
+            ventasEfectivoTotal: Math.max(0, Number((prev.ventasEfectivoTotal - totalVenta).toFixed(2))),
+          }));
+        } else if (metodoPago === 'Pago Mixto' && first.montoElectronicoMixto !== undefined) {
+          const parteElectronica = Math.min(totalVenta, Math.max(0, first.montoElectronicoMixto));
+          const efectivoNeto = Math.max(0, Number((totalVenta - parteElectronica).toFixed(2)));
+          setCajaSesion((prev) => ({
+            ...prev,
+            ventasMixtoTotal: Math.max(0, Number(((prev.ventasMixtoTotal ?? 0) - parteElectronica).toFixed(2))),
+            ventasEfectivoTotal: Math.max(0, Number((prev.ventasEfectivoTotal - efectivoNeto).toFixed(2))),
+          }));
+        } else if (metodoPago === 'Transferencia') {
+          setCajaSesion((prev) => ({
+            ...prev,
+            ventasTransferenciaTotal: Math.max(
+              0,
+              Number(((prev.ventasTransferenciaTotal ?? 0) - totalVenta).toFixed(2))
+            ),
+          }));
+        } else if (metodoPago === 'Pago Mixto') {
+          setCajaSesion((prev) => ({
+            ...prev,
+            ventasMixtoTotal: Math.max(0, Number(((prev.ventasMixtoTotal ?? 0) - totalVenta).toFixed(2))),
+          }));
+        } else {
+          setCajaSesion((prev) => ({
+            ...prev,
+            ventasTarjetaTotal: Math.max(0, Number((prev.ventasTarjetaTotal - totalVenta).toFixed(2))),
+          }));
+        }
+      }
+
+      setMovimientos((prev) => prev.filter((m) => !idSet.has(m.id)));
+      const msg = `Venta ${folioLabel} cancelada. Stock restaurado y el folio ${folioLabel} quedó disponible para la siguiente venta efectiva.`;
+      showBanner(msg);
+      return { ok: true, message: msg };
+    },
+    [movimientos, cajaSesion.estado, cajaSesion.fechaApertura, showBanner]
   );
 
   const syncActiveBarcodeToMobile = useCallback(
@@ -1862,6 +2170,7 @@ function DesktopApp() {
             abrirPantallaAlEscanear={abrirPantallaAlEscanear}
             cajaSesion={cajaSesion}
             gastosCaja={gastosCaja}
+            historialCaja={historialCaja}
             onToggleAbrirPantalla={() => setAbrirPantallaAlEscanear((prev) => !prev)}
             onScanCode={(code, isHardwareBurst) => {
               scannerHub.receiveExternalCode({
@@ -1887,6 +2196,7 @@ function DesktopApp() {
               setCarrito([]);
             }}
             onCompletarVenta={handleCompletarVenta}
+            onCancelarVenta={handleCancelarVenta}
             onAbrirCaja={handleAbrirCaja}
             onRegistrarGasto={handleRegistrarGasto}
             onCerrarCaja={handleCerrarCaja}

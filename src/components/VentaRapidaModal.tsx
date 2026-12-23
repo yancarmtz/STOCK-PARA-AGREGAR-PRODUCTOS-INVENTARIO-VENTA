@@ -41,6 +41,7 @@ export function VentaRapidaModal({
   const [cantidad, setCantidad] = useState<number>(sinStock ? 1 : 1);
   const [metodoPago, setMetodoPago] = useState<MetodoPago>('Efectivo');
   const [efectivoInput, setEfectivoInput] = useState<string>('');
+  const [mixtoOtroInput, setMixtoOtroInput] = useState<string>('');
 
   const cantidadVentaValida = sinStock
     ? 0
@@ -48,25 +49,52 @@ export function VentaRapidaModal({
 
   const calculos = useMemo(() => {
     const subtotal = cantidadVentaValida * producto.precioVenta;
-    const ganancia = cantidadVentaValida * (producto.precioVenta - producto.precioCosto);
     const stockRestante = Math.max(0, producto.stockActual - cantidadVentaValida);
-    const quedaraStockBajo = stockRestante <= producto.stockMinimo;
+    const quedaraStockBajo = producto.stockMinimo > 0 && stockRestante > 0 && stockRestante <= producto.stockMinimo;
     const efectivo = parseFloat(efectivoInput);
     const tieneEfectivo = !Number.isNaN(efectivo) && efectivoInput.trim() !== '';
+
+    if (metodoPago === 'Pago Mixto') {
+      const otro = parseFloat(mixtoOtroInput);
+      const tieneOtro = !Number.isNaN(otro) && mixtoOtroInput.trim() !== '';
+      const montoElectronico = tieneOtro ? Math.max(0, otro) : 0;
+      const otroExcedeTotal = montoElectronico > subtotal + 0.001;
+      const efectivoRequerido = Math.max(0, Number((subtotal - montoElectronico).toFixed(2)));
+      const efectivoRec = tieneEfectivo ? Math.max(0, efectivo) : efectivoRequerido;
+      const cambio = Number((efectivoRec - efectivoRequerido).toFixed(2));
+      return {
+        subtotal,
+        stockRestante,
+        quedaraStockBajo,
+        tieneEfectivo,
+        tieneOtro,
+        montoElectronico,
+        otroExcedeTotal,
+        efectivoRequerido,
+        efectivoRecibidoMixto: efectivoRec,
+        montoRecibido: Number((montoElectronico + efectivoRec).toFixed(2)),
+        cambio,
+      };
+    }
+
     const montoRecibido =
       metodoPago !== 'Efectivo' ? subtotal : tieneEfectivo ? efectivo : subtotal;
     const cambio = metodoPago !== 'Efectivo' ? 0 : tieneEfectivo ? efectivo - subtotal : 0;
 
     return {
       subtotal,
-      ganancia,
       stockRestante,
       quedaraStockBajo,
       tieneEfectivo,
+      tieneOtro: false,
+      montoElectronico: 0,
+      otroExcedeTotal: false,
+      efectivoRequerido: subtotal,
+      efectivoRecibidoMixto: tieneEfectivo ? efectivo : subtotal,
       montoRecibido,
       cambio,
     };
-  }, [cantidadVentaValida, producto, efectivoInput, metodoPago]);
+  }, [cantidadVentaValida, producto, efectivoInput, mixtoOtroInput, metodoPago]);
 
   const formatMoney = (val: number) =>
     val.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -260,30 +288,27 @@ export function VentaRapidaModal({
             </div>
           </div>
 
-          {/* Cálculos en tiempo real: Stock restante, Total MXN y Ganancia */}
-          <div className="grid grid-cols-3 gap-3">
+          {/* Cálculos en tiempo real: Stock restante y Total MXN */}
+          <div className="grid grid-cols-2 gap-3">
             <div className="p-3 rounded-lg border border-slate-200 bg-white">
               <span className="text-[11px] text-slate-500 block">Stock después</span>
               <span
                 className={`text-base font-bold tabular-nums mt-0.5 block ${
-                  calculos.quedaraStockBajo ? 'text-red-700' : 'text-slate-900'
+                  calculos.stockRestante <= 0 || calculos.quedaraStockBajo ? 'text-red-700' : 'text-slate-900'
                 }`}
               >
                 {calculos.stockRestante} pzas
               </span>
-              {calculos.quedaraStockBajo && !sinStock && (
+              {!sinStock && calculos.stockRestante <= 0 && (
                 <span className="text-[11px] text-red-600 font-medium">
-                  Bajo (mín. {producto.stockMinimo})
+                  Ya no quedará producto
                 </span>
               )}
-            </div>
-
-            <div className="p-3 rounded-lg border border-slate-200 bg-white">
-              <span className="text-[11px] text-slate-500 block">Ganancia neta</span>
-              <span className="text-base font-bold tabular-nums text-emerald-700 mt-0.5 block">
-                ${formatMoney(calculos.ganancia)}
-              </span>
-              <span className="text-[11px] text-slate-500">MXN estimada</span>
+              {!sinStock && calculos.quedaraStockBajo && (
+                <span className="text-[11px] text-red-600 font-medium">
+                  Poco producto (mín. {producto.stockMinimo})
+                </span>
+              )}
             </div>
 
             <div className="p-3 rounded-lg border border-blue-200 bg-blue-50/70">
@@ -318,16 +343,60 @@ export function VentaRapidaModal({
                 ))}
               </div>
 
-              {metodoPago === 'Efectivo' ? (
+              {metodoPago === 'Efectivo' || metodoPago === 'Pago Mixto' ? (
                 <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50 space-y-3">
+                  {metodoPago === 'Pago Mixto' && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 pb-2.5 border-b border-slate-200">
+                      <div className="space-y-1">
+                        <label className="text-xs font-semibold text-slate-700 block">
+                          Parte con Tarjeta / Transferencia (MXN)
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-bold text-slate-500">$</span>
+                          <input
+                            type="number"
+                            step="0.5"
+                            min="0"
+                            value={mixtoOtroInput}
+                            onChange={(e) => setMixtoOtroInput(e.target.value)}
+                            placeholder="0.00"
+                            className="w-36 px-3 py-1.5 text-sm font-mono font-bold bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
+                          />
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-[11px] font-semibold text-slate-500 block">
+                          Restante en efectivo
+                        </span>
+                        <span
+                          className={`text-base font-bold tabular-nums ${
+                            calculos.otroExcedeTotal ? 'text-red-700' : 'text-[#0F6CBD]'
+                          }`}
+                        >
+                          {calculos.otroExcedeTotal
+                            ? 'Excede el total'
+                            : `$${formatMoney(calculos.efectivoRequerido)} MXN`}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <label className="text-xs font-semibold text-slate-700">
-                      ¿Con cuánto paga el cliente? (MXN)
+                      {metodoPago === 'Pago Mixto'
+                        ? 'Efectivo recibido (MXN)'
+                        : '¿Con cuánto paga el cliente? (MXN)'}
                     </label>
                     <div className="flex flex-wrap gap-1.5">
                       <button
                         type="button"
-                        onClick={() => setEfectivoInput(calculos.subtotal.toFixed(2))}
+                        onClick={() =>
+                          setEfectivoInput(
+                            calculos.efectivoRequerido > 0
+                              ? calculos.efectivoRequerido.toFixed(2)
+                              : ''
+                          )
+                        }
                         className="px-2 py-1 text-[11px] font-semibold bg-white border border-slate-300 rounded hover:bg-slate-100"
                       >
                         Exacto
@@ -354,39 +423,46 @@ export function VentaRapidaModal({
                         min="0"
                         value={efectivoInput}
                         onChange={(e) => setEfectivoInput(e.target.value)}
-                        placeholder={calculos.subtotal.toFixed(2)}
+                        placeholder={
+                          calculos.efectivoRequerido > 0
+                            ? calculos.efectivoRequerido.toFixed(2)
+                            : '0.00'
+                        }
                         className="w-40 px-3 py-2 text-base font-mono font-bold bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F6CBD]"
                       />
                     </div>
                     <div
                       className={`flex-1 min-w-[200px] px-3 py-2 rounded-md border text-right ${
-                        !calculos.tieneEfectivo
-                          ? 'bg-white border-slate-200'
-                          : calculos.cambio < 0
-                            ? 'bg-red-50 border-red-200'
+                        calculos.otroExcedeTotal || (calculos.tieneEfectivo && calculos.cambio < 0)
+                          ? 'bg-red-50 border-red-200'
+                          : !calculos.tieneEfectivo && !calculos.tieneOtro
+                            ? 'bg-white border-slate-200'
                             : 'bg-emerald-50 border-emerald-300'
                       }`}
                     >
                       <span className="text-[11px] font-semibold text-slate-600 block">
-                        {calculos.tieneEfectivo && calculos.cambio < 0
-                          ? 'Falta por cubrir'
-                          : 'Cambio a devolver al cliente'}
+                        {calculos.otroExcedeTotal
+                          ? 'Monto inválido'
+                          : calculos.tieneEfectivo && calculos.cambio < 0
+                            ? 'Falta por cubrir'
+                            : 'Cambio a devolver al cliente'}
                       </span>
                       <span
                         className={`text-xl font-extrabold tabular-nums ${
-                          !calculos.tieneEfectivo
-                            ? 'text-slate-400'
-                            : calculos.cambio < 0
-                              ? 'text-red-700'
+                          calculos.otroExcedeTotal || (calculos.tieneEfectivo && calculos.cambio < 0)
+                            ? 'text-red-700'
+                            : !calculos.tieneEfectivo && !calculos.tieneOtro
+                              ? 'text-slate-400'
                               : 'text-emerald-700'
                         }`}
                       >
-                        ${formatMoney(Math.abs(calculos.cambio))} MXN
+                        ${formatMoney(calculos.otroExcedeTotal ? 0 : Math.abs(calculos.cambio))} MXN
                       </span>
-                      {calculos.tieneEfectivo && calculos.cambio >= 0 && (
+                      {!calculos.otroExcedeTotal && calculos.tieneEfectivo && calculos.cambio >= 0 && (
                         <span className="text-[11px] text-emerald-800 block tabular-nums">
-                          ${formatMoney(calculos.montoRecibido)} − ${formatMoney(calculos.subtotal)} = $
-                          {formatMoney(calculos.cambio)}
+                          {metodoPago === 'Pago Mixto'
+                            ? `$${formatMoney(calculos.efectivoRecibidoMixto)} − $${formatMoney(calculos.efectivoRequerido)} = $${formatMoney(calculos.cambio)}`
+                            : `$${formatMoney(calculos.montoRecibido)} − $${formatMoney(calculos.subtotal)} = $${formatMoney(calculos.cambio)}`}
                         </span>
                       )}
                     </div>
@@ -445,12 +521,30 @@ export function VentaRapidaModal({
 
             <button
               type="button"
-              disabled={sinStock || (metodoPago === 'Efectivo' && calculos.tieneEfectivo && calculos.cambio < -0.001)}
+              disabled={
+                sinStock ||
+                (metodoPago === 'Efectivo' && calculos.tieneEfectivo && calculos.cambio < -0.001) ||
+                (metodoPago === 'Pago Mixto' &&
+                  (calculos.otroExcedeTotal || (calculos.tieneEfectivo && calculos.cambio < -0.001)))
+              }
               onClick={() => {
-                onCobrarVentaDirecta(producto, cantidadVentaValida, {
-                  metodoPago,
-                  montoRecibido: calculos.montoRecibido,
-                });
+                const esMixtoConDetalle =
+                  metodoPago === 'Pago Mixto' && (calculos.tieneOtro || calculos.tieneEfectivo);
+                onCobrarVentaDirecta(
+                  producto,
+                  cantidadVentaValida,
+                  esMixtoConDetalle
+                    ? {
+                        metodoPago,
+                        montoRecibido: calculos.montoRecibido,
+                        montoElectronicoMixto: calculos.montoElectronico,
+                        montoEfectivoRecibidoMixto: calculos.efectivoRecibidoMixto,
+                      }
+                    : {
+                        metodoPago,
+                        montoRecibido: calculos.montoRecibido,
+                      }
+                );
                 onClose();
               }}
               className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-white bg-[#0F6CBD] hover:bg-[#0c5aa1] rounded-md transition-colors disabled:opacity-50"

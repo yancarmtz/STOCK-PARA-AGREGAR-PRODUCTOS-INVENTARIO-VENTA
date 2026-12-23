@@ -10,7 +10,9 @@
   body {
     font-family: var(--font-sans);
     background-color: #F3F4F6;
-    color: #0F172A;
+    color: #020617;
+    font-size: 15px;
+    font-weight: 500;
     margin: 0;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -25,11 +27,96 @@
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
+
+  table th {
+    font-size: 13px;
+    font-weight: 700;
+    color: #020617;
+  }
+
+  table td {
+    font-size: 13.5px;
+    font-weight: 500;
+    color: #0B1220;
+  }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+/* Legibilidad mejorada: textos y números más oscuros y ligeramente más grandes sin alterar anchos de tabla.
+   Se excluyen fondos oscuros (como el escáner móvil) para mantener buen contraste. */
+.text-slate-400 {
+  color: #334155;
+}
+
+.text-slate-500 {
+  color: #1E293B;
+}
+
+.text-slate-600 {
+  color: #0F172A;
+}
+
+.text-slate-700 {
+  color: #0B1220;
+}
+
+.text-slate-800,
+.text-slate-900 {
+  color: #020617;
+}
+
+.bg-slate-950 .text-slate-400,
+.bg-slate-900 .text-slate-400,
+.bg-slate-800 .text-slate-400 {
+  color: #CBD5E1;
+}
+
+.bg-slate-950 .text-slate-500,
+.bg-slate-900 .text-slate-500,
+.bg-slate-800 .text-slate-500 {
+  color: #94A3B8;
+}
+
+.bg-slate-950 .text-slate-600,
+.bg-slate-900 .text-slate-600,
+.bg-slate-800 .text-slate-600 {
+  color: #CBD5E1;
+}
+
+.bg-slate-950 .text-slate-700,
+.bg-slate-900 .text-slate-700,
+.bg-slate-800 .text-slate-700 {
+  color: #E2E8F0;
+}
+
+.text-\[10px\] {
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.text-\[11px\] {
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+.text-xs {
+  font-size: 0.84375rem; /* 13.5px */
+  line-height: 1.25rem;
+}
+
+.text-sm {
+  font-size: 0.96875rem; /* 15.5px */
+  line-height: 1.4rem;
+}
+
+table .tabular-nums,
+table .font-mono {
+  font-weight: 600;
+}
+
 
 @keyframes barcodeScan {
   0%, 100% {

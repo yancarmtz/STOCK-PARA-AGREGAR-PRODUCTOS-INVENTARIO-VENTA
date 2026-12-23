@@ -95,12 +95,12 @@ export function evaluateStockAlert({
     };
   }
 
-  if (stockMinimo > 0 && stockRestante < stockMinimo) {
+  if (stockMinimo > 0 && stockRestante <= stockMinimo) {
     return {
       kind: 'low_stock',
       severity: 'warning',
-      title: 'Stock por debajo del límite mínimo',
-      message: `Aviso para "${productName}" (Código: ${barcode}): ya queda muy poco producto en stock, por debajo del límite mínimo de ${stockMinimo} unidad(es). Inventario actual: ${stockActual} · En esta venta: ${enCarritoDespues} · Restantes en stock: ${stockRestante}. Recuerda reabastecer este producto.`,
+      title: 'Ya se tiene poco producto en stock',
+      message: `Aviso para "${productName}" (Código: ${barcode}): ya se tiene poco producto en stock (límite mínimo configurado: ${stockMinimo} unidad(es)). Inventario actual: ${stockActual} · En esta venta: ${enCarritoDespues} · Restantes en stock: ${stockRestante}. Recuerda reabastecer este producto.`,
       productName,
       barcode,
       stockActual,

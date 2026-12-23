@@ -1581,7 +1581,7 @@ export function MobileScannerPage() {
                   {stockAlertModal.kind === 'out_of_stock'
                     ? 'Inventario agotado'
                     : stockAlertModal.kind === 'low_stock'
-                      ? 'Stock por debajo del límite mínimo'
+                      ? 'Ya se tiene poco producto'
                       : stockAlertModal.kind === 'min_reached'
                         ? 'Límite de cantidad mínima'
                         : 'Límite disponible alcanzado'}

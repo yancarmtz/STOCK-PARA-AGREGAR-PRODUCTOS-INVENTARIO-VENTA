@@ -56,8 +56,8 @@
                      Grid.Row="0"
                      Title="StockPro Windows — Inventario y Punto de Venta"
                      Background="#FFFFFF"
-                     Foreground="#0F172A"
-                     ButtonsForeground="#0F172A"
+                     Foreground="#020617"
+                     ButtonsForeground="#020617"
                      ShowMinimize="True"
                      ShowMaximize="True"
                      ShowClose="True"
@@ -82,10 +82,10 @@
                         <TextBlock Text="StockPro Windows"
                                    FontSize="19"
                                    FontWeight="Bold"
-                                   Foreground="#0F172A" />
+                                   Foreground="#020617" />
                         <TextBlock Text="Gestión Offline SQLite"
-                                   FontSize="12"
-                                   Foreground="#64748B"
+                                   FontSize="13"
+                                   Foreground="#1E293B"
                                    Margin="0,2,0,6" />
                         <Border Background="#F8FAFC"
                                 BorderBrush="#E2E8F0"
@@ -93,7 +93,7 @@
                                 CornerRadius="6"
                                 Padding="8,5">
                             <TextBlock Text="{Binding FechaHoraActual}"
-                                       FontSize="11"
+                                       FontSize="12"
                                        FontWeight="SemiBold"
                                        Foreground="#0F6CBD" />
                         </Border>
